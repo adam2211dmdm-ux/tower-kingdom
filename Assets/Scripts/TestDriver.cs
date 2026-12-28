@@ -3585,7 +3585,11 @@ public class TestDriver : MonoBehaviour
                 me.constructT=0f; me.constructTotal=0f; me.buildingLevel=1;
                 yield return new WaitForSeconds(0.6f);
                 Bounds? mb=null; int rends=0; var mats=new List<string>();
-                foreach(var r in me.gameObject.GetComponentsInChildren<Renderer>(true)){
+                // the MODEL only: the entity also carries its info label and health bar, which
+                // float above the building and are not part of the asset. Run 26 measured them
+                // as if they were, which is why the farm read 8.61 m against a claim of 7.52.
+                var mroot=me.model!=null?me.model:me.gameObject;
+                foreach(var r in mroot.GetComponentsInChildren<Renderer>(true)){
                     if(r==null) continue;
                     rends++;
                     if(mb==null) mb=r.bounds; else { var b2=mb.Value; b2.Encapsulate(r.bounds); mb=b2; }
@@ -3593,6 +3597,7 @@ public class TestDriver : MonoBehaviour
                 }
                 float mHm=mb!=null?mb.Value.size.y:0f, mXm=mb!=null?mb.Value.size.x:0f, mZm=mb!=null?mb.Value.size.z:0f;
                 Debug.Log("[TKMODEL] "+mk[mi]+" source="+msrc[mi]+
+                          " placed at "+mp.x.ToString("F0")+","+mp.z.ToString("F0")+
                           " measured height="+mHm.ToString("F2")+"m footprint="+mXm.ToString("F2")+"x"+mZm.ToString("F2")+
                           "m (model claims "+mH[mi].ToString("F2")+" and "+mX[mi].ToString("F2")+"x"+mZ[mi].ToString("F2")+
                           ") renderers="+rends+" materials=["+string.Join(",",mats.ToArray())+"]");
@@ -3614,6 +3619,11 @@ public class TestDriver : MonoBehaviour
                 game.SnapCamForTest(1.0f,mp.x,mp.z);
                 yield return new WaitForSeconds(0.4f);
                 Capture("tk32-"+mk[mi]+"-gameplay-zoom1");
+                // The proof must not leave its own buildings on the map. Run 26 left three of
+                // them standing and two later checks failed on ground they occupied: "can build
+                // in own land" probed (30,-21) under the knighthall just placed there, and the
+                // cavalry never finished crossing the bridge.
+                game.battle.RemoveEntityForTest(me);
             }
             // ===== catapult v2: a unit, so it is spawned through the real unit spawner =====
             {
@@ -3654,6 +3664,7 @@ public class TestDriver : MonoBehaviour
                     game.SnapCamForTest(1.0f,cp.x,cp.z);
                     yield return new WaitForSeconds(0.4f);
                     Capture("tk32-catapult-v2-gameplay-zoom1");
+                    game.battle.RemoveEntityForTest(cu);
                 }
             }
         }
@@ -4143,7 +4154,10 @@ Capture("05-battle-mid");
                 }
                 if(wi==16) Capture("05i-cavalry-marble-bridge");
             }
-            Check("cavalry crosses marble bridge head-first (dot="+minHeadDot.ToString("0.00")+")",
+            // run 26 failed this line at dot=1.00, which the message could not explain: the clause
+            // that failed was the position, not the heading. Every clause is printed now.
+            Check("cavalry crosses marble bridge head-first (dot="+minHeadDot.ToString("0.00")+
+                  " pos.z="+cav.Pos.z.ToString("0.0")+" sampled="+sampled+")",
                 sampled && minHeadDot>0.55f && cav.Pos.z>-2f);
             Check("cavalry gallop no jump (fluidY="+maxFluidY.ToString("0.000")+")", maxFluidY<0.03f);
             float worstSwing=999f, worstKnee=999f;
