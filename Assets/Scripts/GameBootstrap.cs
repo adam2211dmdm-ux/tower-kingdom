@@ -362,6 +362,8 @@ public class GameBootstrap : MonoBehaviour
             arenaIndex = Mathf.Clamp(PlayerPrefs.GetInt("arena",0),0,3);
             trophies = PlayerPrefs.GetInt("trophies",1250);
             coins = PlayerPrefs.GetInt("coins",2450);
+            // gems was read here and never written back: a session change died on restart.
+            // It is now persisted beside coins at every wallet save point below.
             gems = PlayerPrefs.GetInt("gems",86);
             // v3.9.8 Kesho: the free two belong to a local calendar day, so the day is stored too.
             // A restart on the same day must not hand out a second two.
@@ -2594,6 +2596,7 @@ public class GameBootstrap : MonoBehaviour
         coins-=ScrollPrice;
         scrollsStock++; // the purchase goes to the stock only, never to the expiring free two
         PlayerPrefs.SetInt("coins",coins);
+        PlayerPrefs.SetInt("gems",gems);
         SaveScrolls();
         AudioManager.PlayId("ui_purchase");
         return true;
@@ -2613,6 +2616,7 @@ public class GameBootstrap : MonoBehaviour
         }
         PlayerPrefs.SetInt("lvl_"+playerCiv+"_"+kind,lvl+1);
         PlayerPrefs.SetInt("coins",coins);
+        PlayerPrefs.SetInt("gems",gems);
         PlayerPrefs.Save();
         AudioManager.PlayId("ui_upgrade");
         AudioManager.PlayId("bld_upgrade_start");
@@ -6039,6 +6043,7 @@ public class GameBootstrap : MonoBehaviour
         }
         PlayerPrefs.SetInt("trophies",trophies);
         PlayerPrefs.SetInt("coins",coins);
+        PlayerPrefs.SetInt("gems",gems);
         PlayerPrefs.Save();
         RefreshCivUi();
         if(pendingLevelReward!=0) ShowLevelUp();
@@ -7658,7 +7663,7 @@ public class GameBootstrap : MonoBehaviour
     public void ClaimLevelReward()
     {
         if(pendingLevelReward==2){ knightCards++; PlayerPrefs.SetInt("knightCards",knightCards); }
-        else if(pendingLevelReward==1){ coins+=200*accountLevel; PlayerPrefs.SetInt("coins",coins); }
+        else if(pendingLevelReward==1){ coins+=200*accountLevel; PlayerPrefs.SetInt("coins",coins); PlayerPrefs.SetInt("gems",gems); }
         pendingLevelReward=0;
         PlayerPrefs.Save();
         if(levelUpPopup!=null) levelUpPopup.SetActive(false);
@@ -7818,7 +7823,7 @@ public class GameBootstrap : MonoBehaviour
         if(PlayerPrefs.GetInt("ev_"+ev.key+"_claimed",0)==1) return;
         PlayerPrefs.SetInt("ev_"+ev.key+"_claimed",1);
         if(ev.rewardCard){ knightCards++; PlayerPrefs.SetInt("knightCards",knightCards); }
-        else { coins+=ev.rewardCoins; PlayerPrefs.SetInt("coins",coins); }
+        else { coins+=ev.rewardCoins; PlayerPrefs.SetInt("coins",coins); PlayerPrefs.SetInt("gems",gems); }
         PlayerPrefs.Save();
         AudioManager.PlayId("ui_claim_reward");
         RefreshEvents();
