@@ -3552,6 +3552,9 @@ public class GameBootstrap : MonoBehaviour
     {
         string n=nameInput!=null?nameInput.text.Trim():"";
         if(n.Length>0) PlayerPrefs.SetString("playerName",n);
+        // loggedIn is written and deliberately never read: the login screen is shown on every
+        // launch. Skipping it would make this the only name entry in the game unreachable after
+        // the first run, since there is no sign-out anywhere. Adam's call (2026-12-28): keep it.
         PlayerPrefs.SetInt("loggedIn",1); PlayerPrefs.Save();
         if(profileNameText!=null) UiFactory.SetText(profileNameText,PlayerName);
         AudioManager.PlayId("ui_login");
