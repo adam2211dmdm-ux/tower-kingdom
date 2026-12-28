@@ -1418,8 +1418,9 @@ public class TestDriver : MonoBehaviour
                     // kit); its transparent box may cross the label box top.
                     float wantBox = navKey == "home" ? 26f : navKey == "units" ? 49f
                         : navKey == "heroes" ? 28.5f : navKey == "buildings" ? 40.5f : 31.5f;
-                    float wantCentre = navKey == "home" ? 38.8f : navKey == "units" ? 41f
-                        : navKey == "heroes" ? 40.4f : navKey == "buildings" ? 39.6f : 38.8f;
+                    // centres capped at 52 - box/2 so no icon reaches its label box
+                    float wantCentre = navKey == "home" ? 38.8f : navKey == "units" ? 27.5f
+                        : navKey == "heroes" ? 37.75f : navKey == "buildings" ? 31.75f : 36.25f;
                     navOk = Mathf.Abs(irt.sizeDelta.x - wantBox) < 0.1f
                         && Mathf.Abs(irt.sizeDelta.y - wantBox) < 0.1f
                         && Mathf.Abs(-irt.anchoredPosition.y - wantCentre) < 0.1f
@@ -1538,7 +1539,7 @@ public class TestDriver : MonoBehaviour
                 bool closeOk9c = iconRt9c != null && texts9c.Length >= 1
                     && Mathf.Abs(iconRt9c.sizeDelta.x - 49f) < 0.1f
                     && Mathf.Abs(iconRt9c.sizeDelta.y - 49f) < 0.1f
-                    && Mathf.Abs(-iconRt9c.anchoredPosition.y - 41f) < 0.1f
+                    && Mathf.Abs(-iconRt9c.anchoredPosition.y - 27.5f) < 0.1f
                     && texts9c[0].text == Loc.T("home.tab.units")
                     && texts9c[0].fontSize >= 32;
                 Debug.Log("[TKPROOF31] " + (closeOk9c ? "PASS" : "FAIL") +

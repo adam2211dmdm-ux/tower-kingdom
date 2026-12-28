@@ -3104,7 +3104,11 @@ public class GameBootstrap : MonoBehaviour
             // index, or every icon after it silently gets the wrong
             // box and centre.
             float[] iconBox={26f,49f,28.5f,40.5f,31.5f};
-            float[] iconCentre={38.8f,41f,40.4f,39.6f,38.8f};
+            // Icon centres are capped so every icon's bottom stays 2 clear of the label box
+            // top (54): centre = 52 - box/2. The per-icon ink tuning pushed the sword (49 tall)
+            // to 41, so its bottom sat at 65.5 and overlapped its own label by 11.5. The boxes
+            // are untouched, so the sword is still 49 and the icons still carry their ink sizes.
+            float[] iconCentre={38.8f,27.5f,37.75f,31.75f,36.25f};
             UISprite(item,"Icon",new Vector2(.5f,1),new Vector2(0,-iconCentre[i]),
                 new Vector2(iconBox[i],iconBox[i]),icons[i]);
             UiFactory.Label(item,labels[i],32,isActive?C_Gold:C_Text,new Vector2(.5f,1),new Vector2(0,-79),
