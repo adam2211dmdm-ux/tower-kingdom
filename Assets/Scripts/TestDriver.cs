@@ -3457,6 +3457,99 @@ public class TestDriver : MonoBehaviour
             game.SnapCamForTest(zoomSave,panSave.x,panSave.z);
             if(hudFx!=null) hudFx.SetActive(hudFxWas);
         }
+        // ===== sword hit v5 (Echo, approved 191238): the first real VFX asset =====
+        // Geometry plus textures, 6 frames at 60 fps: flash frame 1, peak frame 2, end frame 6,
+        // ground glow on frames 1-2 only. This player renders at about 3 fps, so the frames are
+        // PINNED and labelled rather than sampled: each capture holds one frame of the asset
+        // still. The timeline itself is checked against the clock and printed, not photographed.
+        {
+            var hudSfx=GameObject.Find("BattleHud"); bool hudSfxWas=hudSfx!=null&&hudSfx.activeSelf;
+            if(hudSfx!=null) hudSfx.SetActive(false);
+            Vector3 panSfx=game.CamPanForTest; float zoomSfx=game.CamZoomForTest; bool ovSfx=game.camOverride;
+            Vector3 p=ClearFxSpot();
+            game.camOverride=true;
+            Vector3 lookSfx;
+            game.camOverridePos=ClearCamSpot(p,new Vector3(0.45f,0f,-0.9f),3.6f,1.6f,out lookSfx);
+            game.camOverrideLook=lookSfx;
+            yield return new WaitForSeconds(0.3f);
+            int l0=SwordHitFx.LodFor(3f), l1=SwordHitFx.LodFor(10f), l2=SwordHitFx.LodFor(20f);
+            Debug.Log("[TKSFX] LOD by camera distance: 3 m -> LOD"+l0+", 10 m -> LOD"+l1+", 20 m -> LOD"+l2);
+            Check("sword hit picks LOD0 at 3 m, LOD1 at 10 m, LOD2 at 20 m ("+l0+","+l1+","+l2+")",
+                  l0==0&&l1==1&&l2==2);
+            var inst=SwordHitFx.Spawn(p,3f,0.5f/6f);            // frame 1, held still
+            int parts=inst!=null?inst.PartCount:0;
+            Debug.Log("[TKSFX] LOD0 Anim_ parts found="+parts+
+                      " (the asset ships 11: 3 spark cards, flash card, ground glow, 6 stone shards)");
+            Check("the sword hit LOD0 carries all 11 Anim_ parts (found "+parts+")",parts==11);
+            float perr=inst!=null?Vector3.Distance(inst.transform.position,p):999f;
+            Check("the effect is placed on the hit point (error "+perr.ToString("F3")+" m)",perr<0.01f);
+            if(inst!=null){
+                var wb=inst.WorldBounds();
+                float maxDim=Mathf.Max(wb.size.x,Mathf.Max(wb.size.y,wb.size.z));
+                Debug.Log("[TKSFX] world bounds "+wb.size.x.ToString("F2")+" x "+wb.size.y.ToString("F2")+" x "+
+                          wb.size.z.ToString("F2")+" m, max "+maxDim.ToString("F2")+" m");
+                Check("the effect is hand-to-hand scale, not a 100x import (max dimension "+
+                      maxDim.ToString("F2")+" m)",maxDim>0.05f&&maxDim<3.0f);
+                var glow=inst.Glow;
+                bool flat=false;
+                if(glow!=null){ var gb=glow.bounds.size; flat=gb.y<=gb.x&&gb.y<=gb.z;
+                    Debug.Log("[TKSFX] ground glow bounds "+gb.x.ToString("F2")+" x "+gb.y.ToString("F2")+" x "+
+                              gb.z.ToString("F2")+" m"); }
+                Check("the ground glow lies flat on the ground"+(glow==null?" (no glow part found)":""),
+                      glow!=null&&flat);
+                inst.SetFreeze(0.5f/6f); bool g1=glow!=null&&glow.enabled;
+                inst.SetFreeze(1.5f/6f); bool g2=glow!=null&&glow.enabled;
+                inst.SetFreeze(2.5f/6f); bool g3=glow!=null&&glow.enabled;
+                Debug.Log("[TKSFX] ground glow visible: frame1="+g1+" frame2="+g2+" frame3="+g3);
+                Check("the ground glow shows on frames 1-2 only",g1&&g2&&!g3);
+                Vector3 scrP=game.Cam.WorldToScreenPoint(p);
+                bool onScr=scrP.z>0f&&scrP.x>Screen.width*0.15f&&scrP.x<Screen.width*0.85f&&
+                           scrP.y>Screen.height*0.15f&&scrP.y<Screen.height*0.85f;
+                Check("the hit point is in frame for the captures (screen "+scrP.x.ToString("F0")+","+
+                      scrP.y.ToString("F0")+" of "+Screen.width+"x"+Screen.height+")",onScr);
+                inst.SetFreeze(0.5f/6f); yield return null; Capture("fx-swordhit-frame1-flash");
+                inst.SetFreeze(1.5f/6f); yield return null; Capture("fx-swordhit-frame2-peak");
+                inst.SetFreeze(5.5f/6f); yield return null; Capture("fx-swordhit-frame6-end");
+                inst.Stop();
+            }
+            // the timeline is 0.1 s by contract; the clock is what proves it here
+            var live=SwordHitFx.Spawn(p+Vector3.up*0.9f,3f);
+            float tSpawn=Time.time; float lifeMs=-1f;
+            for(int i=0;i<90;i++){
+                yield return null;
+                if(live==null||!live.gameObject.activeSelf){ lifeMs=(Time.time-tSpawn)*1000f; break; }
+            }
+            Debug.Log("[TKSFX] live instance retired after "+(lifeMs<0f?"never":lifeMs.ToString("0")+" ms")+
+                      " (contract "+Mathf.RoundToInt(SwordHitInstance.Life*1000f)+" ms; this player renders at about "+
+                      (1f/Mathf.Max(0.0001f,Time.smoothDeltaTime)).ToString("0")+" fps, so a frame is longer than the effect)");
+            Check("the live effect retires within half a second ("+(lifeMs<0f?"never":lifeMs.ToString("0")+" ms")+")",
+                  lifeMs>=0f&&lifeMs<500f);
+            // the dispatch: a real soldier's sword hit on a real unit has to reach the effect,
+            // and the same blade on a building must not (buildings throw dust, not sparks)
+            Entity tgt=null;
+            foreach(var e in game.battle.entities)
+                if(e!=null&&e.isUnit&&e.Alive&&!e.downed&&e.team==1&&e.kind=="swordsman"){ tgt=e; break; }
+            if(tgt==null) foreach(var e in game.battle.entities)
+                if(e!=null&&e.isUnit&&e.Alive&&!e.downed&&e.team==1){ tgt=e; break; }
+            int s0=SwordHitFx.Spawned;
+            if(tgt!=null) game.battle.Damage(tgt,1f,0,"swordsman",null);
+            int got=SwordHitFx.Spawned-s0;
+            Debug.Log("[TKSFX] Damage(swordsman on unit "+(tgt!=null?tgt.kind:"none")+") spawned "+got+
+                      " sword hit effects (spawned this run="+SwordHitFx.Spawned+", reused="+SwordHitFx.Reused+")");
+            Check("a soldier's sword hit on a unit spawns the effect ("+got+" spawned)",tgt!=null&&got==1);
+            Entity bld=null;
+            foreach(var e in game.battle.entities)
+                if(e!=null&&!e.isUnit&&e.Alive&&e.team==1&&e.kind!="king"){ bld=e; break; }
+            int s1=SwordHitFx.Spawned;
+            if(bld!=null) game.battle.Damage(bld,1f,0,"swordsman",null);
+            Debug.Log("[TKSFX] Damage(swordsman on building "+(bld!=null?bld.kind:"none")+") spawned "+
+                      (SwordHitFx.Spawned-s1)+" sword hit effects");
+            Check("a soldier's sword hit on a building does not spawn it ("+(SwordHitFx.Spawned-s1)+" spawned)",
+                  bld!=null&&SwordHitFx.Spawned-s1==0);
+            game.camOverride=ovSfx;
+            game.SnapCamForTest(zoomSfx,panSfx.x,panSfx.z);
+            if(hudSfx!=null) hudSfx.SetActive(hudSfxWas);
+        }
         // ===== installed models: farm v5, knighthall v5, cookhouse v4 =====
         // Each one placed through the real placer on open ground, completed in one step, then
         // MEASURED from its own renderers - the model file's claim is printed beside the

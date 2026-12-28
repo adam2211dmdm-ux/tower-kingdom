@@ -6956,6 +6956,16 @@ public static class HitFx
         Color fc=t==2?new Color(1f,0.7f,0.35f,0.9f):t==3?new Color(0.7f,0.45f,1f,0.9f):
                  t==4?new Color(1f,0.35f,0.3f,0.9f):new Color(1f,0.95f,0.8f,0.9f);
         drv.PopFlash(pos,fc,fs,0.12f);
+        // Sword hit v5 (Echo, approved 191238): the first real VFX asset, on a blade landing on a
+        // unit. Blade is TypeOf's default, so this fires for swordsmen, knights, heroes and shadow
+        // knights - never for arrows, siege, magic or claws, and never on a building, which keeps
+        // the dust and shard system above. The effect is placed at the same impact point as the
+        // flash, so a hit reads as one event.
+        if(isUnit && t==0){
+            var shCam=Camera.main;
+            float shD=shCam!=null?Vector3.Distance(shCam.transform.position,pos):8f;
+            SwordHitFx.Spawn(pos,shD);
+        }
         if(dmg>0) drv.PopLabel(pos+Vector3.up*0.35f, dmg>=1000?"999+":num[dmg],
                                 playerSide?new Color(1f,0.45f,0.4f):new Color(1f,0.92f,0.55f));
         SoundFx.PlayHit(typeName[t]);
