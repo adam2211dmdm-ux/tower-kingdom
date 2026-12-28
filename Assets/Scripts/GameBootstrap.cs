@@ -41,6 +41,12 @@ public class GameBootstrap : MonoBehaviour
     // 2048 canvas, so the row is symmetric and clear of the 100-wide arrow boxes at the edges.
     const int CardsPerPage=5; int cardsOffset;
     const float CardW=348f, CardH=544f, CardPitch=360f, CardX0=130f;
+    // KitCard's drawn frame is a rounded rect of radius 18 inside the RectTransform, so at the
+    // corners the visible edge curves in by the radius: a badge 12 from the RECT corner sat on
+    // the frame line. Badges are placed from the FRAME: radius + gap.
+    const float CardFrameRadius=18f, CardBadgeGap=10f;
+    const float CardInset=CardFrameRadius+CardBadgeGap;   // 28
+    const float CardContentW=CardW-2f*CardInset;          // 292
     const float CardsTrackX=130f, CardsTrackW=1788f;
     GameObject cardsScroll; RectTransform cardsBarFill;
     Button cardsPrev,cardsNext;
@@ -3437,35 +3443,36 @@ public class GameBootstrap : MonoBehaviour
             var card=KitCard(root.transform,"Card_"+def.kind,CardX0,CardW,CardH);
             cardRoots[i]=card.rectTransform;
             // cost badge top-left: dark disc, bronze rim, coin sprite + number
-            var badge=SkinImg(card.transform,"Cost",new Vector2(0,1),TL(12f,12f,64f,64f),new Vector2(64f,64f),
+            var badge=SkinImg(card.transform,"Cost",new Vector2(0,1),TL(CardInset,CardInset,64f,64f),new Vector2(64f,64f),
                 Skin("kitbadge2",64,64,32f,Hex("1C2742"),Hex("141D33"),Hex("0E1424"),
                     2f,C_Bronze,0f,Color.white),false);
             badge.raycastTarget=false;
             UISprite(badge.transform,"Coin",new Vector2(0,.5f),new Vector2(15f,0),new Vector2(22f,22f),"icon_coin");
             cardCosts[i]=UiFactory.Label(badge.transform,def.cost.ToString(),24,C_Text,new Vector2(0,.5f),
                 new Vector2(24f+17f,0),new Vector2(34f,34f),TextAnchor.MiddleCenter,true);
-            cardLevels[i]=UiFactory.Label(card.transform,"",22,C_Gold,new Vector2(0,1),TL(226f,20f,110f,34f),
+            cardLevels[i]=UiFactory.Label(card.transform,"",22,C_Gold,new Vector2(0,1),
+                TL(CardW-CardInset-110f,CardInset,110f,34f),
                 new Vector2(110f,34f),TextAnchor.MiddleRight,true);
             // portrait: the unit emblem icon, the only unit art that exists (188988 limit)
-            var rawGo=UiFactory.Rect(card.transform,"Preview",new Vector2(0,1),TL(74f,80f,200f,200f),new Vector2(200f,200f));
+            var rawGo=UiFactory.Rect(card.transform,"Preview",new Vector2(0,1),TL(79f,96f,190f,190f),new Vector2(190f,190f));
             var raw=rawGo.gameObject.AddComponent<RawImage>(); raw.raycastTarget=false;
             cardPreviews[i]=raw;
-            cardNames[i]=UiFactory.Label(card.transform,def.Name,32,C_Gold,new Vector2(0,1),TL(14f,286f,320f,44f),
-                new Vector2(320f,44f),TextAnchor.MiddleCenter,true);
+            cardNames[i]=UiFactory.Label(card.transform,def.Name,30,C_Gold,new Vector2(0,1),
+                TL(CardInset,290f,CardContentW,40f),new Vector2(CardContentW,40f),TextAnchor.MiddleCenter,true);
             // chips 2x2: at 348 wide, four 104 chips in one row do not fit, so the chip is rebuilt
             // at the narrower width and stacked, not scaled down.
-            const float ChipW=(CardW-2f*14f-8f)*0.5f, ChipH=36f;
+            const float ChipW=(CardContentW-8f)*0.5f, ChipH=36f;
             for(int ci=0;ci<4;ci++)
-                cardChips[i,ci]=StatChip(card.transform,14f+(ci%2)*(ChipW+8f),334f+(ci/2)*(ChipH+4f),ChipW,chipKeys[ci]);
-            var panel=CounterPanel(card.transform,14f,416f,320f,54f);
-            cardStrong[i]=CounterLine(panel.transform,2f,Loc.T("card.strong"),C_Gold,C_Gold,320f);
-            cardWeak[i]=CounterLine(panel.transform,26f,Loc.T("card.weak"),Hex("E08A7A"),Hex("C85A4A"),320f);
+                cardChips[i,ci]=StatChip(card.transform,CardInset+(ci%2)*(ChipW+8f),334f+(ci/2)*(ChipH+4f),ChipW,chipKeys[ci]);
+            var panel=CounterPanel(card.transform,CardInset,414f,CardContentW,52f);
+            cardStrong[i]=CounterLine(panel.transform,2f,Loc.T("card.strong"),C_Gold,C_Gold,CardContentW);
+            cardWeak[i]=CounterLine(panel.transform,24f,Loc.T("card.weak"),Hex("E08A7A"),Hex("C85A4A"),CardContentW);
             int idx=i;
-            const float BtnW=(320f-8f)*0.5f;
-            float detX=Loc.Rtl?14f+BtnW+8f:14f, upX=Loc.Rtl?14f:14f+BtnW+8f;
-            DetailsButton(card.transform,"DetailBtn_"+i,detX,488f,BtnW,()=>ShowUnitDetail(idx));
+            const float BtnW=(CardContentW-8f)*0.5f;
+            float detX=Loc.Rtl?CardInset+BtnW+8f:CardInset, upX=Loc.Rtl?CardInset:CardInset+BtnW+8f;
+            DetailsButton(card.transform,"DetailBtn_"+i,detX,474f,BtnW,()=>ShowUnitDetail(idx));
             Text word,price; GameObject coin;
-            cardUpgradeBtns[i]=PriceButton(card.transform,"UpgradeBtn_"+i,upX,488f,BtnW,false,Loc.T("ui.upgrade"),
+            cardUpgradeBtns[i]=PriceButton(card.transform,"UpgradeBtn_"+i,upX,474f,BtnW,false,Loc.T("ui.upgrade"),
                 out word,out coin,out price,
                 ()=>TryUpgrade(UnitDef.DefsFor(playerCiv)[idx].kind));
             cardUpgradeWord[i]=word; cardUpgradeCoin[i]=coin; cardUpgrades[i]=price;
