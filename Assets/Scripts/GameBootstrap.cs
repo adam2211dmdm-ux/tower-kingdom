@@ -3133,8 +3133,12 @@ public class GameBootstrap : MonoBehaviour
             float[] iconCentre={38.8f,27.5f,37.75f,31.75f,36.25f};
             UISprite(item,"Icon",new Vector2(.5f,1),new Vector2(0,-iconCentre[i]),
                 new Vector2(iconBox[i],iconBox[i]),icons[i]);
-            UiFactory.Label(item,labels[i],32,isActive?C_Gold:C_Text,new Vector2(.5f,1),new Vector2(0,-79),
-                new Vector2(400,50),TextAnchor.MiddleCenter,true);
+            // 50 was shorter than a 32pt Kufi line needs (~61 at 1.92x), so SetText refitted the
+            // tab labels down to 26 while the code and the proof both said 32. 62 tall, centred at
+            // 73, holds the line at full size: the ink sits ~57..89, clear of the icon (bottom 52)
+            // and inside the 104 bar.
+            UiFactory.Label(item,labels[i],32,isActive?C_Gold:C_Text,new Vector2(.5f,1),new Vector2(0,-73),
+                new Vector2(400,62),TextAnchor.MiddleCenter,true);
             if(keys[i]=="events"){
                 // no new art: the existing circle sprite, gold, 12x12, inset in the tab's top corner.
                 var dotRt=UiFactory.Rect(item,"EventsDot",new Vector2(1,1),new Vector2(-16f,-16f),new Vector2(12f,12f));
@@ -3265,26 +3269,27 @@ public class GameBootstrap : MonoBehaviour
     // one strong/weak line: drawn dot, gold/salmon keyword, plain rest. Two lines, no
     // punctuation the Arabic font cannot draw (the old colon/bullet line made the boxes).
     Text CounterLine(Transform panel,float y,string keyword,Color keywordColor,Color dotColor,float panelW){
-        // fixed keyword column: one width for strong and weak, so both rest texts start on the
-        // same line and neither keyword can reach the panel edge.
-        float kw = Loc.Rtl ? 56f : 72f, pad = 10f;
+        // One keyword column for both languages (72 fits Strong/Weak and قوي/ضعيف), so the two
+        // rest texts start on the same line either way. Both rows are single-line: a wrapped row
+        // used to spill onto the row underneath ("Archery and magic towers" over the next line).
+        const float kw = 72f, pad = 10f, rowH = 26f;
         var dot=UiFactory.Rect(panel,"Dot",new Vector2(0,1),
             TL(Loc.Rtl?panelW-pad-10f:pad,y+9f,10f,10f),new Vector2(10f,10f));
         var dimg=dot.gameObject.AddComponent<Image>();
         dimg.sprite=UiFactory.CircleSprite(); dimg.color=dotColor; dimg.raycastTarget=false;
         Text rest;
         if(Loc.Rtl){
-            UiFactory.Label(panel,keyword,20,keywordColor,new Vector2(0,1),TL(panelW-pad-kw,y,kw,28f),
-                new Vector2(kw,28f),TextAnchor.MiddleRight,true);
+            UiFactory.Label(panel,keyword,20,keywordColor,new Vector2(0,1),TL(panelW-pad-kw,y,kw,rowH),
+                new Vector2(kw,rowH),TextAnchor.MiddleRight,true,true);
             float rw=panelW-pad-kw-8f-pad;
-            rest=UiFactory.Label(panel,"",20,C_Text,new Vector2(0,1),TL(pad,y,rw,28f),
-                new Vector2(rw,28f),TextAnchor.MiddleRight,true);
+            rest=UiFactory.Label(panel,"",20,C_Text,new Vector2(0,1),TL(pad,y,rw,rowH),
+                new Vector2(rw,rowH),TextAnchor.MiddleRight,true,true);
         } else {
-            UiFactory.Label(panel,keyword,20,keywordColor,new Vector2(0,1),TL(pad+16f,y,kw,28f),
-                new Vector2(kw,28f),TextAnchor.MiddleLeft,true);
+            UiFactory.Label(panel,keyword,20,keywordColor,new Vector2(0,1),TL(pad+16f,y,kw,rowH),
+                new Vector2(kw,rowH),TextAnchor.MiddleLeft,true,true);
             float rx=pad+16f+kw+8f, rw=panelW-rx-pad;
-            rest=UiFactory.Label(panel,"",20,C_Text,new Vector2(0,1),TL(rx,y,rw,28f),
-                new Vector2(rw,28f),TextAnchor.MiddleLeft,true);
+            rest=UiFactory.Label(panel,"",20,C_Text,new Vector2(0,1),TL(rx,y,rw,rowH),
+                new Vector2(rw,rowH),TextAnchor.MiddleLeft,true,true);
         }
         return rest;
     }
@@ -3316,13 +3321,13 @@ public class GameBootstrap : MonoBehaviour
         float gx=Mathf.Max(4f,(w-(wordW+gapA+coinS+gapB+pw))*0.5f);
         if(Loc.Rtl){
             wordText=UiFactory.Label(img.transform,word,22,ink,new Vector2(0,.5f),
-                new Vector2(gx+pw+gapB+coinS+gapA+wordW*0.5f,0),new Vector2(wordW,34f),TextAnchor.MiddleRight,true);
+                new Vector2(gx+pw+gapB+coinS+gapA+wordW*0.5f,0),new Vector2(wordW,34f),TextAnchor.MiddleRight,true,true);
             coin=UISprite(img.transform,"Coin",new Vector2(0,.5f),new Vector2(gx+pw+gapB+coinS*0.5f,0),new Vector2(coinS,coinS),"icon_coin").gameObject;
             priceText=UiFactory.Label(img.transform,"",22,ink,new Vector2(0,.5f),
                 new Vector2(gx+pw*0.5f,0),new Vector2(pw,34f),TextAnchor.MiddleCenter,true);
         } else {
             wordText=UiFactory.Label(img.transform,word,22,ink,new Vector2(0,.5f),
-                new Vector2(gx+wordW*0.5f,0),new Vector2(wordW,34f),TextAnchor.MiddleLeft,true);
+                new Vector2(gx+wordW*0.5f,0),new Vector2(wordW,34f),TextAnchor.MiddleLeft,true,true);
             coin=UISprite(img.transform,"Coin",new Vector2(0,.5f),new Vector2(gx+wordW+gapA+coinS*0.5f,0),new Vector2(coinS,coinS),"icon_coin").gameObject;
             priceText=UiFactory.Label(img.transform,"",22,ink,new Vector2(0,.5f),
                 new Vector2(gx+wordW+gapA+coinS+gapB+pw*0.5f,0),new Vector2(pw,34f),TextAnchor.MiddleCenter,true);
@@ -3475,9 +3480,9 @@ public class GameBootstrap : MonoBehaviour
             const float ChipW=(CardContentW-8f)*0.5f, ChipH=36f;
             for(int ci=0;ci<4;ci++)
                 cardChips[i,ci]=StatChip(card.transform,CardInset+(ci%2)*(ChipW+8f),334f+(ci/2)*(ChipH+4f),ChipW,chipKeys[ci]);
-            var panel=CounterPanel(card.transform,CardInset,414f,CardContentW,52f);
+            var panel=CounterPanel(card.transform,CardInset,412f,CardContentW,56f);
             cardStrong[i]=CounterLine(panel.transform,2f,Loc.T("card.strong"),C_Gold,C_Gold,CardContentW);
-            cardWeak[i]=CounterLine(panel.transform,24f,Loc.T("card.weak"),Hex("E08A7A"),Hex("C85A4A"),CardContentW);
+            cardWeak[i]=CounterLine(panel.transform,28f,Loc.T("card.weak"),Hex("E08A7A"),Hex("C85A4A"),CardContentW);
             int idx=i;
             const float BtnW=(CardContentW-8f)*0.5f;
             float detX=Loc.Rtl?CardInset+BtnW+8f:CardInset, upX=Loc.Rtl?CardInset:CardInset+BtnW+8f;

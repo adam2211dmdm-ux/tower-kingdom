@@ -1747,18 +1747,19 @@ public class TestDriver : MonoBehaviour
                                 " levelIn=" + levelIn + " upgradeIn=" + upgradeIn +
                                 " summonAbsent=" + summonAbsent);
                         }
-                        // Five across: nothing is hidden any more, so the assert flips to its new
-                        // meaning - every roster card on screen, scroll container off.
-                        bool allVisible = true;
+                        // This block is in the HEROES branch, so the correct state here is the
+                        // opposite of the units row: every soldier card off, scroll container off.
+                        // (The five-across row itself is asserted in the units branch.)
+                        bool allHidden = true;
                         var kitDefsV = UnitDef.DefsFor(game.playerCiv);
                         for (int v = 0; v < kitDefsV.Length; v++) {
                             var vtf = cardsRoot != null ? cardsRoot.transform.Find("Card_" + kitDefsV[v].kind) : null;
-                            if (vtf == null || !vtf.gameObject.activeInHierarchy) allVisible = false;
+                            if (vtf != null && vtf.gameObject.activeInHierarchy) allHidden = false;
                         }
                         var scrollTfH = cardsRoot != null ? cardsRoot.transform.Find("CardsScroll") : null;
                         bool scrollHidden = scrollTfH == null || !scrollTfH.gameObject.activeInHierarchy;
-                        Debug.Log("[TKPROOF31] " + (allVisible && scrollHidden ? "PASS" : "FAIL") + " " + kitTag +
-                            " allSoldierCardsVisible=" + allVisible + " cardsScrollHidden=" + scrollHidden);
+                        Debug.Log("[TKPROOF31] " + (allHidden && scrollHidden ? "PASS" : "FAIL") + " " + kitTag +
+                            " allSoldierCardsHidden=" + allHidden + " cardsScrollHidden=" + scrollHidden);
                     }
                     if (kitSection == "units") game.SetCardsOffset(0);
                     Canvas.ForceUpdateCanvases();

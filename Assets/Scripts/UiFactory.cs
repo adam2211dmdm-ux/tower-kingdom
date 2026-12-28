@@ -388,7 +388,7 @@ public static class UiFactory
     }
 
     public static Text Label(Transform parent, string text, int size, Color color, Vector2 anchor, Vector2 pos, Vector2 box,
-                             TextAnchor align = TextAnchor.MiddleCenter, bool bold = true)
+                             TextAnchor align = TextAnchor.MiddleCenter, bool bold = true, bool singleLine = false)
     {
         // v3.9 Muse: anchoredPosition is positive UP, while every caller measures y down from the
         // top edge. With an anchor on the top edge a positive y therefore drew the label above the
@@ -400,7 +400,11 @@ public static class UiFactory
         rt.gameObject.AddComponent<BaseFontSize>().size=size; // 189001: SetText refits from this
         t.font = FontFor(text,bold);
         t.fontSize = size; t.color = color; t.alignment = align;
-        t.horizontalOverflow = HorizontalWrapMode.Wrap;
+        // Wrap clamps preferredWidth to the box, so the shrink-to-fit below thought the text
+        // already fitted and left it wrapped: "Upgrade" became "Upgrad"/"e" on a 142-wide button.
+        // singleLine keeps the text on one line, where preferredWidth is the real width and the
+        // refit can shrink it to fit.
+        t.horizontalOverflow = singleLine ? HorizontalWrapMode.Overflow : HorizontalWrapMode.Wrap;
         t.verticalOverflow = VerticalWrapMode.Overflow;
         t.lineSpacing = 0.80f; // Noto Kufi line box is ~1.9x font size; tighten so lines never collide
         t.raycastTarget = false;
