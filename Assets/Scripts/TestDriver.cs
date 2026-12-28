@@ -820,6 +820,21 @@ public class TestDriver : MonoBehaviour
     IEnumerator RunProof31()
     {
         Debug.Log("[TKPROOF31] INFO start staged v3.1 proof section");
+        // Instinct 189700: the map shot stages a full battle before this section, and a match that
+        // has ENDED freezes the whole simulation - Battle.Update returns at !running||over, so
+        // UpdateConstruction never runs, builders never walk and constructT never moves. That is
+        // what section 5 was measuring (constructT 10.00->10.00 over 15 s, hammering=False), not a
+        // builder-path defect. Run the whole proof against a match this section starts itself.
+        try {
+            bool wasLive = game.battle != null && game.battle.running && !game.battle.over;
+            game.StartBattle();
+            Debug.Log("[TKPROOF31] INFO fresh match wasLive=" + wasLive +
+                " running=" + (game.battle != null && game.battle.running) +
+                " over=" + (game.battle != null && game.battle.over));
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL fresh match exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+        yield return new WaitForSeconds(1.2f);
         // 1) Training buildings (Adam 189081): finished barracks/archery/
         // knighthall tapped through the real HandleRtsTap ground path;
         // the panel must open with soldier cards. A constructing archery
@@ -1037,6 +1052,13 @@ public class TestDriver : MonoBehaviour
         // 5) Builder gating (188962 + Adam 189090): site timer must wait
         // while the builder walks, then decrement only while he hammers
         // (BuilderHammering) - passing within 2 m of a wall is not building.
+        // A section that can end the match starts its own (Instinct 189700).
+        if (game.battle != null && (game.battle.over || !game.battle.running)) {
+            Debug.Log("[TKPROOF31] INFO builder section restarting dead match running=" +
+                game.battle.running + " over=" + game.battle.over);
+            game.StartBattle();
+            yield return new WaitForSeconds(1.2f);
+        }
         Entity tkSite = null; float tkT0 = -1f;
         try {
             tkSite = game.PlaceBuilding(0, "farm", new Vector3(12f, 0, -16f));
