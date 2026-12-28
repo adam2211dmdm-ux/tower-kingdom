@@ -2307,6 +2307,8 @@ public class TestDriver : MonoBehaviour
             Debug.Log("[TKPROOF31] FAIL twokind place exception " + ex.GetType().Name + ": " + ex.Message);
         }
         yield return new WaitForSeconds(10f); // let the crew top-up and the medic spawner run
+        var wounded=new System.Collections.Generic.List<Entity>();
+        int bedsA=0,bedsB=0,patA=0,patB=0,patA2=0,patB2=0;
         try {
             int medA=0,medB=0,lumA=0,lumB=0;
             foreach(var e in game.battle.entities){
@@ -2324,7 +2326,6 @@ public class TestDriver : MonoBehaviour
             // Beds: fill A's four beds by hand, then ask whether B - which has none of its own -
             // still reports a free bed. Today HospitalPatients counts every patient on the SIDE,
             // so B reads full while empty and its four beds are dead.
-            var wounded=new System.Collections.Generic.List<Entity>();
             for(int i=0;i<4&&hospA!=null;i++){
                 var u=game.battle.SpawnUnit(0,UnitDef.Get("swordsman"),hospA.Pos+new Vector3(1.5f*i,0,1f));
                 if(u==null) continue;
@@ -2332,11 +2333,17 @@ public class TestDriver : MonoBehaviour
                 u.transform.position=hospA.Pos;
                 wounded.Add(u);
             }
-            yield return new WaitForSeconds(0.3f);
-            int bedsA=hospA!=null?game.battle.HospitalBeds(hospA):0;
-            int bedsB=hospB!=null?game.battle.HospitalBeds(hospB):0;
-            int patA=hospA!=null?game.battle.HospitalPatients(hospA):0;
-            int patB=hospB!=null?game.battle.HospitalPatients(hospB):0;
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL twokind check exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+        // 2026-12-28: a coroutine cannot yield inside a try with a catch (CS1626, run 11),
+        // so the two waits that let the beds settle sit between the three guarded reads.
+        yield return new WaitForSeconds(0.3f);
+        try {
+            bedsA=hospA!=null?game.battle.HospitalBeds(hospA):0;
+            bedsB=hospB!=null?game.battle.HospitalBeds(hospB):0;
+            patA=hospA!=null?game.battle.HospitalPatients(hospA):0;
+            patB=hospB!=null?game.battle.HospitalPatients(hospB):0;
             bool bedsPerHospital = hospA!=null && hospB!=null && patA==4 && patB==0;
             Debug.Log("[TKPROOF31] " + (bedsPerHospital ? "PASS" : "FAIL") +
                 " twokind beds per hospital a=" + patA + "/" + bedsA + " b=" + patB + "/" + bedsB +
@@ -2349,9 +2356,13 @@ public class TestDriver : MonoBehaviour
                 u.transform.position=hospB.Pos;
                 wounded.Add(u);
             }
-            yield return new WaitForSeconds(0.3f);
-            int patA2=hospA!=null?game.battle.HospitalPatients(hospA):0;
-            int patB2=hospB!=null?game.battle.HospitalPatients(hospB):0;
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL twokind check exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+        yield return new WaitForSeconds(0.3f);
+        try {
+            patA2=hospA!=null?game.battle.HospitalPatients(hospA):0;
+            patB2=hospB!=null?game.battle.HospitalPatients(hospB):0;
             bool bothFull = hospA!=null && hospB!=null && patA2==4 && patB2==4;
             Debug.Log("[TKPROOF31] " + (bothFull ? "PASS" : "FAIL") +
                 " twokind beds both full a=" + patA2 + "/" + bedsA + " b=" + patB2 + "/" + bedsB);

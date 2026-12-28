@@ -70,6 +70,7 @@ public class BuildingIdle : MonoBehaviour
     static readonly string[] FlatSpin = { "blade", "saw", "fan", "paddle" };
 
     static readonly HashSet<string> logged = new HashSet<string>();
+    static int instances;   // per-instance seed/parity; see Build()
 
     public static void Attach(Entity e)
     {
@@ -219,8 +220,12 @@ public class BuildingIdle : MonoBehaviour
             });
         }
         parts = list.Count > 0 ? list.ToArray() : null;
-        seed = (e.transform.GetInstanceID() & 1023) * 0.031f;
-        parity = Mathf.Abs(e.transform.GetInstanceID()) & 1;
+        // GetInstanceID is obsolete-as-error in this Unity build (CS0619, run 11), and the
+        // numbers only have to differ per instance: a counter does that without an API that
+        // keeps being replaced.
+        seed = (instances & 1023) * 0.031f;
+        parity = instances & 1;
+        instances++;
         // One line per KIND, once per session: this is the art side's rename list. It reports what
         // the model exposes and what the system found to drive.
         if (logged.Add(e.kind))
