@@ -595,6 +595,7 @@ Add("bn.bldg_attacked","مبنى تحت الهجوم","A building is under attac
         Add("civ.mode_long","الوضع حرب ملحمية 30 دقيقة","Mode epic war, 30 minutes");
         Add("civ.xp","خبرة {0} / {1}","XP {0} of {1}");
         Add("civ.xp_cards","خبرة {0} / {1}  •  بطاقات فارس {2}","XP {0} of {1} • knight cards {2}");
+        Add("civ.xp_pieces","خبرة {0} / {1}  •  قطع الفارس {2}","XP {0} of {1} • knight pieces {2}");
         Add("civ.card_stats","HP {0} • ضرر {1}\nقوي ضد {2} • ضعيف ضد {3}","HP {0} • damage {1}\nStrong vs {2} • Weak vs {3}");
         Add("civ.level","مستوى {0}","Level {0}");
         Add("civ.max_level","أقصى مستوى","Max level");
@@ -629,6 +630,11 @@ Add("bn.bldg_attacked","مبنى تحت الهجوم","A building is under attac
         Add("credits.sound","أصوات مرخصة CC BY 3.0","Sounds licensed CC BY 3.0");
         Add("shop.title","المتجر","Shop");
         Add("shop.body","صناديق وذهب وجواهر قريباً\nالعب واكسب الكؤوس دلوقتي","Chests, gold and gems soon\nPlay and win cups now");
+        Add("shop.box","صندوق قطع","Pieces box");
+        Add("shop.box_owned","عندك {0} قطعة من {1}","You have {0} pieces for {1}");
+        Add("shop.box_price","{0} ذهب مقابل {1} قطع","{0} gold for {1} pieces");
+        Add("shop.box_buy","اشتري الصندوق","Buy the box");
+        Add("shop.box_bought","+{0} قطعة {1}","+{0} {1} pieces");
         Add("shop.scroll","لفافة","Scroll");
         Add("shop.owned","عندك {0}","You own {0}");
         Add("shop.split","المجاني النهاردة {0} • المخزون {1}","Free today {0} • In stock {1}");
@@ -648,7 +654,8 @@ Add("bn.bldg_attacked","مبنى تحت الهجوم","A building is under attac
         Add("ui.details","التفاصيل","Details");
         Add("ui.improve","تحسين","Improve");
         Add("bld.title","المباني","Buildings");
-        Add("bld.body","{0}\n\nالندرة {1}    العرق {2}\nالتكلفة {3}    وقت البناء {4}\nيحتاج قلعة مستوى {5}    المستوى {6}/5","{0}\n\nRarity {1}    Race {2}\nCost {3}    Build time {4}\nNeeds castle level {5}    Level {6}/5");
+        // 1897xx: the Level {6}/5 row is gone - a building has no out-of-match level.
+        Add("bld.body","{0}\n\nالندرة {1}    العرق {2}\nالتكلفة {3}    وقت البناء {4}\nيحتاج قلعة مستوى {5}","{0}\n\nRarity {1}    Race {2}\nCost {3}    Build time {4}\nNeeds castle level {5}");
         Add("bld.improve_cost","تحسين مقابل {0} ذهب","Improve for {0} gold"); // Instinct 189189: currency name is ذهب/gold everywhere
         // building catalogue: names and descriptions, rarity and race vocabulary, and the
         // cost and time formats. The cost and time are NUMBERS in the table now, formatted

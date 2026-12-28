@@ -2349,11 +2349,16 @@ public class TestDriver : MonoBehaviour
         yield return new WaitForSeconds(0.4f);
         // evolution: upgrade with coins, verify level + persistence, then restore
         int lvlBefore = game.LevelOfKind(0,"swordsman");
+        // Instinct 1897xx: a unit upgrade costs gold AND pieces now, so the proof grants the
+        // pieces the shop box would hand over, then puts the count back afterwards.
+        int piecesBefore = game.PiecesOf(0,"swordsman");
+        game.AddPieces(0,"swordsman",GameBootstrap.PiecesForLevel(lvlBefore));
         bool upgraded = game.TryUpgrade("swordsman");
         Check("upgrade works or maxed", upgraded || lvlBefore>=5);
         if(upgraded){
             Check("level increased", game.LevelOfKind(0,"swordsman")==lvlBefore+1);
             PlayerPrefs.SetInt("lvl_0_swordsman",lvlBefore); PlayerPrefs.Save();
+            game.AddPieces(0,"swordsman",piecesBefore-game.PiecesOf(0,"swordsman"));
             game.RefreshCivUi();
         }
         Capture("02b-cards-upgrade");

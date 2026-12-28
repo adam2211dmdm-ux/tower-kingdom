@@ -266,6 +266,12 @@ public class GameBootstrap : MonoBehaviour
     Button[] cardUpgradeBtns = new Button[0];
     RawImage kingCardPreview; Text kingCardLevel, kingCardDesc, kingUpgradeText; Button kingUpgradeBtn;
     Text kingStrong, kingWeak, kingUpgradeWord; GameObject kingUpgradeCoin;
+    // Instinct 1897xx (Kesho): pieces are per unit kind - a piece only upgrades the unit it
+    // belongs to, which is what makes a box mean something. The king pays gold only, buildings
+    // have no out-of-match upgrade at all, and knightCards folds into the knight's pieces.
+    Text[] cardPieceCounts=new Text[0]; GameObject[] cardPiecePills=new GameObject[0];
+    float menuPiecesRedUntil; int boxKindIndex;
+    Text shopBoxOwned, shopBoxKindName, shopBoxStatus, shopBoxPrice; RawImage shopBoxIcon;
     System.Collections.Generic.List<Text> coinsTexts = new System.Collections.Generic.List<Text>();
     System.Collections.Generic.List<Text> gemsTexts = new System.Collections.Generic.List<Text>(); // kit v2: gems pill refreshes like coins (was born-value only)
     Text timerText, bannerText;
@@ -395,6 +401,13 @@ public class GameBootstrap : MonoBehaviour
             accountLevel = PlayerPrefs.GetInt("accountLevel",1);
             xp = PlayerPrefs.GetInt("xp",0);
             knightCards = PlayerPrefs.GetInt("knightCards",0);
+            // Instinct 1897xx: knightCards folds into pieces - no fourth currency. The stored count
+            // moves into the knight's own piece pool once, then the old key is cleared for good.
+            if(knightCards>0 && PlayerPrefs.GetInt("piecesMigrated",0)==0){
+                AddPieces(playerCiv,"knight",knightCards);
+                PlayerPrefs.SetInt("knightCards",0); PlayerPrefs.SetInt("piecesMigrated",1); PlayerPrefs.Save();
+                knightCards=0;
+            }
             ResetEventsIfNeeded();
             SoundFx.Init(gameObject);
         });
@@ -2673,27 +2686,68 @@ public class GameBootstrap : MonoBehaviour
         AudioManager.PlayId("ui_purchase");
         return true;
     }
+    // ---- pieces (Instinct 1897xx, Kesho's ruling) ----
+    // Per unit kind, per civ, stored beside coins. The king is exempt: gold only. A unit upgrade
+    // costs UpgradeCost(lvl) gold PLUS PiecesForLevel(lvl) pieces of that unit's own kind.
+    public static int PiecesForLevel(int lvl){ return lvl>=5?0:Mathf.Clamp(lvl,1,4); } // 1,2,3,4 to reach levels 2..5
+    public int PiecesOf(int civ,string kind){ return PlayerPrefs.GetInt("pieces_"+civ+"_"+kind,0); }
+    public void AddPieces(int civ,string kind,int n){
+        PlayerPrefs.SetInt("pieces_"+civ+"_"+kind,Mathf.Max(0,PiecesOf(civ,kind)+n));
+        PlayerPrefs.Save();
+    }
+    public bool IsUpgradableKind(string kind){
+        if(kind=="king") return true;
+        foreach(var d in UnitDef.DefsFor(playerCiv)) if(d.kind==kind) return true;
+        return false;
+    }
+    // ---- pieces box (Instinct 1897xx) ----
+    public const int BoxPrice=300;   // one box, one price, one yield: the label reads these
+    public const int BoxPieces=5;
+    public string CurrentBoxKind(){
+        var defs=UnitDef.DefsFor(playerCiv);
+        return defs[Mathf.Clamp(boxKindIndex,0,defs.Length-1)].kind;
+    }
+    public string CurrentBoxName(){
+        var defs=UnitDef.DefsFor(playerCiv);
+        return defs[Mathf.Clamp(boxKindIndex,0,defs.Length-1)].Name;
+    }
+    public void CycleBoxKind(int dir){
+        var defs=UnitDef.DefsFor(playerCiv);
+        boxKindIndex=(boxKindIndex+dir+defs.Length)%defs.Length;
+        AudioManager.PlayId("ui_click");
+        RefreshShop(false);
+    }
+    public bool TryBuyBox(){
+        if(coins<BoxPrice){ AudioManager.PlayId("ui_error"); return false; }
+        coins-=BoxPrice;
+        AddPieces(playerCiv,CurrentBoxKind(),BoxPieces);
+        PlayerPrefs.SetInt("coins",coins); PlayerPrefs.SetInt("gems",gems); PlayerPrefs.Save();
+        AudioManager.PlayId("ui_purchase");
+        return true;
+    }
     public bool TryUpgrade(string kind)
     {
+        // Instinct 1897xx (Kesho): buildings have no out-of-match upgrade at all - a building's
+        // detail lives in the match. Only units and the king level up here, and the king pays
+        // gold only, no pieces.
+        if(!IsUpgradableKind(kind)) return false;
         int lvl=LevelOfKind(playerCiv,kind);
         if(lvl>=5) return false;
         int cost=UpgradeCost(lvl);
-        bool specialKnight = kind=="knight"||kind=="shadowknight";
-        if(specialKnight && knightCards>0){
-            knightCards--; // بطاقة تطوير الفارس الخاص: free upgrade
-            PlayerPrefs.SetInt("knightCards",knightCards);
-        } else {
-            if(coins<cost){
-                // Adam 2026-12-28: the upgrade button stays enabled below the cap so the attempt
-                // can speak for itself. The menu gold pill goes red for 0.9 s and reverts; no
-                // banner in the menus, and nothing about the wallet changes.
-                menuCoinsRedUntil=Time.time+0.9f;
-                AudioManager.PlayId("ui_error");
-                RefreshCivUi();
-                return false;
-            }
-            coins-=cost;
+        int need=kind=="king"?0:PiecesForLevel(lvl);
+        if(coins<cost || PiecesOf(playerCiv,kind)<need){
+            // Adam 2026-12-28: the upgrade button stays enabled below the cap so the attempt
+            // can speak for itself. The menu gold pill goes red for 0.9 s and reverts; no
+            // banner in the menus, and nothing about the wallet changes. The piece pill does
+            // the same when the pieces are the part that is short.
+            menuCoinsRedUntil=Time.time+0.9f;
+            if(need>0 && PiecesOf(playerCiv,kind)<need) menuPiecesRedUntil=Time.time+0.9f;
+            AudioManager.PlayId("ui_error");
+            RefreshCivUi();
+            return false;
         }
+        coins-=cost;
+        if(need>0) AddPieces(playerCiv,kind,-need);
         PlayerPrefs.SetInt("lvl_"+playerCiv+"_"+kind,lvl+1);
         PlayerPrefs.SetInt("coins",coins);
         PlayerPrefs.SetInt("gems",gems);
@@ -3500,6 +3554,7 @@ public class GameBootstrap : MonoBehaviour
         cardCosts=new Text[defs.Length]; cardBuildings=new Text[defs.Length];
         cardLevels=new Text[defs.Length]; cardUpgrades=new Text[defs.Length];
         cardUpgradeBtns=new Button[defs.Length];
+        cardPiecePills=new GameObject[defs.Length]; cardPieceCounts=new Text[defs.Length];
         for(int i=0;i<defs.Length;i++){
             var def=defs[i];
             var card=KitCard(root.transform,"Card_"+def.kind,CardX0,CardW,CardH);
@@ -3538,6 +3593,16 @@ public class GameBootstrap : MonoBehaviour
                 out word,out coin,out price,
                 ()=>TryUpgrade(UnitDef.DefsFor(playerCiv)[idx].kind));
             cardUpgradeWord[i]=word; cardUpgradeCoin[i]=coin; cardUpgrades[i]=price;
+            // pieces this unit already owns, in the free gap between the cost badge and the level:
+            // the upgrade needs gold AND pieces, so the card has to say what it has. Turns red for
+            // 0.9 s when the pieces are what refused the upgrade, same signal as the coin pill.
+            var ppill=UiFactory.RoundedPanel(card.transform,"PiecePill_"+i,new Vector2(0,1),
+                TL(CardInset+72f,CardInset,104f,36f),new Vector2(104f,36f),10,UiFactory.FlatCardFillDeep,UiFactory.FlatGoldRim,1.5f);
+            ppill.GetComponent<Image>().raycastTarget=false;
+            cardPiecePills[i]=ppill.gameObject;
+            UiFactory.ResourceIconImg(ppill.transform,"pieces",new Vector2(0,.5f),new Vector2(22f,0),26f);
+            cardPieceCounts[i]=UiFactory.Label(ppill.transform,"0",20,C_Gold,new Vector2(0,.5f),
+                new Vector2(40f,0),new Vector2(62f,32f),TextAnchor.MiddleLeft,true,true);
         }
         // hero card: same kit card, centred. Instinct 189450 (scr_heroes2_ar_kit2,
         // newest wins): exactly three chips - attack/health/range, the king's own
@@ -3864,8 +3929,11 @@ public class GameBootstrap : MonoBehaviour
         if(modeText!=null) UiFactory.SetText(modeText,
             PlayerPrefs.GetInt("shortMode",0)==1?Loc.T("civ.mode_short"):Loc.T("civ.mode_long"));
         if(levelText!=null) UiFactory.SetText(levelText,accountLevel.ToString());
-        if(xpText!=null) UiFactory.SetText(xpText, knightCards>0
-            ? Loc.T("civ.xp_cards",xp,XpPerLevel*accountLevel,knightCards)
+        // 1897xx: knightCards is retired - the knight's pieces are the count that matters, so the
+        // XP line reports those instead of a currency that no longer exists.
+        int kp=PiecesOf(playerCiv,"knight");
+        if(xpText!=null) UiFactory.SetText(xpText, kp>0
+            ? Loc.T("civ.xp_pieces",xp,XpPerLevel*accountLevel,kp)
             : Loc.T("civ.xp",xp,XpPerLevel*accountLevel));
         // Instinct 189387: fill every roster card (five), not the first
         // three; rename from the civ's own def so the card object never
@@ -3899,6 +3967,11 @@ public class GameBootstrap : MonoBehaviour
             if(cardUpgrades[i]!=null) UiFactory.SetText(cardUpgrades[i],
                 lvl>=5 ? "" : UpgradeCost(lvl).ToString());
             if(cardUpgradeCoin[i]!=null) cardUpgradeCoin[i].SetActive(lvl<5);
+            if(cardPiecePills[i]!=null) cardPiecePills[i].SetActive(lvl<5);
+            if(cardPieceCounts[i]!=null){
+                UiFactory.SetText(cardPieceCounts[i],PiecesOf(playerCiv,def.kind)+"/"+PiecesForLevel(lvl));
+                cardPieceCounts[i].color=Time.time<menuPiecesRedUntil?UiFactory.Red:C_Gold;
+            }
             // Level is the only lock: with gold short the tap must still land, so the attempt
             // can turn the pill red (and a free knight card is usable with no gold at all).
             if(cardUpgradeBtns[i]!=null) cardUpgradeBtns[i].interactable = lvl<5;
@@ -4037,7 +4110,8 @@ public class GameBootstrap : MonoBehaviour
         UiFactory.ArtBg(root.transform,0.55f);
         TopBar(root.transform);
         UiFactory.Label(root.transform,Loc.T("shop.title"),52,UiFactory.Gold,new Vector2(.5f,1),new Vector2(0,-196),new Vector2(500,80));
-        var card=UiFactory.PanelImg(root.transform,"ShopCard",new Vector2(.5f,.5f),new Vector2(0,0),new Vector2(900,420),new Color(0.05f,0.12f,0.30f,0.92f));
+        float shopSide=Loc.Rtl?470f:-470f; // scroll card at the reading start, pieces box beside it
+        var card=UiFactory.PanelImg(root.transform,"ShopCard",new Vector2(.5f,.5f),new Vector2(shopSide,0),new Vector2(880,420),new Color(0.05f,0.12f,0.30f,0.92f));
         UiFactory.Label(card.transform,Loc.T("shop.scroll"),42,Color.white,new Vector2(.5f,.5f),new Vector2(0,150),new Vector2(760,60));
         shopOwnedText=UiFactory.Label(card.transform,"",30,new Color(1f,0.96f,0.85f),new Vector2(.5f,.5f),new Vector2(0,88),new Vector2(760,44));
         shopSplitText=UiFactory.Label(card.transform,"",24,new Color(0.78f,0.86f,1f),new Vector2(.5f,.5f),new Vector2(0,44),new Vector2(760,40));
@@ -4057,7 +4131,32 @@ public class GameBootstrap : MonoBehaviour
                 RefreshShop(false);
             });
         buy.gameObject.name="ShopBuyScroll";
-        shopStatusText=UiFactory.Label(root.transform,"",30,new Color(1f,0.55f,0.45f),new Vector2(.5f,.5f),new Vector2(0,-262),new Vector2(1200,48));
+        shopStatusText=UiFactory.Label(root.transform,"",30,new Color(1f,0.55f,0.45f),new Vector2(.5f,.5f),new Vector2(shopSide,-262),new Vector2(860,48));
+        // ---- pieces box (Instinct 1897xx, Kesho): the second shop item, and the only source of
+        // pieces. The player PICKS the unit kind - the arrows walk this civ's roster - so a box
+        // always moves the unit you are actually levelling. Price and yield are one place each.
+        var box=UiFactory.PanelImg(root.transform,"ShopBoxCard",new Vector2(.5f,.5f),new Vector2(-shopSide,0),new Vector2(880,420),new Color(0.05f,0.12f,0.30f,0.92f));
+        UiFactory.Label(box.transform,Loc.T("shop.box"),42,Color.white,new Vector2(.5f,.5f),new Vector2(0,150),new Vector2(760,60));
+        shopBoxIcon=UiFactory.Rect(box.transform,"BoxIcon",new Vector2(.5f,.5f),new Vector2(-150,62),new Vector2(104,104)).gameObject.AddComponent<RawImage>();
+        shopBoxIcon.raycastTarget=false;
+        shopBoxKindName=UiFactory.Label(box.transform,"",30,UiFactory.Gold,new Vector2(.5f,.5f),new Vector2(70,62),new Vector2(300,44));
+        var boxPrev=UiFactory.MakeButton(box.transform,"<",30,UiFactory.Blue,Color.white,new Vector2(.5f,.5f),new Vector2(-320,62),new Vector2(64,64),()=>CycleBoxKind(-1));
+        boxPrev.gameObject.name="ShopBoxPrev";
+        var boxNext=UiFactory.MakeButton(box.transform,">",30,UiFactory.Blue,Color.white,new Vector2(.5f,.5f),new Vector2(300,62),new Vector2(64,64),()=>CycleBoxKind(1));
+        boxNext.gameObject.name="ShopBoxNext";
+        shopBoxOwned=UiFactory.Label(box.transform,"",26,new Color(0.78f,0.86f,1f),new Vector2(.5f,.5f),new Vector2(0,0),new Vector2(760,40));
+        shopBoxPrice=UiFactory.Label(box.transform,"",28,UiFactory.Gold,new Vector2(.5f,.5f),new Vector2(0,-52),new Vector2(760,44));
+        var buyBox=UiFactory.MakeButton(box.transform,Loc.T("shop.box_buy"),32,UiFactory.Gold,UiFactory.BtnOnGold,
+            new Vector2(.5f,.5f),new Vector2(0,-128),new Vector2(320,92),()=>{
+                if(TryBuyBox()){
+                    if(shopBoxStatus!=null) UiFactory.SetText(shopBoxStatus,Loc.T("shop.box_bought",BoxPieces,CurrentBoxName()));
+                } else if(shopBoxStatus!=null){
+                    UiFactory.SetText(shopBoxStatus,Loc.T("shop.no_coins",Mathf.Max(0,BoxPrice-coins)));
+                }
+                RefreshShop(false);
+            });
+        buyBox.gameObject.name="ShopBuyBox";
+        shopBoxStatus=UiFactory.Label(box.transform,"",26,new Color(1f,0.55f,0.45f),new Vector2(.5f,.5f),new Vector2(0,-190),new Vector2(760,32));
         BottomNav(root.transform,"shop");
         root.SetActive(false);
         return root;
@@ -4067,6 +4166,17 @@ public class GameBootstrap : MonoBehaviour
         if(shopOwnedText!=null) UiFactory.SetText(shopOwnedText,Loc.T("shop.owned",scrolls));
         if(shopSplitText!=null) UiFactory.SetText(shopSplitText,Loc.T("shop.split",scrollsFree,scrollsStock));
         if(shopCoinText!=null) UiFactory.SetText(shopCoinText,Loc.T("shop.coins",coins));
+        if(shopBoxOwned!=null){
+            var bdefs=UnitDef.DefsFor(playerCiv);
+            var bdef=bdefs[Mathf.Clamp(boxKindIndex,0,bdefs.Length-1)];
+            if(shopBoxKindName!=null) UiFactory.SetText(shopBoxKindName,bdef.Name);
+            if(shopBoxIcon!=null){
+                var btx=Resources.Load<Texture2D>("Textures/icon_unit_"+bdef.kind);
+                if(btx!=null) shopBoxIcon.texture=btx;
+            }
+            UiFactory.SetText(shopBoxOwned,Loc.T("shop.box_owned",PiecesOf(playerCiv,bdef.kind),bdef.Name));
+        }
+        if(shopBoxPrice!=null) UiFactory.SetText(shopBoxPrice,Loc.T("shop.box_price",BoxPrice,BoxPieces));
         foreach(var t in coinsTexts) if(t!=null) UiFactory.SetText(t,coins.ToString()); // the top bar must agree with the card
         if(clearStatus && shopStatusText!=null) UiFactory.SetText(shopStatusText,"");
     }
@@ -4920,12 +5030,12 @@ public class GameBootstrap : MonoBehaviour
         // reason for the building portrait to sit smaller than the
         // unit portrait in the same frame on the same screen).
         bdPreview.texture=PreviewRenderer.RenderCard(Models.Building(kind,0,playerCiv),0.78f);
-        int lvl=LevelOfKind(playerCiv,kind=="king"?"king":kind);
-        UiFactory.SetText(bdTitle,Loc.T(def[1])+"  "+Loc.T("civ.level",lvl));
+        // Instinct 1897xx (Kesho): a building has no out-of-match level at all - no level line in
+        // the title, no level row in the body, no Improve button. Its detail lives in the match.
+        UiFactory.SetText(bdTitle,Loc.T(def[1]));
         string bCost=string.IsNullOrEmpty(def[5])?Loc.T("bld.none"):Loc.T("bld.cost",def[5]);
         string bTime=string.IsNullOrEmpty(def[6])?Loc.T("bld.none"):Loc.T("bld.time",def[6]);
-        UiFactory.SetText(bdBody,Loc.T("bld.body",Loc.T(def[2]),Loc.T(def[3]),Loc.T(def[4]),bCost,bTime,def[7],lvl));
-        UiFactory.SetText(bdImproveText,lvl>=5?Loc.T("civ.max_level"):Loc.T("bld.improve_cost",UpgradeCost(lvl)));
+        UiFactory.SetText(bdBody,Loc.T("bld.body",Loc.T(def[2]),Loc.T(def[3]),Loc.T(def[4]),bCost,bTime,def[7]));
         ShowScreen("buildingdetail");
     }
     GameObject BuildBuildingDetail()
@@ -4941,12 +5051,8 @@ public class GameBootstrap : MonoBehaviour
         bdBody=UiFactory.Label(panel.transform,"",34,Color.white,new Vector2(.5f,1),
             new Vector2(0,-230),new Vector2(1028,420));
         bdBody.gameObject.name="BuildingBody";
-        var improve=UiFactory.MakeButton(panel.transform,"",34,UiFactory.Gold,UiFactory.BtnOnGold,
-            new Vector2(.5f,0),new Vector2(0,70),new Vector2(520,96),()=>{
-                if(TryUpgrade(bdKind=="king"?"king":bdKind)) ShowBuildingDetail(bdKind);
-            });
-        improve.gameObject.name="BuildingImprove";
-        bdImproveText=UiFactory.Label(improve.transform,Loc.T("ui.improve"),34,Color.white,new Vector2(.5f,.5f),Vector2.zero,new Vector2(516,92));
+        // 1897xx: the Improve button is gone with building meta upgrades. Nothing replaces it -
+        // a building is upgraded in the match, through its own selection panel.
         DetailBackButton(root,"BuildingBack",()=>ShowScreen("buildings"));
         root.SetActive(false);
         return root;
@@ -7795,7 +7901,9 @@ public class GameBootstrap : MonoBehaviour
     }
     public void ClaimLevelReward()
     {
-        if(pendingLevelReward==2){ knightCards++; PlayerPrefs.SetInt("knightCards",knightCards); }
+        // 1897xx: the level-up reward that used to hand out a knight card now hands out knight
+        // pieces - same reward, in the currency that still exists.
+        if(pendingLevelReward==2){ AddPieces(playerCiv,"knight",1); }
         else if(pendingLevelReward==1){ coins+=200*accountLevel; PlayerPrefs.SetInt("coins",coins); PlayerPrefs.SetInt("gems",gems); }
         pendingLevelReward=0;
         PlayerPrefs.Save();
@@ -7956,7 +8064,7 @@ public class GameBootstrap : MonoBehaviour
         if(PlayerPrefs.GetInt("ev_"+ev.key,0)<ev.target) return;
         if(PlayerPrefs.GetInt("ev_"+ev.key+"_claimed",0)==1) return;
         PlayerPrefs.SetInt("ev_"+ev.key+"_claimed",1);
-        if(ev.rewardCard){ knightCards++; PlayerPrefs.SetInt("knightCards",knightCards); }
+        if(ev.rewardCard){ AddPieces(playerCiv,"knight",1); } // 1897xx: event card reward is knight pieces now
         else { coins+=ev.rewardCoins; PlayerPrefs.SetInt("coins",coins); PlayerPrefs.SetInt("gems",gems); }
         PlayerPrefs.Save();
         AudioManager.PlayId("ui_claim_reward");
