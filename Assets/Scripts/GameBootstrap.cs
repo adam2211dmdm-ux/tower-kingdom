@@ -3160,6 +3160,10 @@ public class GameBootstrap : MonoBehaviour
             var tri=UiFactory.Rect(bk.transform,"BackTriangle",new Vector2(0,.5f),new Vector2(58f,0),new Vector2(34f,44f));
             var triImg=tri.gameObject.AddComponent<Image>();
             triImg.sprite=BackTriangleSprite(); triImg.color=C_Gold; triImg.raycastTarget=false;
+            // 2026-12-28 (Kesho): in an RTL interface back points right, toward where the
+            // player came from. The glyph is mirrored in place; the slot keeps its rect and
+            // the label keeps its side.
+            if(Loc.Rtl) tri.localScale=new Vector3(-1f,1f,1f);
             UiFactory.Label(bk.transform,Loc.T("cards.back"),34,C_Text,new Vector2(1,.5f),
                 new Vector2(-(32f+110f),0),new Vector2(220,52),TextAnchor.MiddleRight,true);
             var bbtn=bk.gameObject.AddComponent<Button>();
