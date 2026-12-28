@@ -3684,14 +3684,14 @@ Capture("05-battle-mid");
                 if(e==null||e.team!=0||!e.isUnit||!e.Alive) continue;
                 if(Mathf.Abs(e.Pos.x)>45f||Mathf.Abs(e.Pos.z)>72f) continue;
                 if(e.kind=="ship"||e.kind=="dragon"||e.kind=="king"||e.kind=="deer") continue;
-                float near=999f;
+                float nearestSq=999f;
                 foreach(var o in game.battle.entities){
                     if(o==null||o==e||!o.isUnit||!o.Alive) continue;
-                    float d=(o.Pos-e.Pos).sqrMagnitude; if(d<near) near=d;
+                    float d=(o.Pos-e.Pos).sqrMagnitude; if(d<nearestSq) nearestSq=d;
                 }
-                if(e.kind=="swordsman"&&near>swBest){ swBest=near; sw=e; }
-                if(e.kind=="archer"&&near>arBest){ arBest=near; ar=e; }
-                if(near>anyBest){ anyBest=near; any=e; }
+                if(e.kind=="swordsman"&&nearestSq>swBest){ swBest=nearestSq; sw=e; }
+                if(e.kind=="archer"&&nearestSq>arBest){ arBest=nearestSq; ar=e; }
+                if(nearestSq>anyBest){ anyBest=nearestSq; any=e; }
             }
             if(sw==null) sw=any;
             if(ar==null) ar=any;
@@ -3699,14 +3699,15 @@ Capture("05-battle-mid");
                       " mostIsolatedDist="+(anyBest>=0f?Mathf.Sqrt(anyBest).ToString("F1"):"n/a")+" m");
             // the battalion shot frames the biggest cluster of player units, not whichever unit
             // happened to be picked for the close-ups (run 23 framed empty ground: 0 within 12 m)
-            Vector3 bPos=new Vector3(0f,0f,10f); int near=0;
+            Vector3 bPos=new Vector3(0f,0f,10f); int clusterBest=0;
             foreach(var e in game.battle.entities){
                 if(e==null||e.team!=0||!e.isUnit||!e.Alive) continue;
-                int cnt=0;
+                int neighbours=0;
                 foreach(var o in game.battle.entities)
-                    if(o!=null&&o!=e&&o.team==0&&o.isUnit&&o.Alive&&(o.Pos-e.Pos).sqrMagnitude<144f) cnt++;
-                if(cnt>near){ near=cnt; bPos=e.transform.position; }
+                    if(o!=null&&o!=e&&o.team==0&&o.isUnit&&o.Alive&&(o.Pos-e.Pos).sqrMagnitude<144f) neighbours++;
+                if(neighbours>clusterBest){ clusterBest=neighbours; bPos=e.transform.position; }
             }
+            int near=clusterBest;
             game.camOverride=false;
             game.SnapCamForTest(1.0f,bPos.x,bPos.z);
             yield return new WaitForSeconds(0.6f);
