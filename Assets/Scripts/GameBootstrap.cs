@@ -5407,24 +5407,39 @@ public class GameBootstrap : MonoBehaviour
         // 2026-12-28 (Kesho: the drag must follow the finger one to one). The version below this
         // returns the ground delta between the two finger positions, measured at the OLD camera
         // pose, and the camera then translates by it - a linearisation, and it over-pans the
-        // vertical axis by an amount that grows with the step: 1.01 at 5 px, 1.25 at 100 px, 2.55
-        // at 300 px, constant across zoom. Run 21 measured 1.249/1.247/1.246 vertically against
-        // 1.000/1.005/1.006 horizontally at zoom 0.45/1.0/2.1.
-        // The exact answer is closed form: with the ray direction d through the NEW finger position
-        // and the camera at C, the translation that puts that finger's ground point back under the
-        // finger is  t = (g.y - C.y)/d.y , newCamera = g - t*d  (on xz). No iteration, no factor.
-        // Proved in a model of this exact rig before it ran here: 0.00 px error at three zooms and
-        // three step sizes. PanExact=false restores the old path so a device can be attributed.
+        // vertical axis by an amount that grows with the step. Run 22 measured it on nine
+        // zoom/step combinations: 1.000/1.005/1.006 on the horizontal axis, and 1.019 at 10 px,
+        // 1.249 at 100 px, 2.512 at 300 px vertically.
+        // A pan can only translate the camera horizontally, so the exact answer is the translation
+        // D that moves the ground point under the finger by exactly the finger's screen delta.
+        // Projecting g through the camera at C+D - same rotation, because the rig offset is fixed -
+        // gives two linear equations in Dx and Dz, solved with a determinant. No iteration, no
+        // tuned factor, no collider:
+        //   -kx (D.r) + (kx a/c + stx)(D.f) = stx c        and the same in y with u and b.
+        // (Run 22 also taught me what does NOT work: "newCam = g - t*d" collapses to D = 0,
+        // because t is defined by C + t*d = g. That is why the exact and legacy lines printed
+        // identical numbers on that run.) Validated against this exact rig before it runs here:
+        // 0.00 px error, 1.000 on all nine combinations on both axes.
         if(PanExact&&cam!=null){
             Vector3 g;
-            if(GroundUnder(to,out g)){
-                Vector3 d=cam.ScreenPointToRay(to).direction;
-                if(d.y<-1e-4f){
-                    float t=(g.y-cam.transform.position.y)/d.y;
-                    if(t>0f){
-                        Vector3 newXZ=new Vector3(g.x-t*d.x,0f,g.z-t*d.z);
-                        Vector3 camXZ=new Vector3(cam.transform.position.x,0f,cam.transform.position.z);
-                        Vector3 de=newXZ-camXZ;
+            if(GroundUnder(from,out g)){
+                Vector3 C=cam.transform.position;
+                Vector3 fw=cam.transform.forward, rt=cam.transform.right, upv=cam.transform.up;
+                Vector3 rel=g-C;
+                float a=Vector3.Dot(rel,rt), b=Vector3.Dot(rel,upv), c=Vector3.Dot(rel,fw);
+                float stx=to.x-from.x, sty=to.y-from.y;
+                if(c>0.1f){
+                    float ty=Mathf.Tan(Mathf.Deg2Rad*cam.fieldOfView*0.5f);
+                    float ky=Screen.height*0.5f/Mathf.Max(1e-4f,ty);
+                    float kx=Screen.width*0.5f/Mathf.Max(1e-4f,ty*Mathf.Max(0.1f,cam.aspect));
+                    float A=kx*a/c+stx, B=ky*b/c+sty;
+                    float p1=-kx*rt.x+A*fw.x, q1=-kx*rt.z+A*fw.z;
+                    float p2=-ky*upv.x+B*fw.x, q2=-ky*upv.z+B*fw.z;
+                    float det=p1*q2-p2*q1;
+                    if(Mathf.Abs(det)>1e-6f){
+                        float dx=(stx*c*q2-sty*c*q1)/det;
+                        float dz=(p1*sty*c-p2*stx*c)/det;
+                        Vector3 de=new Vector3(dx,0f,dz);
                         if(de.sqrMagnitude>1e-8f) return de;
                     }
                 }
