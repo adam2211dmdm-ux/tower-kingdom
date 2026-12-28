@@ -4448,7 +4448,10 @@ public class GameBootstrap : MonoBehaviour
         // key shifts left to keep its 10-unit gap. Same right-edge home in AR and EN;
         // inside the cards the portrait sits on the reading-start side (right in AR,
         // left in EN) and the text block takes the rest, never under a bevel.
-        var armyRt=UiFactory.RoundedPanel(root.transform,"ArmyPanel",new Vector2(1,.5f),new Vector2(-148,-16),
+        // 2026-12-28: the panel top sat at 98 from the screen top, inside the top bar's 112-tall
+        // scrim band, so its first rows read as tucked under the bar. The approved render puts
+        // the panel top at 100, which is 15 clear of where the scrim is still visible.
+        var armyRt=UiFactory.RoundedPanel(root.transform,"ArmyPanel",new Vector2(1,.5f),new Vector2(-148,-18),
             new Vector2(280,768),18,UiFactory.FlatCardFillDeep,UiFactory.FlatGoldRim,UiFactory.FlatRimW);
         var army=armyRt.gameObject;
         UiFactory.Label(army.transform,Loc.T("hud.army"),30,UiFactory.Gold,new Vector2(.5f,1),new Vector2(0,-34),new Vector2(240,48));
