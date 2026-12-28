@@ -49,7 +49,17 @@ public class HitFlashInstance : MonoBehaviour
                 // the CHANGES gives each class its own texture strength; the material colour is
                 // where that strength lives, so one texture serves all three
                 float strength=p.cls==Hot?2.4f:p.cls==Card?1.25f:1f;
-                m.color=new Color(strength,strength,strength,1f);
+                // Kesho, 2026-12-29: the flash read as saturated yellow on a tan stone wall. The
+                // core is now a generated WHITE radial texture, so the centre is white whatever
+                // the asset's card texture is, and the cards carry a strongly saturated warm
+                // tint so their edge separates from any surface it lands on.
+                Color tint=p.cls==Card?new Color(1f,0.40f,0.07f):
+                           p.cls==Hot?Color.white:new Color(1f,0.72f,0.42f);
+                if(p.cls==Hot){
+                    var wc=HitFlashFx.WhiteCore();
+                    if(wc!=null) m.mainTexture=wc;
+                }
+                m.color=new Color(tint.r*strength,tint.g*strength,tint.b*strength,1f);
                 m.renderQueue=3110;
                 p.r.sharedMaterial=m;
                 p.r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -64,6 +74,9 @@ public class HitFlashInstance : MonoBehaviour
             else if(p.cls==Hot) HotCount++;
             else ShardCount++;
         }
+        Debug.Log("[TKHFX] colour: "+HotCount+" hot-core parts on a generated white core texture, "+
+                  CardCount+" flash cards on a saturated warm tint (1.00,0.40,0.07), "+
+                  ShardCount+" shards warm");
     }
 
     public void Begin(Vector3 hitPoint,float freezeK)
@@ -161,6 +174,26 @@ public static class HitFlashFx
     public static int Spawned,Reused,PartsLod0,LastLod=-1;
 
     public static void ResetCounters(){ Spawned=0; Reused=0; PartsLod0=0; LastLod=-1; }
+
+    static Texture2D whiteCore;
+    // A plain white radial dot, generated: the hot core's own texture is the asset's warm card,
+    // which is what made the core read yellow on stone. The core needs to be white in the middle
+    // and gone at the edge, and that is four lines of code rather than an asset change.
+    public static Texture2D WhiteCore()
+    {
+        if(whiteCore!=null) return whiteCore;
+        const int n=64;
+        whiteCore=new Texture2D(n,n,TextureFormat.RGBA32,false);
+        whiteCore.wrapMode=TextureWrapMode.Clamp;
+        for(int y=0;y<n;y++) for(int x=0;x<n;x++){
+            float dx=(x+0.5f)/n*2f-1f, dy=(y+0.5f)/n*2f-1f;
+            float a=Mathf.Clamp01(1f-Mathf.Sqrt(dx*dx+dy*dy));
+            a*=a;
+            whiteCore.SetPixel(x,y,new Color(1f,1f,1f,a));
+        }
+        whiteCore.Apply();
+        return whiteCore;
+    }
 
     public static Texture2D Tex()
     {
