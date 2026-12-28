@@ -1241,7 +1241,10 @@ public class TestDriver : MonoBehaviour
                 var bdImp = GameObject.Find("BuildingImprove");
                 var bdImpTxt = bdImp != null ? bdImp.GetComponentInChildren<Text>() : null;
                 string bdImpStr = bdImpTxt != null ? bdImpTxt.text : "";
-                bool bdCoins = bdImpStr.Contains("gold") || bdImpStr.Contains("ذهب"); // Instinct 189189: currency name ذهب/gold
+                // The Text holds ArabicShaper.Shape output (presentation forms), so a logical-order
+                // "ذهب" can never match it and bdCoins stayed false while every printed flag was true.
+                // Compare against the shaped form; "gold" still covers the English string.
+                bool bdCoins = bdImpStr.Contains("gold") || bdImpStr.Contains(ArabicShaper.Shape("ذهب")); // Instinct 189189: currency name ذهب/gold
                 // 189001: preview frame must not overlap the info panel,
                 // and the body text must fit its box (SetText refit).
                 var bdRoot = GameObject.Find("BuildingDetail");
