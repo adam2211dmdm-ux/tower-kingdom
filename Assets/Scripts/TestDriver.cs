@@ -3179,11 +3179,26 @@ public class TestDriver : MonoBehaviour
                             " step="+st.ToString("0")+"px world="+(-pxRight).ToString("F1")+","+
                             (-pxUp).ToString("F1")+" factor="+((-pxRight)/st).ToString("F3")+","+
                             ((-pxUp)/st).ToString("F3"));
-                        if(exact)
+                        if(exact){
                             Check("camera pan 1:1 exact zoom="+z.ToString("F2")+" step="+st.ToString("0")+
                                   "px -> world "+pxRight.ToString("F1")+"px right / "+pxUp.ToString("F1")+"px up",
                                   hit&&Mathf.Abs(pxRight+st)<Mathf.Max(0.5f,st*0.005f)&&
                                       Mathf.Abs(pxUp+st)<Mathf.Max(0.5f,st*0.005f));
+                            // 2026-12-28: the DIRECTION is Adam's, not mine to re-derive. SwipeToGround
+                            // is the untouched mapping and its positive sign is the 189402/189403
+                            // decision - the camera moves with the finger and the ground slides the
+                            // opposite way. The exact path has to move the camera the same way, so
+                            // its delta and SwipeToGround's must point the same direction.
+                            Vector3 fwdXZ=new Vector3(game.Cam.transform.forward.x,0f,game.Cam.transform.forward.z);
+                            Vector3 swR=GameBootstrap.SwipeToGround(new Vector2(st,0f),fwdXZ,z,Screen.height);
+                            Vector3 swU=GameBootstrap.SwipeToGround(new Vector2(0f,st),fwdXZ,z,Screen.height);
+                            float dotR=Vector3.Dot(dl,swR), dotU=Vector3.Dot(du,swU);
+                            Debug.Log("[TKPAN] direction zoom="+z.ToString("F2")+" step="+st.ToString("0")+
+                                      "px exactVsSwipeToGround dot="+dotR.ToString("F1")+","+dotU.ToString("F1")+
+                                      " (positive = same way as Adam's camera-follows-finger sign)");
+                            Check("pan direction matches SwipeToGround at zoom "+z.ToString("F2")+" step="+st.ToString("0")+
+                                  "px (dot "+dotR.ToString("F1")+","+dotU.ToString("F1")+")",dotR>0f&&dotU>0f);
+                        }
                     }
                 }
             }
