@@ -6951,8 +6951,12 @@ public class GameBootstrap : MonoBehaviour
             float px,ratio;
             if(byScreen){
                 if(!ScreenTap(e,finger,out px,out ratio)) continue;
-                // own soldier: on his body only (0.35) - no wide tap (188569)
-                float limit=e.isUnit?(e.team==0?0.35f:1.3f):0.5f;
+                // own soldier: on his body (0.35), and a wider band (0.8) once
+                // something is already selected. A near miss there used to fall
+                // through to the ground branch, which wiped the selection and
+                // ordered a march - the wrong way round to guess: a second tap
+                // on the ground costs nothing, a march does.
+                float limit=e.isUnit?(e.team==0?(selected.Count>0?0.8f:0.35f):1.3f):0.5f;
                 if(ratio>limit) continue;
             } else {
                 float d=Vector3.Distance(e.Pos,wp);
@@ -7022,6 +7026,15 @@ public class GameBootstrap : MonoBehaviour
             if(selected.Count==1&&selected[0]==own){
                 selected.Clear();
                 RefreshSelectionRings(); RefreshSelectionLabel(); return;
+            }
+            // 2026-12-28: a tap on a soldier who is already part of a multi-man
+            // selection narrows to that one soldier (battalion -> one man).
+            // Tapping him once more, with only him selected, still deselects.
+            if(selected.Count>1&&selected.Contains(own)){
+                selected.Clear(); selected.Add(own);
+                if(selBuilding!=null) SelectBuilding(null);
+                RefreshSelectionRings(); RefreshSelectionLabel();
+                AudioManager.PlayId("unt_select"); return;
             }
             Battalion bat=battle.BattalionOf(own);
             bool full=bat!=null&&bat.def!=null&&BattleManager.IsBattalionKind(bat.def)
