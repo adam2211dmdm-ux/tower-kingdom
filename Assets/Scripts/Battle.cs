@@ -4243,7 +4243,14 @@ public class BattleManager : MonoBehaviour
     // Re-queried only when an order is given or the destination changes. The four
     // metre knock-off test lives at the call site because only the leader knows it.
     public System.Collections.Generic.List<Vector3> FindPath(Vector3 from,Vector3 to,int team=-1){
-        try { return Grid.Find(from,to,team); } catch { return null; } // a path failure must never stop a unit
+        try { return Grid.Find(from,to,team); }
+        catch(System.Exception e){
+            // a path failure must never stop a unit, but it must not be invisible either:
+            // a bare catch made a broken grid look exactly like "no route".
+            Debug.LogWarning("[TK] FindPath failed from "+from+" to "+to+" team "+team+
+                ": "+e.GetType().Name+": "+e.Message+"\n"+e.StackTrace);
+            return null;
+        }
     }
     // Instinct 186626: a battalion path queried from a centroid already
     // in the bridge corridor (on the deck / in the river lane) starts in
