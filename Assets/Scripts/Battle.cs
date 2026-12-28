@@ -78,6 +78,7 @@ public class Entity : MonoBehaviour
     public Entity deerTarget; public GameObject carriedDeer; public float stateT;
     public bool carriedGolden;
     public float constructT, constructTotal, baseScale=1f;
+    public float builderWaitT; // seconds a builder has spent walking to a spot he cannot reach
     public Vector3 vel; public float gaitPhase; public float lastHurtT=-99f;
     // Instinct 188622 (supersedes 188457 ranges): a battalion stepping in
     // one frame at one exact speed reads as an army of copies. Each
@@ -1077,6 +1078,16 @@ public class BattleManager : MonoBehaviour
             Vector3 spot=BuilderSpot(site);
             bool atSpot=Vector3.Distance(e.Pos,spot)<=0.7f
                 ||(SurfaceDistance(e.Pos,site)<=2.0f&&e.Pos.z<=site.Pos.z);
+            // Adam 189090: he hammers at the corner, and passing within 2 m of a wall is not
+            // building. But a corner that a neighbour blocks can never be reached, and the site
+            // then waited for ever - the proof run watched constructT 10.00 -> 10.00 across 15 s
+            // with hammering=False. After six seconds of walking to it, any stopped position
+            // within 2 m of the site counts. He still has to get there and stand, so walking past
+            // a wall is still not building, and a site can no longer deadlock on a blocked corner.
+            if(!atSpot){
+                e.builderWaitT+=dt;
+                if(e.builderWaitT>6f&&SurfaceDistance(e.Pos,site)<=2.0f) atSpot=true;
+            } else e.builderWaitT=0f;
             if(!atSpot){ e.hunterState=0; MoveToward(e,spot,dt); }
             else { e.hunterState=1; e.vel=Vector3.zero; FaceToward(e,site.Pos,dt); e.SetAnim(2); }
             return;
