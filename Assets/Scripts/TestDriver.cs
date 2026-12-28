@@ -1568,10 +1568,10 @@ public class TestDriver : MonoBehaviour
             Debug.Log("[TKPROOF31] FAIL bottombar-closeup restore exception " +
                 ex.GetType().Name + ": " + ex.Message);
         }
-        // 10) Soldiers / Heroes kit screens (Instinct 188988, manifest
-        // item 19): three 488x570 soldier cards (x 272/780/1288, top 238,
-        // bottom 808, 20 clear of the 104 nav whose top is 828) and the
-        // same card centred for the hero, Back in the top-right slot.
+        // 10) Soldiers / Heroes kit screens: five 348x544 soldier cards across
+        // (x 130 + slot*360, top 238, bottom 782, 46 clear of the 104 nav whose
+        // top is 828) and the 488x570 hero card centred, Back in the top-right
+        // slot. The scroll container is off while the whole roster fits the row.
         // Reached by the real path: ShowScreen("cards") + the real
         // NavItem_units / NavItem_heroes button press (cardsSection has
         // no public setter). HONEST LIMIT: the cards UI is built once in
@@ -1636,7 +1636,7 @@ public class TestDriver : MonoBehaviour
                         var kitDefs = UnitDef.DefsFor(game.playerCiv);
                         string[] kitKinds = new string[kitDefs.Length];
                         for (int k = 0; k < kitDefs.Length; k++) kitKinds[k] = kitDefs[k].kind;
-                        int maxOff10 = Mathf.Max(0, kitKinds.Length - 3);
+                        int maxOff10 = Mathf.Max(0, kitKinds.Length - 5);
                         for (int i = 0; i < kitKinds.Length; i++) {
                             int off10 = Mathf.Min(i, maxOff10);
                             game.SetCardsOffset(off10);
@@ -1666,8 +1666,8 @@ public class TestDriver : MonoBehaviour
                                 else if (ch.name == "DetailBtn_" + i) detIn = inside && ch.gameObject.activeInHierarchy;
                                 else if (ch.name == "UpgradeBtn_" + i) upIn = inside && ch.gameObject.activeInHierarchy;
                                 else if (ch.GetComponent<Text>() != null
-                                    && Mathf.Abs(chRt.sizeDelta.x - 160f) < 0.5f
-                                    && Mathf.Abs(chRt.sizeDelta.y - 36f) < 0.5f) levelIn = inside;
+                                    && Mathf.Abs(chRt.sizeDelta.x - 110f) < 0.5f
+                                    && Mathf.Abs(chRt.sizeDelta.y - 34f) < 0.5f) levelIn = inside;
                             }
                             // Card-row order (Instinct 189361/189369/189390):
                             // first unit of the window right in AR, left in
@@ -1675,10 +1675,10 @@ public class TestDriver : MonoBehaviour
                             // section change, so order follows the current
                             // language (kitLang), slot = place in window.
                             int slot10 = i - off10;
-                            float expectLeft = 272f + ((kitLang == Loc.Ar ? 2 - slot10 : slot10) * 508f);
+                            float expectLeft = 130f + ((kitLang == Loc.Ar ? 4 - slot10 : slot10) * 360f);
                             bool orderOk = Mathf.Abs(cLeft - expectLeft) < 0.5f;
-                            bool cardOk = Mathf.Abs(crt.sizeDelta.x - 488f) < 0.5f
-                                && Mathf.Abs(crt.sizeDelta.y - 570f) < 0.5f
+                            bool cardOk = Mathf.Abs(crt.sizeDelta.x - 348f) < 0.5f
+                                && Mathf.Abs(crt.sizeDelta.y - 544f) < 0.5f
                                 && cLeft >= -0.5f && cTop >= -0.5f
                                 && cLeft + crt.sizeDelta.x <= 2048.5f && cBot <= 828.5f
                                 && costIn && levelIn && detIn && upIn && orderOk;
@@ -1730,49 +1730,46 @@ public class TestDriver : MonoBehaviour
                             Debug.Log("[TKPROOF31] " + (chipsOk ? "PASS" : "FAIL") + " " + kitTag +
                                 " Card_" + kitKinds[i] + " chips " + chipNums);
                         }
-                        // 189390 scroll: arrows + position bar visible on
-                        // units; at the start only next is live, in the
-                        // middle both, at the end only prev; the gold bar
-                        // segment is the visible share (3/5 of the 1504
-                        // track) anchored at the start edge and travelling
-                        // with the window.
+                        // Five across: with the whole roster on one row the scroll container
+                        // (arrows + bar) is deactivated, not merely non-interactable. The arrow
+                        // and bar assertions only mean something when the roster overflows the
+                        // row, so they are gated on that; the fitted case asserts the container
+                        // is off, which is the case this build is in.
                         game.SetCardsOffset(0);
                         var scrollTf = cardsRoot != null ? cardsRoot.transform.Find("CardsScroll") : null;
-                        var prevBtn = scrollTf != null ? scrollTf.Find("CardsPrev") : null;
-                        var nextBtn = scrollTf != null ? scrollTf.Find("CardsNext") : null;
-                        var barTf = scrollTf != null ? scrollTf.Find("CardsBarFill") : null;
-                        System.Func<int, float> barLeft = off => kitLang == Loc.Ar
-                            ? 272f + (kitKinds.Length - off - 3) / (float)kitKinds.Length * 1504f
-                            : 272f + off / (float)kitKinds.Length * 1504f;
-                        System.Func<int, bool> barOkAt = off => {
-                            if (barTf == null) return false;
-                            var brt2 = barTf.GetComponent<RectTransform>();
-                            // 189652 point 3, checked against TL itself:
-                            // TL(x,y,w,h) takes x as the LEFT edge and
-                            // returns the CENTRE (x+w*0.5) as
-                            // anchoredPosition, e.g. the title
-                            // TL(724,146,600,72) -> anchored x 1024.
-                            // So left = anchored - half width, and
-                            // barLeft(off) is a left edge: the
-                            // subtraction is what makes them comparable.
-                            float bl = brt2.anchoredPosition.x - brt2.sizeDelta.x * 0.5f;
-                            return Mathf.Abs(bl - barLeft(off)) < 1f
-                                && Mathf.Abs(brt2.sizeDelta.x - 1504f * 3f / kitKinds.Length) < 1f;
-                        };
-                        bool scrollOk = scrollTf != null && scrollTf.gameObject.activeInHierarchy
-                            && prevBtn != null && nextBtn != null
-                            && !prevBtn.GetComponent<Button>().interactable
-                            && nextBtn.GetComponent<Button>().interactable
-                            && barOkAt(0);
-                        game.SetCardsOffset(1);
-                        scrollOk = scrollOk && prevBtn.GetComponent<Button>().interactable
-                            && nextBtn.GetComponent<Button>().interactable && barOkAt(1);
-                        game.SetCardsOffset(maxOff10);
-                        scrollOk = scrollOk && prevBtn.GetComponent<Button>().interactable
-                            && !nextBtn.GetComponent<Button>().interactable && barOkAt(maxOff10);
-                        game.SetCardsOffset(0);
-                        Debug.Log("[TKPROOF31] " + (scrollOk ? "PASS" : "FAIL") + " " + kitTag +
-                            " cardsScroll=" + scrollOk + " roster=" + kitKinds.Length);
+                        if (kitKinds.Length > 5) {
+                            var prevBtn = scrollTf != null ? scrollTf.Find("CardsPrev") : null;
+                            var nextBtn = scrollTf != null ? scrollTf.Find("CardsNext") : null;
+                            var barTf = scrollTf != null ? scrollTf.Find("CardsBarFill") : null;
+                            System.Func<int, float> barLeft = off => kitLang == Loc.Ar
+                                ? 130f + (kitKinds.Length - off - 5) / (float)kitKinds.Length * 1788f
+                                : 130f + off / (float)kitKinds.Length * 1788f;
+                            System.Func<int, bool> barOkAt = off => {
+                                if (barTf == null) return false;
+                                var brt2 = barTf.GetComponent<RectTransform>();
+                                float bl = brt2.anchoredPosition.x - brt2.sizeDelta.x * 0.5f;
+                                return Mathf.Abs(bl - barLeft(off)) < 1f
+                                    && Mathf.Abs(brt2.sizeDelta.x - 1788f * 5f / kitKinds.Length) < 1f;
+                            };
+                            bool scrollOk = scrollTf != null && scrollTf.gameObject.activeInHierarchy
+                                && prevBtn != null && nextBtn != null
+                                && !prevBtn.GetComponent<Button>().interactable
+                                && nextBtn.GetComponent<Button>().interactable
+                                && barOkAt(0);
+                            game.SetCardsOffset(1);
+                            scrollOk = scrollOk && prevBtn.GetComponent<Button>().interactable
+                                && nextBtn.GetComponent<Button>().interactable && barOkAt(1);
+                            game.SetCardsOffset(maxOff10);
+                            scrollOk = scrollOk && prevBtn.GetComponent<Button>().interactable
+                                && !nextBtn.GetComponent<Button>().interactable && barOkAt(maxOff10);
+                            game.SetCardsOffset(0);
+                            Debug.Log("[TKPROOF31] " + (scrollOk ? "PASS" : "FAIL") + " " + kitTag +
+                                " cardsScroll=" + scrollOk + " roster=" + kitKinds.Length);
+                        } else {
+                            bool scrollHidden5 = scrollTf == null || !scrollTf.gameObject.activeInHierarchy;
+                            Debug.Log("[TKPROOF31] " + (scrollHidden5 ? "PASS" : "FAIL") + " " + kitTag +
+                                " cardsScroll hidden, roster " + kitKinds.Length + " fits the row");
+                        }
                         var heroTfU = cardsRoot != null ? cardsRoot.transform.Find("HeroCard") : null;
                         bool heroHidden = heroTfU == null || !heroTfU.gameObject.activeInHierarchy;
                         Debug.Log("[TKPROOF31] " + (heroHidden ? "PASS" : "FAIL") + " " + kitTag +
@@ -1818,13 +1815,18 @@ public class TestDriver : MonoBehaviour
                                 " levelIn=" + levelIn + " upgradeIn=" + upgradeIn +
                                 " summonAbsent=" + summonAbsent);
                         }
-                        var soldTf = cardsRoot != null
-                            ? cardsRoot.transform.Find("Card_" + UnitDef.DefsFor(game.playerCiv)[0].kind) : null;
-                        bool soldHidden = soldTf != null && !soldTf.gameObject.activeInHierarchy;
+                        // Five across: nothing is hidden any more, so the assert flips to its new
+                        // meaning - every roster card on screen, scroll container off.
+                        bool allVisible = true;
+                        var kitDefsV = UnitDef.DefsFor(game.playerCiv);
+                        for (int v = 0; v < kitDefsV.Length; v++) {
+                            var vtf = cardsRoot != null ? cardsRoot.transform.Find("Card_" + kitDefsV[v].kind) : null;
+                            if (vtf == null || !vtf.gameObject.activeInHierarchy) allVisible = false;
+                        }
                         var scrollTfH = cardsRoot != null ? cardsRoot.transform.Find("CardsScroll") : null;
                         bool scrollHidden = scrollTfH == null || !scrollTfH.gameObject.activeInHierarchy;
-                        Debug.Log("[TKPROOF31] " + (soldHidden && scrollHidden ? "PASS" : "FAIL") + " " + kitTag +
-                            " soldierCardsHidden=" + soldHidden + " cardsScrollHidden=" + scrollHidden);
+                        Debug.Log("[TKPROOF31] " + (allVisible && scrollHidden ? "PASS" : "FAIL") + " " + kitTag +
+                            " allSoldierCardsVisible=" + allVisible + " cardsScrollHidden=" + scrollHidden);
                     }
                     if (kitSection == "units") game.SetCardsOffset(0);
                     Canvas.ForceUpdateCanvases();
@@ -1832,11 +1834,11 @@ public class TestDriver : MonoBehaviour
                     // 189390: the shifted windows get their own shots -
                     // middle (both arrows gold) and end (cavalry +
                     // catapult in view, bar travelled to the far edge).
-                    if (kitSection == "units") {
+                    if (kitSection == "units" && UnitDef.DefsFor(game.playerCiv).Length > 5) {
                         game.SetCardsOffset(1);
                         Canvas.ForceUpdateCanvases();
                         Capture("tk31-soldiers-" + kitLang + "-mid");
-                        game.SetCardsOffset(Mathf.Max(0, UnitDef.DefsFor(game.playerCiv).Length - 3));
+                        game.SetCardsOffset(Mathf.Max(0, UnitDef.DefsFor(game.playerCiv).Length - 5));
                         Canvas.ForceUpdateCanvases();
                         Capture("tk31-soldiers-" + kitLang + "-end");
                         game.SetCardsOffset(0);

@@ -37,7 +37,11 @@ public class GameBootstrap : MonoBehaviour
     // Instinct 189390 (designer screen): three cards visible, an arrow on
     // each side shifts the window one soldier at a time, and the bar under
     // the row shows where the window sits in the whole tribe list.
-    const int CardsPerPage=3; int cardsOffset;
+    // Five across: card 348x544, pitch 360 (12 clear between cards), row 130..1918 on the
+    // 2048 canvas, so the row is symmetric and clear of the 100-wide arrow boxes at the edges.
+    const int CardsPerPage=5; int cardsOffset;
+    const float CardW=348f, CardH=544f, CardPitch=360f, CardX0=130f;
+    const float CardsTrackX=130f, CardsTrackW=1788f;
     GameObject cardsScroll; RectTransform cardsBarFill;
     Button cardsPrev,cardsNext;
     Image cardsPrevBox,cardsNextBox; Image[] cardsPrevChev,cardsNextChev;
@@ -3210,9 +3214,9 @@ public class GameBootstrap : MonoBehaviour
     // Soldiers has none. Every symbol is a sprite: stat icons, coin, strong/weak dots, back
     // triangle. Price is always label + coin sprite + number. Portraits are the unit emblem
     // icons (icon_unit_*), the only unit art that exists.
-    Image KitCard(Transform parent,string name,float x){
-        var card=SkinImg(parent,name,new Vector2(0,1),TL(x,238f,488f,570f),new Vector2(488f,570f),
-            Skin("kitcard",488,570,18f,Hex("324369"),Hex("1E2A47"),Hex("101628"),
+    Image KitCard(Transform parent,string name,float x,float w,float h){
+        var card=SkinImg(parent,name,new Vector2(0,1),TL(x,238f,w,h),new Vector2(w,h),
+            Skin("kitcard",Mathf.RoundToInt(w),Mathf.RoundToInt(h),18f,Hex("324369"),Hex("1E2A47"),Hex("101628"),
                 1.5f,new Color(146f/255f,108f/255f,54f/255f,120f/255f),
                 2f,new Color(8f/255f,6f/255f,5f/255f,210f/255f)),false);
         card.raycastTarget=false;
@@ -3234,28 +3238,33 @@ public class GameBootstrap : MonoBehaviour
     }
     // one strong/weak line: drawn dot, gold/salmon keyword, plain rest. Two lines, no
     // punctuation the Arabic font cannot draw (the old colon/bullet line made the boxes).
-    Text CounterLine(Transform panel,float y,string keyword,Color keywordColor,Color dotColor){
-        float kw = Loc.Rtl ? (keyword==Loc.T("card.strong")?46f:60f) : (keyword==Loc.T("card.strong")?74f:56f);
-        var dot=UiFactory.Rect(panel,"Dot",new Vector2(0,1),TL(Loc.Rtl?410f:14f,y+9f,10f,10f),new Vector2(10f,10f));
+    Text CounterLine(Transform panel,float y,string keyword,Color keywordColor,Color dotColor,float panelW){
+        // fixed keyword column: one width for strong and weak, so both rest texts start on the
+        // same line and neither keyword can reach the panel edge.
+        float kw = Loc.Rtl ? 56f : 72f, pad = 10f;
+        var dot=UiFactory.Rect(panel,"Dot",new Vector2(0,1),
+            TL(Loc.Rtl?panelW-pad-10f:pad,y+9f,10f,10f),new Vector2(10f,10f));
         var dimg=dot.gameObject.AddComponent<Image>();
         dimg.sprite=UiFactory.CircleSprite(); dimg.color=dotColor; dimg.raycastTarget=false;
         Text rest;
         if(Loc.Rtl){
-            UiFactory.Label(panel,keyword,20,keywordColor,new Vector2(0,1),TL(434f-kw,y,kw,28f),
+            UiFactory.Label(panel,keyword,20,keywordColor,new Vector2(0,1),TL(panelW-pad-kw,y,kw,28f),
                 new Vector2(kw,28f),TextAnchor.MiddleRight,true);
-            rest=UiFactory.Label(panel,"",20,C_Text,new Vector2(0,1),TL(14f,y,434f-kw-22f,28f),
-                new Vector2(434f-kw-22f,28f),TextAnchor.MiddleRight,true);
+            float rw=panelW-pad-kw-8f-pad;
+            rest=UiFactory.Label(panel,"",20,C_Text,new Vector2(0,1),TL(pad,y,rw,28f),
+                new Vector2(rw,28f),TextAnchor.MiddleRight,true);
         } else {
-            UiFactory.Label(panel,keyword,20,keywordColor,new Vector2(0,1),TL(32f,y,kw,28f),
+            UiFactory.Label(panel,keyword,20,keywordColor,new Vector2(0,1),TL(pad+16f,y,kw,28f),
                 new Vector2(kw,28f),TextAnchor.MiddleLeft,true);
-            rest=UiFactory.Label(panel,"",20,C_Text,new Vector2(0,1),TL(32f+kw+8f,y,440f-32f-kw-22f,28f),
-                new Vector2(440f-32f-kw-22f,28f),TextAnchor.MiddleLeft,true);
+            float rx=pad+16f+kw+8f, rw=panelW-rx-pad;
+            rest=UiFactory.Label(panel,"",20,C_Text,new Vector2(0,1),TL(rx,y,rw,28f),
+                new Vector2(rw,28f),TextAnchor.MiddleLeft,true);
         }
         return rest;
     }
-    Image CounterPanel(Transform card){
-        var panel=SkinImg(card,"Counters",new Vector2(0,1),TL(24f,452f,440f,56f),new Vector2(440f,56f),
-            Skin("kitinset",440,56,10f,Hex("141D33"),Hex("10182C"),Hex("0B1120"),
+    Image CounterPanel(Transform card,float x,float y,float w,float h){
+        var panel=SkinImg(card,"Counters",new Vector2(0,1),TL(x,y,w,h),new Vector2(w,h),
+            Skin("kitinset",Mathf.RoundToInt(w),Mathf.RoundToInt(h),10f,Hex("141D33"),Hex("10182C"),Hex("0B1120"),
                 1f,new Color(146f/255f,108f/255f,54f/255f,70f/255f),
                 1.5f,new Color(8f/255f,6f/255f,5f/255f,210f/255f)),false);
         panel.raycastTarget=false;
@@ -3263,28 +3272,34 @@ public class GameBootstrap : MonoBehaviour
     }
     // price button: word + coin sprite + number, centred as one group. Secondary navy tier,
     // or the single gold primary on Heroes.
-    Button PriceButton(Transform card,string name,float x,float w,bool gold,string word,
+    Button PriceButton(Transform card,string name,float x,float y,float w,bool gold,string word,
                        out Text wordText,out GameObject coin,out Text priceText,System.Action onClick){
-        var img=SkinImg(card,name,new Vector2(0,1),TL(x,516f,w,40f),new Vector2(w,40f),
+        var img=SkinImg(card,name,new Vector2(0,1),TL(x,y,w,40f),new Vector2(w,40f),
             gold ? Skin("kitprim",Mathf.RoundToInt(w),40,9f,C_PrimTop,C_PrimMid,C_PrimBot,2f,C_PrimInk,0f,Color.white)
                  : Skin("kitsec",Mathf.RoundToInt(w),40,9f,Hex("364870"),Hex("222E4C"),Hex("12182A"),
                        1.5f,C_GoldD,2.5f,new Color(12f/255f,10f/255f,8f/255f,1f)),true);
         Color ink=gold?C_PrimLabel:C_Text;
-        // group: word (right in AR, left in EN reading order), coin, number
-        float wordW=gold?190f:110f;
-        float gx=(w-(wordW+8f+22f+6f+64f))*0.5f;
+        // group: word (right in AR, left in EN reading order), coin, number. The metrics follow
+        // the button width, so a 156-wide card button and the 440-wide hero button obey one rule
+        // instead of two hard-coded sets.
+        float pw=Mathf.Clamp(w*0.28f,42f,64f);
+        float coinS=w<200f?18f:22f;
+        float gapA=w<200f?4f:8f, gapB=w<200f?4f:6f;
+        float wordW=Mathf.Min(gold?190f:110f, w-16f-coinS-gapA-gapB-pw);
+        if(wordW<40f) wordW=40f;
+        float gx=Mathf.Max(4f,(w-(wordW+gapA+coinS+gapB+pw))*0.5f);
         if(Loc.Rtl){
             wordText=UiFactory.Label(img.transform,word,22,ink,new Vector2(0,.5f),
-                new Vector2(gx+64f+6f+22f+8f+wordW*0.5f,0),new Vector2(wordW,34f),TextAnchor.MiddleRight,true);
-            coin=UISprite(img.transform,"Coin",new Vector2(0,.5f),new Vector2(gx+64f+6f+11f,0),new Vector2(22f,22f),"icon_coin").gameObject;
+                new Vector2(gx+pw+gapB+coinS+gapA+wordW*0.5f,0),new Vector2(wordW,34f),TextAnchor.MiddleRight,true);
+            coin=UISprite(img.transform,"Coin",new Vector2(0,.5f),new Vector2(gx+pw+gapB+coinS*0.5f,0),new Vector2(coinS,coinS),"icon_coin").gameObject;
             priceText=UiFactory.Label(img.transform,"",22,ink,new Vector2(0,.5f),
-                new Vector2(gx+32f,0),new Vector2(64f,34f),TextAnchor.MiddleCenter,true);
+                new Vector2(gx+pw*0.5f,0),new Vector2(pw,34f),TextAnchor.MiddleCenter,true);
         } else {
             wordText=UiFactory.Label(img.transform,word,22,ink,new Vector2(0,.5f),
                 new Vector2(gx+wordW*0.5f,0),new Vector2(wordW,34f),TextAnchor.MiddleLeft,true);
-            coin=UISprite(img.transform,"Coin",new Vector2(0,.5f),new Vector2(gx+wordW+8f+11f,0),new Vector2(22f,22f),"icon_coin").gameObject;
+            coin=UISprite(img.transform,"Coin",new Vector2(0,.5f),new Vector2(gx+wordW+gapA+coinS*0.5f,0),new Vector2(coinS,coinS),"icon_coin").gameObject;
             priceText=UiFactory.Label(img.transform,"",22,ink,new Vector2(0,.5f),
-                new Vector2(gx+wordW+8f+22f+6f+32f,0),new Vector2(64f,34f),TextAnchor.MiddleCenter,true);
+                new Vector2(gx+wordW+gapA+coinS+gapB+pw*0.5f,0),new Vector2(pw,34f),TextAnchor.MiddleCenter,true);
         }
         if(gold){
             var wsh=wordText.GetComponent<Shadow>(); if(wsh!=null) Destroy(wsh);
@@ -3299,12 +3314,12 @@ public class GameBootstrap : MonoBehaviour
         if(onClick!=null) btn.onClick.AddListener(()=>onClick());
         return btn;
     }
-    Button DetailsButton(Transform card,string name,float x,System.Action onClick){
-        var img=SkinImg(card,name,new Vector2(0,1),TL(x,516f,214f,40f),new Vector2(214f,40f),
-            Skin("kitsec",214,40,9f,Hex("364870"),Hex("222E4C"),Hex("12182A"),
+    Button DetailsButton(Transform card,string name,float x,float y,float w,System.Action onClick){
+        var img=SkinImg(card,name,new Vector2(0,1),TL(x,y,w,40f),new Vector2(w,40f),
+            Skin("kitsec",Mathf.RoundToInt(w),40,9f,Hex("364870"),Hex("222E4C"),Hex("12182A"),
                 1.5f,C_GoldD,2.5f,new Color(12f/255f,10f/255f,8f/255f,1f)),true);
         UiFactory.Label(img.transform,Loc.T("ui.details"),22,C_Text,new Vector2(.5f,.5f),
-            Vector2.zero,new Vector2(200f,34f),TextAnchor.MiddleCenter,true);
+            Vector2.zero,new Vector2(w-14f,34f),TextAnchor.MiddleCenter,true);
         var btn=img.gameObject.AddComponent<Button>();
         btn.targetGraphic=img;
         var cols=btn.colors;
@@ -3350,21 +3365,21 @@ public class GameBootstrap : MonoBehaviour
             cardRoots[i].gameObject.SetActive(inWindow && !heroes);
             if(!inWindow) continue;
             int slot=i-cardsOffset;
-            float x=272f+(Loc.Rtl?CardsPerPage-1-slot:slot)*508f;
-            // 189652 point 2: size stated here too, not only at build -
-            // position and size must never tell two different stories.
-            cardRoots[i].sizeDelta=new Vector2(488f,570f);
-            cardRoots[i].anchoredPosition=TL(x,238f,488f,570f);
+            float x=CardX0+(Loc.Rtl?CardsPerPage-1-slot:slot)*CardPitch;
+            // size stated here too, not only at build - position and size must never
+            // tell two different stories.
+            cardRoots[i].sizeDelta=new Vector2(CardW,CardH);
+            cardRoots[i].anchoredPosition=TL(x,238f,CardW,CardH);
         }
         if(cardsScroll!=null) cardsScroll.SetActive(!heroes && total>CardsPerPage);
         if(cardsBarFill!=null && total>0){
             // track spans the card row (272..1776); the gold segment is the
             // visible share of the list, anchored at the start edge (right
             // in Arabic, left in English) and travelling as the window moves
-            float trackW=1504f, segW=trackW*Mathf.Min(CardsPerPage,total)/total;
+            float trackW=CardsTrackW, segW=trackW*Mathf.Min(CardsPerPage,total)/total;
             float segX=Loc.Rtl
-                ? 272f+(total-cardsOffset-CardsPerPage)/(float)total*trackW
-                : 272f+cardsOffset/(float)total*trackW;
+                ? CardsTrackX+(total-cardsOffset-CardsPerPage)/(float)total*trackW
+                : CardsTrackX+cardsOffset/(float)total*trackW;
             cardsBarFill.sizeDelta=new Vector2(segW,10f);
             cardsBarFill.anchoredPosition=TL(segX,812f,segW,10f);
         }
@@ -3410,34 +3425,38 @@ public class GameBootstrap : MonoBehaviour
         cardUpgradeBtns=new Button[defs.Length];
         for(int i=0;i<defs.Length;i++){
             var def=defs[i];
-            var card=KitCard(root.transform,"Card_"+def.kind,272f);
+            var card=KitCard(root.transform,"Card_"+def.kind,CardX0,CardW,CardH);
             cardRoots[i]=card.rectTransform;
             // cost badge top-left: dark disc, bronze rim, coin sprite + number
-            var badge=SkinImg(card.transform,"Cost",new Vector2(0,1),TL(20f,20f,64f,64f),new Vector2(64f,64f),
+            var badge=SkinImg(card.transform,"Cost",new Vector2(0,1),TL(12f,12f,64f,64f),new Vector2(64f,64f),
                 Skin("kitbadge2",64,64,32f,Hex("1C2742"),Hex("141D33"),Hex("0E1424"),
                     2f,C_Bronze,0f,Color.white),false);
             badge.raycastTarget=false;
             UISprite(badge.transform,"Coin",new Vector2(0,.5f),new Vector2(15f,0),new Vector2(22f,22f),"icon_coin");
             cardCosts[i]=UiFactory.Label(badge.transform,def.cost.ToString(),24,C_Text,new Vector2(0,.5f),
                 new Vector2(24f+17f,0),new Vector2(34f,34f),TextAnchor.MiddleCenter,true);
-            cardLevels[i]=UiFactory.Label(card.transform,"",24,C_Gold,new Vector2(0,1),TL(308f,28f,160f,36f),
-                new Vector2(160f,36f),TextAnchor.MiddleRight,true);
+            cardLevels[i]=UiFactory.Label(card.transform,"",22,C_Gold,new Vector2(0,1),TL(226f,20f,110f,34f),
+                new Vector2(110f,34f),TextAnchor.MiddleRight,true);
             // portrait: the unit emblem icon, the only unit art that exists (188988 limit)
-            var rawGo=UiFactory.Rect(card.transform,"Preview",new Vector2(0,1),TL(104f,78f,280f,280f),new Vector2(280f,280f));
+            var rawGo=UiFactory.Rect(card.transform,"Preview",new Vector2(0,1),TL(74f,80f,200f,200f),new Vector2(200f,200f));
             var raw=rawGo.gameObject.AddComponent<RawImage>(); raw.raycastTarget=false;
             cardPreviews[i]=raw;
-            cardNames[i]=UiFactory.Label(card.transform,def.Name,40,C_Gold,new Vector2(0,1),TL(44f,356f,400f,52f),
-                new Vector2(400f,52f),TextAnchor.MiddleCenter,true);
+            cardNames[i]=UiFactory.Label(card.transform,def.Name,32,C_Gold,new Vector2(0,1),TL(14f,286f,320f,44f),
+                new Vector2(320f,44f),TextAnchor.MiddleCenter,true);
+            // chips 2x2: at 348 wide, four 104 chips in one row do not fit, so the chip is rebuilt
+            // at the narrower width and stacked, not scaled down.
+            const float ChipW=(CardW-2f*14f-8f)*0.5f, ChipH=36f;
             for(int ci=0;ci<4;ci++)
-                cardChips[i,ci]=StatChip(card.transform,24f+ci*112f,408f,104f,chipKeys[ci]);
-            var panel=CounterPanel(card.transform);
-            cardStrong[i]=CounterLine(panel.transform,2f,Loc.T("card.strong"),C_Gold,C_Gold);
-            cardWeak[i]=CounterLine(panel.transform,28f,Loc.T("card.weak"),Hex("E08A7A"),Hex("C85A4A"));
+                cardChips[i,ci]=StatChip(card.transform,14f+(ci%2)*(ChipW+8f),334f+(ci/2)*(ChipH+4f),ChipW,chipKeys[ci]);
+            var panel=CounterPanel(card.transform,14f,416f,320f,54f);
+            cardStrong[i]=CounterLine(panel.transform,2f,Loc.T("card.strong"),C_Gold,C_Gold,320f);
+            cardWeak[i]=CounterLine(panel.transform,26f,Loc.T("card.weak"),Hex("E08A7A"),Hex("C85A4A"),320f);
             int idx=i;
-            float detX=Loc.Rtl?250f:24f, upX=Loc.Rtl?24f:250f;
-            DetailsButton(card.transform,"DetailBtn_"+i,detX,()=>ShowUnitDetail(idx));
+            const float BtnW=(320f-8f)*0.5f;
+            float detX=Loc.Rtl?14f+BtnW+8f:14f, upX=Loc.Rtl?14f:14f+BtnW+8f;
+            DetailsButton(card.transform,"DetailBtn_"+i,detX,488f,BtnW,()=>ShowUnitDetail(idx));
             Text word,price; GameObject coin;
-            cardUpgradeBtns[i]=PriceButton(card.transform,"UpgradeBtn_"+i,upX,214f,false,Loc.T("ui.upgrade"),
+            cardUpgradeBtns[i]=PriceButton(card.transform,"UpgradeBtn_"+i,upX,488f,BtnW,false,Loc.T("ui.upgrade"),
                 out word,out coin,out price,
                 ()=>TryUpgrade(UnitDef.DefsFor(playerCiv)[idx].kind));
             cardUpgradeWord[i]=word; cardUpgradeCoin[i]=coin; cardUpgrades[i]=price;
@@ -3447,7 +3466,7 @@ public class GameBootstrap : MonoBehaviour
         // numbers, no speed because he does not move - a strong line and a weak
         // line, and ONE wide gold button «طور الملك: 100». No summon button and
         // no ability panel in the menu; both live in battle only.
-        var kcard=KitCard(root.transform,"HeroCard",780f);
+        var kcard=KitCard(root.transform,"HeroCard",780f,488f,570f);
         kingCardRoot=kcard.rectTransform;
         kingCardLevel=UiFactory.Label(kcard.transform,"",24,C_Gold,new Vector2(0,1),TL(308f,28f,160f,36f),
             new Vector2(160f,36f),TextAnchor.MiddleRight,true);
@@ -3459,11 +3478,11 @@ public class GameBootstrap : MonoBehaviour
         kingChips=new Text[3];
         for(int ci=0;ci<3;ci++)
             kingChips[ci]=StatChip(kcard.transform,24f+ci*150f,408f,140f,heroChips[ci]);
-        var kpanel=CounterPanel(kcard.transform);
-        kingStrong=CounterLine(kpanel.transform,2f,Loc.T("card.strong"),C_Gold,C_Gold);
-        kingWeak=CounterLine(kpanel.transform,28f,Loc.T("card.weak"),Hex("E08A7A"),Hex("C85A4A"));
+        var kpanel=CounterPanel(kcard.transform,24f,452f,440f,56f);
+        kingStrong=CounterLine(kpanel.transform,2f,Loc.T("card.strong"),C_Gold,C_Gold,440f);
+        kingWeak=CounterLine(kpanel.transform,28f,Loc.T("card.weak"),Hex("E08A7A"),Hex("C85A4A"),440f);
         Text kword,kprice; GameObject kcoin;
-        kingUpgradeBtn=PriceButton(kcard.transform,"KingUpgradeBtn",24f,440f,true,Loc.T("cards.upgrade_king"),
+        kingUpgradeBtn=PriceButton(kcard.transform,"KingUpgradeBtn",24f,516f,440f,true,Loc.T("cards.upgrade_king"),
             out kword,out kcoin,out kprice,
             ()=>TryUpgrade("king"));
         kingUpgradeWord=kword; kingUpgradeCoin=kcoin; kingUpgradeText=kprice;
@@ -3510,19 +3529,20 @@ public class GameBootstrap : MonoBehaviour
             else { cardsNextBox=box; cardsNextChev=chevron(boxX,pointsLeft); }
             return btn;
         };
-        float nextX=Loc.Rtl?84f:1864f, prevX=Loc.Rtl?1864f:84f;
+        // the arrow boxes sit outside the card row (8..108 and 1940..2040), clear of 130..1918
+        float nextX=Loc.Rtl?8f:1940f, prevX=Loc.Rtl?1940f:8f;
         cardsPrev=arrow("CardsPrev",prevX,!Loc.Rtl,()=>SetCardsOffset(cardsOffset-1));
         cardsNext=arrow("CardsNext",nextX,Loc.Rtl,()=>SetCardsOffset(cardsOffset+1));
         // position bar: track under the card row, gold segment placed by
         // PlaceSoldierCards (visible share of the list, start-edge anchored)
         var track=SkinImg(cardsScroll.transform,"CardsBarTrack",new Vector2(0,1),
-            TL(272f,812f,1504f,10f),new Vector2(1504f,10f),
-            Skin("cardsbartrack",1504,10,5f,Hex("3A4152"),Hex("2A3040"),Hex("1C2130"),
+            TL(CardsTrackX,812f,CardsTrackW,10f),new Vector2(CardsTrackW,10f),
+            Skin("cardsbartrack",Mathf.RoundToInt(CardsTrackW),10,5f,Hex("3A4152"),Hex("2A3040"),Hex("1C2130"),
                 0f,Color.white,0f,Color.white),false);
         track.raycastTarget=false;
         var fill=SkinImg(cardsScroll.transform,"CardsBarFill",new Vector2(0,1),
-            TL(272f,812f,902f,10f),new Vector2(902f,10f),
-            Skin("cardsbarfill",902,10,5f,C_PrimTop,C_PrimMid,C_PrimBot,
+            TL(CardsTrackX,812f,CardsTrackW,10f),new Vector2(CardsTrackW,10f),
+            Skin("cardsbarfill",Mathf.RoundToInt(CardsTrackW),10,5f,C_PrimTop,C_PrimMid,C_PrimBot,
                 0f,Color.white,0f,Color.white),false);
         fill.raycastTarget=false;
         cardsBarFill=fill.rectTransform;
