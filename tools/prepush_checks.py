@@ -4,6 +4,9 @@
 1. yield inside a try that has a catch or a finally (CS1626). C# forbids it in an iterator, and
    it is a compile error, so the entire run is wasted: the proof never starts. Cost so far: two
    runs (9381ba5's twokind fix, and run 17's Mixamo proof section).
+2. two members of one type sharing a name, whatever their kind - const, field, property, method,
+   nested type (CS0102). Cost so far: one run (run 19: FxPool declared const Flash/Ring and also
+   methods Flash()/Ring()). Const-versus-method is only the case that happened to bite first.
 
 Usage: python3 tools/prepush_checks.py [root]   (default: Assets/Scripts)
 Exit 1 and print file:line for every hit.
@@ -84,6 +87,81 @@ def check(path):
                 break
     return hits
 
+
+def type_bodies(src):
+    """Yield (type_name, body_text, line_of_type) for every class/struct/interface body."""
+    for m in re.finditer(r'\b(?:class|struct|interface)\s+(\w+)', src):
+        brace = src.find('{', m.end())
+        if brace < 0:
+            continue
+        depth = 0
+        i = brace
+        while i < len(src):
+            if src[i] == '{':
+                depth += 1
+            elif src[i] == '}':
+                depth -= 1
+                if depth == 0:
+                    break
+            i += 1
+        yield m.group(1), src[brace:i+1], src.count('\n', 0, m.start()) + 1
+
+NOT_A_NAME = {'operator','this','get','set','add','remove','value','if','for','foreach','while',
+              'switch','return','new','using','namespace','event','delegate','base','typeof',
+              'sizeof','nameof','catch','else','do','lock','fixed','checked','unchecked','throw'}
+
+MODS = r'(?:public|private|protected|internal|static|readonly|const|virtual|override|sealed|' \
+       r'abstract|async|extern|new|partial|unsafe|volatile|implicit|explicit)'
+TYPE = r'[A-Za-z_][\w<>\[\],.?]*'
+
+# One member per line is this codebase's style, and a line-anchored parse is far more reliable
+# than trying to parse C# bodies: every pattern below must start the line, so an expression inside
+# a method cannot be mistaken for a declaration.
+PATTERNS = [
+    ('nested type', re.compile(r'^\s*(?:' + MODS + r'\s+)*(?:class|struct|interface|enum)\s+(\w+)')),
+    ('const',       re.compile(r'^\s*(?:' + MODS + r'\s+)*const\s+' + TYPE + r'\s+(\w+)')),
+    ('property',    re.compile(r'^\s*(?:' + MODS + r'\s+)*' + TYPE + r'\s+(\w+)\s*\{\s*(?:get|set)')),
+    ('method',      re.compile(r'^\s*(?:' + MODS + r'\s+)*' + TYPE + r'\s+(\w+)\s*(?:<[^>]*>)?\s*\(')),
+    ('field',       re.compile(r'^\s*(?:' + MODS + r'\s+)*' + TYPE + r'\s+(\w+)\s*(?:=|;)')),
+]
+
+def members(body):
+    """Member-level declarations, read line by line at depth 1 of the type body."""
+    out = []
+    depth = 0
+    for line in body.split('\n'):
+        stripped = line.strip()
+        at_member = (depth == 1)
+        if at_member and stripped and not stripped.startswith(('//', '#')):
+            for kind, rx in PATTERNS:
+                m = rx.match(line)
+                if m:
+                    name = m.group(1)
+                    if name and name not in NOT_A_NAME and '.' not in line[:m.start(1)]:
+                        out.append((kind, name))
+                    break
+        depth += line.count('{') - line.count('}')
+    return out
+
+def duplicate_members(path):
+    """CS0102: no two members of one type may share a name, whatever their kind."""
+    src = strip(open(path, encoding='utf-8', errors='replace').read())
+    hits = []
+    for tname, body, tline in type_bodies(src):
+        seen = {}
+        for kind, name in members(body):
+            if name == tname:
+                continue                      # a constructor is not a duplicate member
+            if name in seen:
+                # two methods with the same name are an overload, which C# allows; any other
+                # pair - field/field, field/method, const/method, type/field - is CS0102
+                if not (seen[name] == 'method' and kind == 'method'):
+                    hits.append((tline, "type '" + tname + "': '" + name + "' is declared twice ("
+                                 + seen[name] + " and " + kind + ") - CS0102, compile error"))
+            else:
+                seen[name] = kind
+    return hits
+
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else 'Assets/Scripts'
     bad = 0
@@ -95,8 +173,11 @@ def main():
             for ln in check(p):
                 print(f'{p}:{ln}: yield inside try/catch or try/finally (CS1626 - compile error)')
                 bad += 1
+            for ln, msg in duplicate_members(p):
+                print(f'{p}:{ln}: {msg}')
+                bad += 1
     if bad:
-        print(f'\n{bad} problem(s). A yield cannot live inside a try that has a catch or a finally.')
+        print(f'\n{bad} problem(s). See the list above: each one is a compile error that costs a run.')
         return 1
     print('prepush checks: clean')
     return 0
