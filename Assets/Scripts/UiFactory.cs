@@ -322,7 +322,10 @@ public static class UiFactory
             Label(plate.transform,"مملكة الأبراج",Mathf.RoundToInt(60*scale),Gold,new Vector2(.5f,.5f),new Vector2(0,28*scale),new Vector2(620*scale,84*scale));
             Label(plate.transform,"T O W E R   K I N G D O M",Mathf.RoundToInt(21*scale),new Color(0.82f,0.89f,1f),new Vector2(.5f,.5f),new Vector2(0,-44*scale),new Vector2(620*scale,36*scale));
         } else {
-            Label(plate.transform,"T O W E R   K I N G D O M",Mathf.RoundToInt(40*scale),Gold,new Vector2(.5f,.5f),Vector2.zero,new Vector2(620*scale,64*scale));
+            // 64*scale was shorter than the 40*scale face needs, so SetText's refit shrank the
+            // English title to 35 to fit its own box (proof: font=35 pref=459x67 box=651x67).
+            // The box now clears the line at full size; the plate is unchanged.
+            Label(plate.transform,"T O W E R   K I N G D O M",Mathf.RoundToInt(40*scale),Gold,new Vector2(.5f,.5f),Vector2.zero,new Vector2(620*scale,88*scale));
         }
         var dia=PanelImg(plate.transform,"Dia",new Vector2(.5f,0),new Vector2(0,2),new Vector2(26*scale,26*scale),Gold);
         dia.sprite=CircleSprite(); dia.transform.localRotation=Quaternion.Euler(0,0,45);
