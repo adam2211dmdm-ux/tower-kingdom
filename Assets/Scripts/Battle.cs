@@ -4482,6 +4482,35 @@ public class BattleManager : MonoBehaviour
         bool ten=TenBaseActive;
         if(hfTried&&hfTenBase==ten) return;
         hfTried=true; hfTenBase=ten; hfVals=null;
+        // 2026-12-28 (Kesho): 94k float parses at load is a stutter on a phone before it is
+        // anything else, so the heights are packed. Format: "TKHF", version byte, three reserved,
+        // minX/minZ/step as float32, cols/rows as uint16, then cols*rows int16 millimetres,
+        // row-major, z ascending, x ascending. Reading it is a byte walk, not a parse.
+        var bin=ten?Resources.Load<TextAsset>("Textures/terrain_height_tenbase"):null;
+        if(bin==null) bin=Resources.Load<TextAsset>("Textures/terrain_height");
+        if(bin!=null&&bin.bytes!=null&&bin.bytes.Length>=24&&
+           bin.bytes[0]=='T'&&bin.bytes[1]=='K'&&bin.bytes[2]=='H'&&bin.bytes[3]=='F'){
+            var b=bin.bytes;
+            hfMinX=System.BitConverter.ToSingle(b,8);
+            hfMinZ=System.BitConverter.ToSingle(b,12);
+            hfStep=System.BitConverter.ToSingle(b,16);
+            hfCols=System.BitConverter.ToUInt16(b,20);
+            hfRows=System.BitConverter.ToUInt16(b,22);
+            int need=24+hfCols*hfRows*2;
+            if(hfStep<=0f||hfCols<2||hfRows<2||b.Length<need){
+                Debug.LogError("[TKHEIGHT] terrain_height.bytes is out of range or short: cols="+hfCols+
+                    " rows="+hfRows+" step="+hfStep.ToString("0.##")+" bytes="+b.Length+" need="+need+
+                    ". Ground height is unknown and units will stand at y=0.");
+                return;
+            }
+            var packed=new float[hfCols*hfRows];
+            for(int i=0;i<packed.Length;i++) packed[i]=System.BitConverter.ToInt16(b,24+i*2)*0.001f;
+            hfVals=packed;
+            float pmn=1e9f,pmx=-1e9f; foreach(var h in packed){ if(h<pmn)pmn=h; if(h>pmx)pmx=h; }
+            Debug.Log("[TKHEIGHT] ground height from terrain_height.bytes: "+hfCols+"x"+hfRows+" step "+
+                hfStep.ToString("0.##")+" m, int16 mm, "+b.Length+" bytes, world Y "+pmn.ToString("F2")+".."+pmx.ToString("F2"));
+            return;
+        }
         var ta=ten?Resources.Load<TextAsset>("Textures/terrain_height_tenbase"):null;
         if(ten&&ta==null) Debug.Log("[TKHEIGHT] terrain_height_tenbase not installed yet; ten-base using shared terrain_height (fallback, 188306)");
         if(ta==null) ta=Resources.Load<TextAsset>("Textures/terrain_height");
