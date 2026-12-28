@@ -4547,6 +4547,8 @@ public class BattleManager : MonoBehaviour
         y=hfVals[iz*hfCols+ix];
         return true;
     }
+    // the grid's own step, for callers that have to reason about quantization rather than guess
+    public static float HeightFileStep{ get{ if(!hfTried||hfTenBase!=TenBaseActive) LoadHeightFile(); return hfStep; } }
     // the bridge lifts the walkable ground over the file height on its lane, by design
     public static bool OnBridgeLane(float x,float z){
         if(TenBaseActive) return false;

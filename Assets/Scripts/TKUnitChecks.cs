@@ -167,7 +167,17 @@ public class TKUnitChecks : MonoBehaviour
             if (okHit){
                 float ds = Mathf.Abs(rg-rt);
                 if (ds > worst) { worst = ds; worstAt = sp; }
-                if (ds > GroundTolerance) { fail++; slopeFail++; }
+                // The reference here is the file's NEAREST sample, the game's value is the file's
+                // BILINEAR one. On a cell that steps h they differ by up to h/2 by construction, so
+                // a flat tolerance was testing the grid's step, not the game: run 26 failed a bank
+                // whose cell steps 0.78 m, which is exactly the 0.39 m it measured. The bound below
+                // is that quantization limit, half a cell of the local slope, plus the ordinary
+                // tolerance. It still fails a wrong height: a 1 m error at this bank exceeds it.
+                float bound = 0.5f*BattleManager.HeightFileStep*slope + GroundTolerance;
+                if (ds > bound) { fail++; slopeFail++; }
+                if (slopeFail == 1 && ds > bound)
+                    detail.Append(" [slope (" + sp.x.ToString("0") + "," + sp.z.ToString("0.0")
+                        + ") diff=" + ds.ToString("0.00") + " over bound=" + bound.ToString("0.00") + "]");
             }
         }
         // REAL measurement (Instinct 2026-12-25): the analytic-vs-mesh comparison above
