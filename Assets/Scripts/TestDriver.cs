@@ -3447,14 +3447,15 @@ public class TestDriver : MonoBehaviour
         // MEASURED from its own renderers - the model file's claim is printed beside the
         // measurement, so a scale or import mistake shows as a number, not as a look.
         {
-            string[] mk={"farm","knighthall","cookhouse"};
+            string[] mk={"farm","knighthall","cookhouse","forge"};
             string[] msrc={
                 "farm-v5-atlas_LOD0.fbx -> Resources/Models/farm_v5/farm_v5.fbx",
                 "knighthall-atlas_LOD0.fbx -> Resources/Models/kh_v5/kh_v5.fbx",
-                "cookhouse-atlas_LOD0.fbx -> Resources/Models/ck_v4/ck_v4.fbx"};
-            float[] mH={7.52f,8.05f,8.32f};
-            float[] mX={4.49f,8.00f,9.20f};
-            float[] mZ={5.08f,7.06f,7.95f};
+                "cookhouse-atlas_LOD0.fbx -> Resources/Models/ck_v4/ck_v4.fbx",
+                "forge-v7_LOD0.fbx -> Resources/Models/fg_v7/fg_v7.fbx"};
+            float[] mH={7.52f,8.05f,8.32f,9.02f};
+            float[] mX={4.49f,8.00f,9.20f,13.01f};
+            float[] mZ={5.08f,7.06f,7.95f,14.59f};
             for(int mi=0;mi<mk.Length;mi++){
                 Vector3 mp=ClearFxSpot()+new Vector3(mi*18f-18f,0f,0f);
                 var me=game.PlaceBuilding(0,mk[mi],mp);

@@ -2310,21 +2310,26 @@ public class GameBootstrap : MonoBehaviour
     // hay canopy and the atlas cloth group, which are not team colours.
     static void BlueBanner(GameObject model){
         if(model==null) return;
-        var blue=Resources.Load<Texture2D>("Models/banner_blue");
-        if(blue==null){ Debug.LogError("FARM: no Models/banner_blue texture - player's farm keeps red cloth"); return; }
+        var bannerBlue=Resources.Load<Texture2D>("Models/banner_blue");
+        var teamBlue=Resources.Load<Texture2D>("Models/team_blue");
+        if(bannerBlue==null&&teamBlue==null){ Debug.LogError("TEAM: no blue cloth texture - the player's building keeps red"); return; }
         int swapped=0;
         foreach(var r in model.GetComponentsInChildren<MeshRenderer>(true)){
             if(r==null) continue;
             var mats=r.sharedMaterials; bool changed=false;
             for(int i=0;i<mats.Length;i++){
                 var m=mats[i]; if(m==null||m.mainTexture==null) continue;
-                if(m.mainTexture.name.IndexOf("banner_red",System.StringComparison.OrdinalIgnoreCase)<0) continue;
+                string tn=m.mainTexture.name.ToLowerInvariant();
+                Texture2D blue=null;
+                if(tn.Contains("banner_red")) blue=bannerBlue;
+                else if(tn.Contains("team_red")) blue=teamBlue;
+                if(blue==null) continue;
                 var nm=new Material(m); nm.mainTexture=blue; mats[i]=nm; changed=true; swapped++;
             }
             if(changed) r.sharedMaterials=mats;
         }
-        if(swapped==0) Debug.LogError("FARM: no banner_red material found on the farm model - player's farm keeps red cloth");
-        else Debug.Log("[FARM] team cloth swapped to blue on "+swapped+" material(s)");
+        if(swapped==0) Debug.LogError("TEAM: no red cloth material found on "+model.name+" - the player's building keeps red");
+        else Debug.Log("[TEAM] cloth swapped to blue on "+swapped+" material(s) of "+model.name);
     }
     static void ElixirBlueCloth(GameObject model){
         if(model==null) return;
@@ -2578,6 +2583,7 @@ public class GameBootstrap : MonoBehaviour
             if(kind=="farm"&&team==0) BlueBanner(model);       // farm v5 ships red cloth for both sides
             if(kind=="knighthall"&&team==0) BlueBanner(model); // knighthall v5: TeamBanner, red by default
             if(kind=="cookhouse"&&team==0) BlueBanner(model);  // cookhouse v4 carries the red banner
+            if(kind=="forge"&&team==0) BlueBanner(model);      // forge v7: team_red -> team_blue
             if(kind=="princess") BuildArcherPlatform(go,model,civ2);
             if(kind=="farm" && bm!=null){
                 float fs=team==0?-1f:1f;
@@ -6611,7 +6617,7 @@ public class GameBootstrap : MonoBehaviour
             case "princess": return 2.2900f;
             case "hospital": return 3.9509f;   // Blender said 3.821
             case "sawmill": return 4.4325f;
-            case "forge": return 5.4200f;
+            case "forge": return 9.02f;     // forge v7, authored in metres (build-v7.log DIMS: 13.01 x 14.59 x 9.02)
             case "cookhouse": return 8.32f;   // cookhouse v4, authored in metres
             case "hunterhut": return 4.1704f;
             case "port": return 3.4556f;
