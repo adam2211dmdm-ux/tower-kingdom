@@ -27,10 +27,13 @@ public class TestDriver : MonoBehaviour
         if (checks) {
             outDir = ShotDir();
             game = GameBootstrap.Instance;
-            var chk = new GameObject("TKUnitChecks").AddComponent<TKUnitChecks>();
-            Debug.Log("TKCHK ===== auto-start: -tkchecks, state checks then behaviour checks =====");
-            chk.RunAll();
-            chk.RunBehaviourChecks();
+            // Instinct 189800: the behaviour checks only mean something in a running match. Run 15
+            // proved both halves of that: in the map-shot pass, where a battle is live, CHECK3-6 all
+            // PASS; in this launch, which booted to the menu and never started a match, CHECK3 showed
+            // a unit that never moved (spawnZ=98.50 stoppedZ=98.50), CHECK4 stopped all five orders
+            // short and CHECK5 landed no damage - because nothing ticks without a battle. This launch
+            // now walks the real first path into a match first, exactly like the map shot does.
+            StartCoroutine(RunChecks());
             return;
         }
         if (woundedProof) {
@@ -618,7 +621,7 @@ public class TestDriver : MonoBehaviour
     // multi-owner battle, taken LAST so its units never pollute 1-4.
     // base-proof frames and RunGfxProof stay OUT of the ten-base proof.
     // 1v1 output/framing/filenames unchanged.
-    IEnumerator RunMapShot()
+    IEnumerator RunMapShot(bool quitWhenDone = true)
     {
         // walk the real first path first: jumping straight into battle from login
         // leaves the menu/card 3D preview models alive in the world at huge scale
@@ -629,6 +632,7 @@ public class TestDriver : MonoBehaviour
         yield return new WaitForSeconds(0.8f);
         game.StartBattle();
         yield return new WaitForSeconds(2.0f);
+        if (!fastShot) StartCoroutine(LeakWatch());
         bool tenBase = game.battle != null && game.battle.IsTenBase;
         Debug.Log("[TKMAP] tenBase=" + tenBase);
         Debug.Log(TKUnitChecks.Run(game.battle));
@@ -839,6 +843,7 @@ public class TestDriver : MonoBehaviour
         // shots 1-7, 1v1 only (ten-base proof stays five shots, 188298).
         if (!tenBase) yield return RunProof31();
         Debug.Log("[TKMAP] DONE");
+        if (!quitWhenDone) yield break;
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.ExitPlaymode();
 #else
@@ -1125,6 +1130,18 @@ public class TestDriver : MonoBehaviour
             if (tkSite != null && tkSite.siteBuilder == null && freeB != null) {
                 freeB.builderSite = tkSite; tkSite.siteBuilder = freeB;
                 Debug.Log("[TKPROOF31] INFO builder claimed farm directly for the proof");
+            }
+            if (tkSite != null && (tkSite.siteBuilder != null || freeB != null)) {
+                // Instinct 189800: the spawned builder stood at the castle 72.6 m away, so the
+                // 20 s hammering wait measured a walk, not the timer. Put the site's own builder
+                // on the spot the build rule uses, a step clear of it, so the check measures the
+                // timer.
+                var mover = tkSite.siteBuilder != null ? tkSite.siteBuilder : freeB;
+                var spot = game.battle.BuilderSpot(tkSite);
+                mover.transform.position = spot + new Vector3(2.0f, 0f, 2.0f);
+                Debug.Log("[TKPROOF31] INFO builder moved to the site spot " +
+                    spot.ToString("F1") + ", dist now=" +
+                    Vector3.Distance(mover.Pos, spot).ToString("F1") + "m");
             }
             if (tkSite != null && tkSite.siteBuilder != null)
                 Debug.Log("[TKPROOF31] INFO builder dist=" +
@@ -2426,9 +2443,80 @@ public class TestDriver : MonoBehaviour
     // map-shot proof first, then the walk in the same process.
     IEnumerator RunMapShotThenWalk()
     {
-        yield return StartCoroutine(RunMapShot());
+        // Instinct 189800: RunMapShot ends with Application.Quit(), so the walk never started - twice.
+        // The quit is now the map shot's own choice, and the caller that follows it with the walk
+        // says no.
+        yield return StartCoroutine(RunMapShot(false));
         Debug.Log("[TKTEST] INFO map-shot proof done, starting the walk");
         yield return StartCoroutine(Run());
+    }
+
+    // Vanishing-units watch (todo-01MAKRVC7RDGWZ962HF3B0NGB6). Nothing in the tree reports a
+    // material count, so no run could answer whether materials stay flat or whether units
+    // disappear without dying - the two facts that todo turns on. This samples both ends of a
+    // live match and prints one line: entity count, living units by kind, and the resources.
+    IEnumerator LeakWatch()
+    {
+        if (game == null || game.battle == null) yield break;
+        var bm = game.battle;
+        yield return new WaitForSeconds(2f);
+        if (bm == null) yield break;
+        int e0 = bm.entities.Count;
+        string k0 = UnitKinds(bm);
+        float el0 = bm.elixirP; int w0 = bm.wood[0], i0 = bm.iron[0];
+        yield return new WaitForSeconds(60f);
+        if (bm == null) yield break;
+        Debug.Log("[TKLEAK] window=60s entities " + e0 + "->" + bm.entities.Count +
+            " | elixir " + el0.ToString("F0") + "->" + bm.elixirP.ToString("F0") +
+            " wood " + w0 + "->" + bm.wood[0] + " iron " + i0 + "->" + bm.iron[0] +
+            " | running=" + bm.running + " over=" + bm.over +
+            " | kinds " + k0 + " -> " + UnitKinds(bm));
+    }
+    static string UnitKinds(BattleManager bm)
+    {
+        var counts = new Dictionary<string, int>();
+        int total = 0;
+        foreach (var e in bm.entities) {
+            if (e == null || !e.isUnit || !e.Alive) continue;
+            total++;
+            int c;
+            counts.TryGetValue(e.kind, out c);
+            counts[e.kind] = c + 1;
+        }
+        var sb = new System.Text.StringBuilder();
+        sb.Append("units=").Append(total);
+        foreach (var kv in counts) sb.Append(' ').Append(kv.Key).Append('=').Append(kv.Value);
+        return sb.ToString();
+    }
+
+    // -tkchecks: log in, start a real match, then run the state and behaviour checks in it.
+    IEnumerator RunChecks()
+    {
+        yield return new WaitForSeconds(1.2f);
+        if (game != null && game.CurrentScreen == "login") {
+            Tap("GoogleLoginButton");
+            yield return new WaitForSeconds(4.2f);
+            Tap("Pick_light");
+            yield return new WaitForSeconds(0.8f);
+        }
+        if (game != null && (game.battle == null || !game.battle.running || game.battle.over)) {
+            Debug.Log("[TKCHK] INFO starting a match for the checks");
+            game.StartBattle();
+            yield return new WaitForSeconds(2.5f);
+        }
+        var chk = new GameObject("TKUnitChecks").AddComponent<TKUnitChecks>();
+        Debug.Log("TKCHK ===== auto-start: -tkchecks, state checks then behaviour checks =====");
+        chk.RunAll();
+        chk.RunBehaviourChecks();
+        // The behaviour checks are coroutines with their own waits (CHECK3 up to 20 s, CHECK4 25 s
+        // timeout), so the player must outlive them: give them two minutes, then exit.
+        yield return new WaitForSeconds(120f);
+        Debug.Log("TKCHK ===== -tkchecks finished =====");
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.ExitPlaymode();
+#else
+        Application.Quit();
+#endif
     }
 
     IEnumerator Run()

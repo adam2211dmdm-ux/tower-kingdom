@@ -8225,6 +8225,24 @@ public static class PreviewRenderer
         try{ return RenderInner(modelName,1f,30f,1.7f,1.05f,5.5f,0f,0f,0f,true,fill); }
         catch(System.Exception e){ Debug.LogError("[TK] card "+modelName+": "+e.Message); return null; }
     }
+    // Projected silhouette of a world AABB under the card camera: the camera
+    // looks along +z, tilted 12 degrees down, so its up axis is
+    // (0,cos12,sin12) and its right axis is world X. Corner-based on purpose.
+    static void ProjectBox(Bounds b,Vector3 up,out float uMin,out float uMax,out float xMin,out float xMax)
+    {
+        uMin=float.MaxValue; uMax=float.MinValue; xMin=float.MaxValue; xMax=float.MinValue;
+        Vector3 c=b.center, e=b.extents;
+        for(int i=0;i<8;i++){
+            var p=new Vector3(c.x+((i&1)==0?-e.x:e.x),
+                              c.y+((i&2)==0?-e.y:e.y),
+                              c.z+((i&4)==0?-e.z:e.z));
+            float u=Vector3.Dot(p,up);
+            if(u<uMin) uMin=u;
+            if(u>uMax) uMax=u;
+            if(p.x<xMin) xMin=p.x;
+            if(p.x>xMax) xMax=p.x;
+        }
+    }
     static RenderTexture RenderInner(string modelName,float scale,float rotY,
         float camY,float lookY,float lightI,float wallCorner=0f,float fitH=0f,float fitBox=0f,bool cardMode=false,float cardFill=0.78f)
     {
@@ -8419,15 +8437,20 @@ public static class PreviewRenderer
             if(mbc!=null){
                 // Projected extents under the 12-degree camera: right is
                 // world X (camera sits on -Z), up is tilted by 12 degrees.
+                // Instinct 189800: measured on the box CORNERS, not on
+                // size.y*cos+size.z*sin. That sum assumes the top-back and
+                // bottom-front corners are the extremes, which a deep model
+                // does not obey: the 15 m king read ground 97.1% and the
+                // dragon width-capped at 80.9% instead of 92% because the
+                // guard used the raw x extent of a model turned 30 degrees.
                 float cos12=Mathf.Cos(12f*Mathf.Deg2Rad), sin12=Mathf.Sin(12f*Mathf.Deg2Rad);
                 var up=new Vector3(0f,cos12,sin12);
-                float projH=mbc.Value.size.y*cos12+mbc.Value.size.z*sin12;
-                float projW=mbc.Value.size.x;
+                float uMin,uMax,xMin,xMax;
+                ProjectBox(mbc.Value,up,out uMin,out uMax,out xMin,out xMax);
+                float projH=uMax-uMin, projW=xMax-xMin;
                 // Frame is 2.0 m tall at the subject: fill 0.78 =
                 // 1.56 m (cards), 0.72 = 1.44 m (building detail,
-                // 189405), width guard 92% = 1.84 m either way. up
-                // is only for the record of the projection axes;
-                // extents above are its result.
+                // 189405), width guard 92% = 1.84 m either way.
                 // A degenerate measurement (renderers off, bounds not posed yet) used to pass the
                 // 0.01 guard and scale the model by 1.56/0.011 = 142x, which filled the 512 frame:
                 // the proof read 27 cards and buildings as h=100 w=100 ground=100. Both axes must
@@ -8446,9 +8469,17 @@ public static class PreviewRenderer
                 }
                 if(mbc!=null){
                     var b=mbc.Value;
+                    // Ground line: 88% of the frame is 12% up from the bottom,
+                    // which is u=-0.76 in a 2.0 frame aimed at 0.777. Pin the
+                    // projected LOWEST corner there, not bounds.min.y: with a
+                    // 12-degree camera a building's front-bottom edge sits
+                    // lower in frame than its back one, by depth*sin12, so the
+                    // old pin-to-zero read 92-97% on 15 of 18 buildings.
+                    ProjectBox(b,up,out uMin,out uMax,out xMin,out xMax);
+                    float dy=(-0.76f-uMin)/cos12;
                     model.transform.position+=new Vector3(
                         stage.transform.position.x-b.center.x,
-                        0f-b.min.y,
+                        dy,
                         stage.transform.position.z-b.center.z);
                 }
             }
