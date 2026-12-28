@@ -1443,78 +1443,12 @@ public class TestDriver : MonoBehaviour
         } catch (System.Exception ex) {
             Debug.Log("[TKPROOF31] FAIL bottombar check exception " + ex.GetType().Name + ": " + ex.Message);
         }
-        // 9b) Instinct 189672: the strip three times in one image,
-        // sword 50 / 54 / 60 stacked (50 top, 54 middle, 60 bottom,
-        // each row numbered in its units item), so Adam chooses in
-        // one glance instead of circling the number; if 60 is still
-        // not enough the shield becomes a real proposal and Adam
-        // decides - not made here. The 189411 diff he reviewed
-        // (sword 54, neighbours uniform 50) was superseded by his
-        // own 189415 kit strip, so the rows clone the LIVE bar:
-        // neighbours at their per-icon ink sizes, live sword box 49
-        // makes the 50 row effectively the current strip. Sword
-        // centre stays on the kit line (41 from the top) in all
-        // three rows, growth symmetric. Clones are destroyed after
-        // the capture and the live sword is asserted back at 49;
-        // no game code is touched.
-        try { game.ShowScreen("home"); }
-        catch (System.Exception ex) {
-            Debug.Log("[TKPROOF31] FAIL sword-compare home show exception " + ex.GetType().Name + ": " + ex.Message);
-        }
-        yield return new WaitForSeconds(0.6f);
-        try {
-            var unitsItem9b = GameObject.Find("NavItem_units");
-            var liveBar9b = unitsItem9b != null ? unitsItem9b.transform.parent : null;
-            float[] swordSizes9b = new float[]{ 50f, 54f, 60f };
-            var clones9b = new System.Collections.Generic.List<GameObject>();
-            bool compareOk9b = liveBar9b != null;
-            for (int ri = 0; ri < swordSizes9b.Length && liveBar9b != null; ri++) {
-                float sz = swordSizes9b[ri];
-                var clone = Object.Instantiate(liveBar9b.gameObject, liveBar9b.parent);
-                clone.name = "NavCompare" + sz.ToString("F0");
-                clones9b.Add(clone);
-                var crt9b = clone.GetComponent<RectTransform>();
-                // 50 top, 54 middle, 60 bottom over the live bar, 8 gap
-                crt9b.anchoredPosition = new Vector2(0f, 52f + (swordSizes9b.Length - 1 - ri) * 112f);
-                var cUnits = clone.transform.Find("NavItem_units");
-                var cIcon = cUnits != null ? cUnits.Find("Icon") : null;
-                var cIrt = cIcon != null ? cIcon.GetComponent<RectTransform>() : null;
-                if (cIrt == null) { compareOk9b = false; continue; }
-                cIrt.sizeDelta = new Vector2(sz, sz);
-                cIrt.anchoredPosition = new Vector2(0f, -41f);
-                UiFactory.Label(cUnits, sz.ToString("F0"), 32, Color.white,
-                    new Vector2(0f, 1f), new Vector2(40f, -26f), new Vector2(80f, 52f),
-                    TextAnchor.MiddleLeft, true);
-                bool rowOk = Mathf.Abs(cIrt.sizeDelta.x - sz) < 0.1f
-                    && Mathf.Abs(cIrt.sizeDelta.y - sz) < 0.1f
-                    && Mathf.Abs(-cIrt.anchoredPosition.y - 41f) < 0.1f;
-                compareOk9b = compareOk9b && rowOk;
-                Debug.Log("[TKPROOF31] " + (rowOk ? "PASS" : "FAIL") + " sword-compare row sword=" +
-                    sz.ToString("F0") + " centre=41 barY=" + crt9b.anchoredPosition.y.ToString("F0"));
-            }
-            Canvas.ForceUpdateCanvases();
-            Capture("tk31-bottombar-sword-50-54-60");
-            foreach (var clone9b in clones9b) Object.DestroyImmediate(clone9b);
-            var liveIcon9b = unitsItem9b != null ? unitsItem9b.transform.Find("Icon") : null;
-            var liveIrt9b = liveIcon9b != null ? liveIcon9b.GetComponent<RectTransform>() : null;
-            bool liveOk9b = liveIrt9b != null
-                && Mathf.Abs(liveIrt9b.sizeDelta.x - 49f) < 0.1f
-                && Mathf.Abs(liveIrt9b.sizeDelta.y - 49f) < 0.1f;
-            Debug.Log("[TKPROOF31] " + (compareOk9b && liveOk9b ? "PASS" : "FAIL") +
-                " sword-compare 50/54/60 one image, live sword restored=" +
-                (liveIrt9b != null ? liveIrt9b.sizeDelta.x.ToString("F0") : "missing"));
-            game.ShowScreen("battle");
-        } catch (System.Exception ex) {
-            Debug.Log("[TKPROOF31] FAIL sword-compare exception " + ex.GetType().Name + ": " + ex.Message);
-        }
         // 9c) Instinct 189677: the bottom strip closeup, Arabic and
-        // English, for his eye beside the designer's strip - the
-        // sword box (49, centre 41) crosses the label box top by
-        // 11.5 and the claim that its ink stops at ~62.8 clear of
-        // the glyphs (~68.8) is words, not proof. If the closeup
-        // shows the sword touching or crowding the label, the
-        // no-touch condition comes back and the gap grows - the
-        // icon does not shrink. The strip is baked in the built
+        // English, for his eye beside the designer's strip. The sword
+        // box is 49 with its centre capped at 27.5, so its bottom sits
+        // at 52 - 2 clear of the label box top at 54 - and the closeup
+        // is where that clearance is judged by eye; the icon does not
+        // shrink to make the gap. The strip is baked in the built
         // language (labels + RTL order), so each pass destroys the
         // home Nav and rebuilds it with the exact BuildHome call
         // in the pass language (same pattern as titlelogo 14).
