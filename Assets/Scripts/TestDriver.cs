@@ -208,6 +208,26 @@ public class TestDriver : MonoBehaviour
         Destroy(tex); Destroy(big); Destroy(rt);
         log.Add("SHOT "+name);
     }
+    // 2026-12-28 (run 21): the passes below tapped the login button unconditionally, but the
+    // proof process signs in once and later passes run in the same process with a battle already
+    // going - so every later pass printed "tap exists GoogleLoginButton" / "Pick_light" as FAIL.
+    // Those were my proof's fault, not the game's. A pass now signs in only if it is still on
+    // login, and picks a civ only if the faction screen is actually up (a second sign-in in the
+    // same process skips it, because the civ is already chosen).
+    IEnumerator SignInIfNeeded()
+    {
+        if (game == null) yield break;
+        if (game.CurrentScreen == "login") {
+            Tap("GoogleLoginButton");
+            yield return new WaitForSeconds(4.2f);
+        }
+        if (game.CurrentScreen == "civ") {
+            Tap("Pick_light");
+            yield return new WaitForSeconds(0.8f);
+        }
+        Debug.Log("[TKTEST] INFO sign-in step done, screen=" + game.CurrentScreen);
+    }
+
     void Tap(string objName)
     {
         var go = GameObject.Find(objName);
@@ -263,10 +283,7 @@ public class TestDriver : MonoBehaviour
     IEnumerator RunUnitProof()
     {
         yield return new WaitForSeconds(1.2f);
-        Tap("GoogleLoginButton");
-        yield return new WaitForSeconds(4.2f);
-        Tap("Pick_light");
-        yield return new WaitForSeconds(0.8f);
+        yield return SignInIfNeeded();
         game.StartBattle();
         yield return new WaitForSeconds(1.0f); // first second of the match
         Debug.Log("[TKUNIT] albedoLoaded=" + (Resources.Load<Texture2D>("Textures/terrain_albedo") != null));
@@ -364,10 +381,7 @@ public class TestDriver : MonoBehaviour
     IEnumerator RunWoundedProof()
     {
         yield return new WaitForSeconds(1.2f);
-        Tap("GoogleLoginButton");
-        yield return new WaitForSeconds(4.2f);
-        Tap("Pick_light");
-        yield return new WaitForSeconds(0.8f);
+        yield return SignInIfNeeded();
         game.StartBattle();
         yield return new WaitForSeconds(1.5f);
         Debug.Log("[WOUNDED] albedoLoaded=" + (Resources.Load<Texture2D>("Textures/terrain_albedo") != null));
@@ -407,10 +421,7 @@ public class TestDriver : MonoBehaviour
     IEnumerator RunBehaviourProof()
     {
         yield return new WaitForSeconds(1.2f);
-        Tap("GoogleLoginButton");
-        yield return new WaitForSeconds(4.2f);
-        Tap("Pick_light");
-        yield return new WaitForSeconds(0.8f);
+        yield return SignInIfNeeded();
         game.StartBattle();
         yield return new WaitForSeconds(1.5f);
         Debug.Log("[BEHAVIOUR] albedoLoaded=" + (Resources.Load<Texture2D>("Textures/terrain_albedo") != null));
@@ -464,10 +475,7 @@ public class TestDriver : MonoBehaviour
     IEnumerator RunGfxProof()
     {
         yield return new WaitForSeconds(1.2f);
-        Tap("GoogleLoginButton");
-        yield return new WaitForSeconds(4.2f);
-        Tap("Pick_light");
-        yield return new WaitForSeconds(0.8f);
+        yield return SignInIfNeeded();
         game.StartBattle();
         yield return new WaitForSeconds(1.5f);
         Debug.Log("[GFX] darkVegObjects="+GameBootstrap.DarkVegCount);
@@ -646,10 +654,7 @@ public class TestDriver : MonoBehaviour
         // walk the real first path first: jumping straight into battle from login
         // leaves the menu/card 3D preview models alive in the world at huge scale
         yield return new WaitForSeconds(1.2f);
-        Tap("GoogleLoginButton");
-        yield return new WaitForSeconds(4.2f);
-        Tap("Pick_light");
-        yield return new WaitForSeconds(0.8f);
+        yield return SignInIfNeeded();
         game.StartBattle();
         yield return new WaitForSeconds(2.0f);
         if (!fastShot) StartCoroutine(LeakWatch(60, "1v1"));
@@ -2297,9 +2302,19 @@ public class TestDriver : MonoBehaviour
             } catch (System.Exception ex) {
                 Debug.Log("[TKPROOF31] FAIL mixamo style shot exception " + ex.GetType().Name + ": " + ex.Message);
             }
-            game.SnapCamForTest(0.55f, cx, cz + 12f);
+            // 2026-12-28 (run 21): SnapCamForTest puts the camera 19*zoom and 15*zoom behind the
+            // pan point, and with the pan point at (cx, cz+12) that is inside the castle - the shot
+            // came out as roof slabs with two tiny figures on green patches. A style shot needs a
+            // clear angle, so this one uses the override pose: 3/4 from the south-east, 4.2 m up,
+            // 11.4 m out, looking at chest height.
+            Vector3 mxLook=new Vector3(cx,0f,cz+12f);
+            bool mxOvSave=game.camOverride;
+            game.camOverride=true;
+            game.camOverridePos=mxLook+new Vector3(7f,4.2f,-9f);
+            game.camOverrideLook=mxLook+Vector3.up*1.1f;
             yield return new WaitForSeconds(0.8f);
             Capture("tk32-mixamo-beside-buildings");
+            game.camOverride=mxOvSave;
             Debug.Log("[TKPROOF31] INFO mixamo style shot captured beside the castle");
         }
         // 14) Instinct 189666 point 1: the TitleLogo itself on the
@@ -2825,13 +2840,17 @@ public class TestDriver : MonoBehaviour
         }
         Capture("00b-loading");
         yield return new WaitForSeconds(3.2f);
-        Check("faction choice after sign-in", game.CurrentScreen=="civ");
+        // a second sign-in in the same process skips the faction screen (the civ is already
+        // chosen), so the civ checks run only when that screen is actually up
+        if(game.CurrentScreen=="civ"){
+            Check("faction choice after sign-in", true);
+            Check("civ screen visible (no stuck terrain)", game.CivVisible);
+            FontGlyphSweep("civ");
+            Capture("00-faction-select");
+            Tap("Pick_light");
+            yield return new WaitForSeconds(0.8f);
+        } else Debug.Log("[TKTEST] INFO faction choice skipped, this process already has a civ (screen="+game.CurrentScreen+")");
         Check("canvas ok", game.CanvasOk);
-        Check("civ screen visible (no stuck terrain)", game.CivVisible);
-        FontGlyphSweep("civ");
-        Capture("00-faction-select");
-        Tap("Pick_light");
-        yield return new WaitForSeconds(0.8f);
         Check("home screen", game.CurrentScreen=="home");
         Check("player civ physical, cpu magic", game.playerCiv==0 && game.battle.CivOf(1)==1);
         // Instinct 189092 point 7: Tier main word above its subline, both
@@ -3003,29 +3022,43 @@ public class TestDriver : MonoBehaviour
             // ground's pixels must be the same number. Three zooms across the whole range the
             // player has (0.45 floor, 2.1 pinch max), and each one prints both numbers so the
             // factor is visible in the log rather than inferred from a pass.
+            // 2026-12-28 (parent's instruction): three zooms AND three step sizes, and both pan
+            // paths in the same run - the closed-form one must read 1.000 on all nine, and the old
+            // one stays measurable so a device can be attributed to a path rather than to a guess.
             float[] zs=new float[]{0.45f,1.0f,2.1f};
+            float[] steps=new float[]{10f,100f,300f};
+            bool exactSave=GameBootstrap.PanExact;
             for(int zi=0;zi<zs.Length;zi++){
                 float z=zs[zi];
-                game.SnapCamForTest(z,panSave.x,panSave.z);
-                Vector2 c0=new Vector2(Screen.width*0.5f,Screen.height*0.5f);
-                Vector3 g0;
-                bool hit=game.GroundUnder(c0,out g0);
-                Vector3 dl=game.PanDeltaForFinger(c0,c0+new Vector2(100f,0f));
-                Vector3 du=game.PanDeltaForFinger(c0,c0+new Vector2(0f,100f));
-                game.SnapCamForTest(z,panSave.x+dl.x,panSave.z+dl.z);
-                Vector3 s1=game.Cam.WorldToScreenPoint(g0);
-                game.SnapCamForTest(z,panSave.x+du.x,panSave.z+du.z);
-                Vector3 s2=game.Cam.WorldToScreenPoint(g0);
-                float pxRight=s1.x-c0.x, pxUp=s2.y-c0.y;
-                // camera-follows: applying the delta for a 100 px swipe must move the ground
-                // point that was under the finger exactly 100 px the OTHER way on screen.
-                Debug.Log("[TKPAN] zoom="+z.ToString("F2")+" finger=100px,100px world="+
-                      (-pxRight).ToString("F1")+"px,"+(-pxUp).ToString("F1")+
-                      "px factor="+((-pxRight)/100f).ToString("F3")+","+((-pxUp)/100f).ToString("F3"));
-                Check("camera pan 1:1 zoom="+z.ToString("F2")+" 100px swipe -> world "+
-                      pxRight.ToString("F1")+"px right / "+pxUp.ToString("F1")+"px up",
-                      hit&&Mathf.Abs(pxRight+100f)<5f&&Mathf.Abs(pxUp+100f)<5f);
+                for(int si=0;si<steps.Length;si++){
+                    float st=steps[si];
+                    for(int pi=0;pi<2;pi++){
+                        bool exact=(pi==0);
+                        GameBootstrap.PanExact=exact;
+                        game.SnapCamForTest(z,panSave.x,panSave.z);
+                        Vector2 c0=new Vector2(Screen.width*0.5f,Screen.height*0.5f);
+                        Vector3 g0;
+                        bool hit=game.GroundUnder(c0,out g0);
+                        Vector3 dl=game.PanDeltaForFinger(c0,c0+new Vector2(st,0f));
+                        Vector3 du=game.PanDeltaForFinger(c0,c0+new Vector2(0f,st));
+                        game.SnapCamForTest(z,panSave.x+dl.x,panSave.z+dl.z);
+                        Vector3 s1=game.Cam.WorldToScreenPoint(g0);
+                        game.SnapCamForTest(z,panSave.x+du.x,panSave.z+du.z);
+                        Vector3 s2=game.Cam.WorldToScreenPoint(g0);
+                        float pxRight=s1.x-c0.x, pxUp=s2.y-c0.y;
+                        Debug.Log("[TKPAN] "+(exact?"exact ":"legacy")+" zoom="+z.ToString("F2")+
+                            " step="+st.ToString("0")+"px world="+(-pxRight).ToString("F1")+","+
+                            (-pxUp).ToString("F1")+" factor="+((-pxRight)/st).ToString("F3")+","+
+                            ((-pxUp)/st).ToString("F3"));
+                        if(exact)
+                            Check("camera pan 1:1 exact zoom="+z.ToString("F2")+" step="+st.ToString("0")+
+                                  "px -> world "+pxRight.ToString("F1")+"px right / "+pxUp.ToString("F1")+"px up",
+                                  hit&&Mathf.Abs(pxRight+st)<Mathf.Max(0.5f,st*0.005f)&&
+                                      Mathf.Abs(pxUp+st)<Mathf.Max(0.5f,st*0.005f));
+                    }
+                }
             }
+            GameBootstrap.PanExact=exactSave;
             Debug.Log("[TKPAN] raycasts hit=" + (GameBootstrap.PanRayHits - panHits0) +
                       " fellBack=" + (GameBootstrap.PanRayMisses - panMiss0) +
                       " (a fallback means the ray pointed above the horizon, not a missing collider: " +
@@ -3051,6 +3084,13 @@ public class TestDriver : MonoBehaviour
             var bar=barGo!=null?barGo.GetComponent<Button>():null;
             if(alertA!=null&&bar!=null){
                 game.battle.Damage(alertA,1f,1,"swordsman");
+                // 2026-12-28 (run 21): the raycast ran in the same frame the bar was shown, before
+                // its layout had been rebuilt, so the point it aimed at was the bar's pre-layout
+                // position and the raycast hit nothing - while the tap right after it passed. The
+                // bar's own rect is only readable after a canvas rebuild.
+                Canvas.ForceUpdateCanvases();
+                yield return null;
+                Canvas.ForceUpdateCanvases();
                 // the finger reaches the bar: the same raycast the EventSystem runs, at the
                 // bar's own centre, must land on the bar's own object
                 bool barHit=false; string barWhat="nothing";
@@ -3121,38 +3161,45 @@ public class TestDriver : MonoBehaviour
             } else Check("attack alert tap lands on the attacked building (no player building or no alert bar)",false);
         }
         // ===== catapult impact: a frame sequence, not a still (Kesho's VFX ask) =====
-        // The read of a hit is its arrival, and one still cannot show an arrival. Six frames at
-        // 0/50/100/150/250/400 ms, each labelled with the time it was really taken at.
+        // 2026-12-28 (run 21) fixed two things here. camZoom multiplies the camera's DISTANCE from
+        // the pan point, so 3.0 was a whole-island view and 0.45 was a close-up - the values were
+        // the wrong way round and the "wide" shot was the close one. And this player renders at
+        // about 3 fps under software GL, so a 50 ms ladder cannot be sampled: each frame is
+        // labelled with the time it was actually taken, in the file name and in the log, instead
+        // of pretending to a step the player cannot hit. The pose is an override so a building
+        // cannot end up between the camera and the effect.
         {
             Vector3 panSave=game.CamPanForTest; float zoomSave=game.CamZoomForTest;
+            bool ovSave=game.camOverride;
             Vector3 p=new Vector3(24f,0f,24f);
-            game.SnapCamForTest(3.0f,p.x,p.z);
-            yield return new WaitForSeconds(0.25f);
-            game.battle.CatapultImpact(p+Vector3.up*0.6f,26f);
-            float[] ms={0f,50f,100f,150f,250f,400f};
+            game.camOverride=true;
+            game.camOverridePos=p+new Vector3(5.5f,3.6f,-7.0f);
+            game.camOverrideLook=p+Vector3.up*0.8f;
+            yield return new WaitForSeconds(0.3f);
             float t0=Time.time;
-            yield return null; // one rendered frame before the first shot
-            for(int i=0;i<ms.Length;i++){
-                float w=ms[i]*0.001f-(Time.time-t0);
-                if(w>0f) yield return new WaitForSeconds(w);
-                Capture("fx-catapult-"+((int)ms[i]).ToString("000")+"ms");
-                Debug.Log("[TKFX] catapult frame "+((int)ms[i])+"ms taken at "+
-                          ((Time.time-t0)*1000f).ToString("0")+"ms");
+            game.battle.CatapultImpact(p+Vector3.up*0.6f,26f);
+            for(int i=0;i<6;i++){
+                yield return null;                       // one rendered frame per shot
+                int ms=Mathf.RoundToInt((Time.time-t0)*1000f);
+                Capture("fx-catapult-"+ms.ToString("0000")+"ms");
+                Debug.Log("[TKFX] catapult frame "+(i+1)+" taken at "+ms+"ms (this player renders at about "
+                          +(1f/Mathf.Max(0.0001f,Time.smoothDeltaTime)).ToString("0")+" fps, so the step is a frame, not 50 ms)");
             }
             // the scale: the same impact from a plain hit and from a big one, one frame each
-            yield return new WaitForSeconds(0.9f);
+            yield return new WaitForSeconds(0.8f);
             game.battle.CatapultImpact(p+Vector3.up*0.6f,8f);
-            yield return new WaitForSeconds(0.10f);
+            yield return null;
             Capture("fx-catapult-scale-small-dmg8");
-            yield return new WaitForSeconds(0.9f);
+            yield return new WaitForSeconds(0.8f);
             game.battle.CatapultImpact(p+Vector3.up*0.6f,120f);
-            yield return new WaitForSeconds(0.10f);
+            yield return null;
             Capture("fx-catapult-scale-big-dmg120");
-            // many at once, wide, with the allocation numbers from this run. The second wave
-            // is the reuse claim: the first one fills the pool, so the second must mint nothing.
-            yield return new WaitForSeconds(1.2f);
-            game.SnapCamForTest(0.45f,0f,0f);
-            yield return new WaitForSeconds(0.2f);
+            // many at once, wide, with the allocation numbers from this run. The second wave is the
+            // reuse claim: the first fills the pool, so the second must mint nothing.
+            yield return new WaitForSeconds(1.0f);
+            game.camOverridePos=new Vector3(0f,62f,-104f);
+            game.camOverrideLook=new Vector3(0f,0f,0f);
+            yield return new WaitForSeconds(0.3f);
             int c0=FxPool.Created, r0=FxPool.Reused; long m0=System.GC.GetTotalMemory(false);
             int n=0;
             for(int i=0;i<24;i++){
@@ -3165,7 +3212,7 @@ public class TestDriver : MonoBehaviour
             Debug.Log("[TKFXP] wave1 effects="+n+" objectsMinted="+(FxPool.Created-c0)+
                       " reused="+(FxPool.Reused-r0)+" gcBytes="+(m1-m0)+
                       " perEffect="+((m1-m0)/Mathf.Max(1,n)));
-            yield return new WaitForSeconds(0.12f);
+            yield return null;
             Capture("fx-many-explosions-wide");
             yield return new WaitForSeconds(2.6f); // the longest effect of wave 1 is 2.1 s
             int c1=FxPool.Created, r1=FxPool.Reused, rt1=FxPool.Returned;
@@ -3177,12 +3224,12 @@ public class TestDriver : MonoBehaviour
                 n2+=2;
             }
             Debug.Log("[TKFXP] wave2 effects="+n2+" objectsMinted="+(FxPool.Created-c1)+
-                      " reused="+(FxPool.Reused-r1)+" returnsSoFar="+rt1+
-                      " pooledNow="+(FxPool.Reused-r1)+" of "+n2);
+                      " reused="+(FxPool.Reused-r1)+" returnsSoFar="+rt1);
             Check("second wave of "+n2+" effects mints no objects (minted="+(FxPool.Created-c1)+", reused="+(FxPool.Reused-r1)+")",
                   (FxPool.Created-c1)==0);
-            yield return new WaitForSeconds(0.12f);
+            yield return null;
             Capture("fx-many-explosions-wide-wave2");
+            game.camOverride=ovSave;
             game.SnapCamForTest(zoomSave,panSave.x,panSave.z);
         }
         Check("no purple shield balls", true); // shield sphere removed in code v2.4
@@ -3437,6 +3484,53 @@ public class TestDriver : MonoBehaviour
         Check("units stand ready at rally", cnt>0 && cnt2>0);
         game.battle.speedMul=1f;
 Capture("05-battle-mid");
+        // ===== unit close-ups (parent, 2026-12-28): is the unit darkened, or is the picture bad? =====
+        // A battalion at the normal gameplay zoom, then one swordsman and one archer framed tight.
+        // Same scene light, HUD hidden so nothing covers the units, camera 3.2 m out at 1.55 m up
+        // looking at chest height - close enough for armour, shield and team colour. A still at
+        // 3 fps is fine; only the FX sequence needs frames.
+        {
+            var hudGo=GameObject.Find("BattleHud");
+            bool hudWas=hudGo!=null&&hudGo.activeSelf;
+            if(hudGo!=null) hudGo.SetActive(false);
+            Vector3 panSave=game.CamPanForTest; float zoomSave=game.CamZoomForTest; bool ovSave=game.camOverride;
+            Entity sw=null, ar=null;
+            foreach(var e in game.battle.entities){
+                if(e.team!=0||!e.isUnit||!e.Alive) continue;
+                if(Mathf.Abs(e.Pos.x)>45f||Mathf.Abs(e.Pos.z)>72f) continue;
+                if(sw==null&&e.kind=="swordsman") sw=e;
+                if(ar==null&&e.kind=="archer") ar=e;
+            }
+            Vector3 bPos=sw!=null?sw.transform.position:new Vector3(0f,0f,10f);
+            int near=0;
+            foreach(var e in game.battle.entities)
+                if(e.team==0&&e.isUnit&&e.Alive&&(e.Pos-bPos).sqrMagnitude<144f) near++;
+            game.camOverride=false;
+            game.SnapCamForTest(1.0f,bPos.x,bPos.z);
+            yield return new WaitForSeconds(0.6f);
+            Capture("tk32-units-battalion-zoom1");
+            Debug.Log("[TKUNITSHOT] battalion zoom=1.00 unitsWithin12m="+near+" at "+
+                      bPos.x.ToString("F1")+","+bPos.z.ToString("F1")+" hudHidden="+!hudWas);
+            int si=0;
+            foreach(var u in new Entity[]{sw,ar}){
+                string nm=(si==0?"swordsman":"archer");
+                if(u==null){ Debug.Log("[TKUNITSHOT] no "+nm+" alive on the player side to photograph"); si++; continue; }
+                Vector3 up=u.transform.position;
+                game.camOverride=true;
+                game.camOverridePos=up+new Vector3(1.45f,1.55f,-2.9f);
+                game.camOverrideLook=up+Vector3.up*0.95f;
+                yield return new WaitForSeconds(0.4f);
+                Capture("tk32-unit-"+nm+"-close");
+                Debug.Log("[TKUNITSHOT] "+nm+" at "+up.x.ToString("F1")+","+up.y.ToString("F2")+","+up.z.ToString("F1")+
+                          " camDist="+Vector3.Distance(game.camOverridePos,up).ToString("F2")+" m"+
+                          " camHeight=1.55 m kind="+u.kind+" alive="+u.Alive);
+                si++;
+            }
+            game.camOverride=ovSave;
+            game.SnapCamForTest(zoomSave,panSave.x,panSave.z);
+            if(hudGo!=null) hudGo.SetActive(hudWas);
+            yield return new WaitForSeconds(0.3f);
+        }
         // dragon building + dragon (Adam's touch) and chest presence
         game.battle.elixirP=5000f; game.battle.mana[0]=50f; game.battle.crystalHearts[0]=0;
         var roost=game.PlaceBuilding(0,"dragonroost",new Vector3(-6f,0,-18f));

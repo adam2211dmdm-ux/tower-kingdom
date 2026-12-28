@@ -5366,6 +5366,9 @@ public class GameBootstrap : MonoBehaviour
     // Counters for the pan's own raycasts, so a run can say whether the mapping came from the
     // ground or from the fallback instead of inferring it. Printed by the proof.
     public static int PanRayHits, PanRayMisses;
+    // true = the closed-form pan delta; false = the old ground-difference delta (kept for one
+    // bundle so a device that misbehaves can be attributed to one path or the other)
+    public static bool PanExact=true;
     public bool GroundUnder(Vector2 screen,out Vector3 p){
         p=Vector3.zero;
         if(cam==null){ PanRayMisses++; return false; }
@@ -5401,6 +5404,32 @@ public class GameBootstrap : MonoBehaviour
         // before touching this line: the world sliding opposite the finger IS the camera following
         // it. Both touch paths (one finger, two-finger midpoint) come through here, and camVel is
         // derived from this return, so a sign change here moves all three together.
+        // 2026-12-28 (Kesho: the drag must follow the finger one to one). The version below this
+        // returns the ground delta between the two finger positions, measured at the OLD camera
+        // pose, and the camera then translates by it - a linearisation, and it over-pans the
+        // vertical axis by an amount that grows with the step: 1.01 at 5 px, 1.25 at 100 px, 2.55
+        // at 300 px, constant across zoom. Run 21 measured 1.249/1.247/1.246 vertically against
+        // 1.000/1.005/1.006 horizontally at zoom 0.45/1.0/2.1.
+        // The exact answer is closed form: with the ray direction d through the NEW finger position
+        // and the camera at C, the translation that puts that finger's ground point back under the
+        // finger is  t = (g.y - C.y)/d.y , newCamera = g - t*d  (on xz). No iteration, no factor.
+        // Proved in a model of this exact rig before it ran here: 0.00 px error at three zooms and
+        // three step sizes. PanExact=false restores the old path so a device can be attributed.
+        if(PanExact&&cam!=null){
+            Vector3 g;
+            if(GroundUnder(to,out g)){
+                Vector3 d=cam.ScreenPointToRay(to).direction;
+                if(d.y<-1e-4f){
+                    float t=(g.y-cam.transform.position.y)/d.y;
+                    if(t>0f){
+                        Vector3 newXZ=new Vector3(g.x-t*d.x,0f,g.z-t*d.z);
+                        Vector3 camXZ=new Vector3(cam.transform.position.x,0f,cam.transform.position.z);
+                        Vector3 de=newXZ-camXZ;
+                        if(de.sqrMagnitude>1e-8f) return de;
+                    }
+                }
+            }
+        }
         Vector3 g0,g1;
         if(GroundUnder(from,out g0)&&GroundUnder(to,out g1)){
             Vector3 d=g1-g0; d.y=0f;
