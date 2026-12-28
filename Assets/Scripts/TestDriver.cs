@@ -2335,7 +2335,11 @@ public class TestDriver : MonoBehaviour
                     continue;
                 }
                 var go = Instantiate(prefab,
-                    new Vector3(cx - 6f + mi * 4f, 0f, cz + 12f), Quaternion.Euler(0f, 180f, 0f));
+                    // 2026-12-28 (run 23): these stood at cz+12, which is INSIDE the castle's
+                    // 34x30 footprint, so every camera that looked at them was inside the
+                    // courtyard - three runs of roof slabs. They now stand 24 m to the side of the
+                    // castle, outside its rect, which is what "beside the buildings" means.
+                    new Vector3(cx + 24f + mi * 3.2f, 0f, cz + 2f), Quaternion.Euler(0f, 180f, 0f));
                 go.name = "MX_" + mxNames[mi];
                 mxGos.Add(go);
                 Bounds? mb = null;
@@ -2376,6 +2380,9 @@ public class TestDriver : MonoBehaviour
             Vector3 mxC=new Vector3(cx,0f,cz+12f); int mxn=0;
             foreach(var g in mxGos) if(g!=null){ mxC+=g.transform.position; mxn++; }
             if(mxn>0) mxC/=mxn;
+            var hudMx=GameObject.Find("BattleHud");
+            bool hudMxWas=hudMx!=null&&hudMx.activeSelf;
+            if(hudMx!=null) hudMx.SetActive(false);
             Vector3 mxLook;
             bool mxOvSave=game.camOverride;
             game.camOverride=true;
@@ -2389,6 +2396,7 @@ public class TestDriver : MonoBehaviour
             yield return new WaitForSeconds(0.8f);
             Capture("tk32-mixamo-beside-buildings");
             game.camOverride=mxOvSave;
+            if(hudMx!=null) hudMx.SetActive(hudMxWas);
             Debug.Log("[TKPROOF31] INFO mixamo style shot captured beside the castle");
         }
         // 14) Instinct 189666 point 1: the TitleLogo itself on the
