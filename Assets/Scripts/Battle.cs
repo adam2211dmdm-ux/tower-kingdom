@@ -6454,6 +6454,10 @@ public static class BuildingArt
         if(e.kind=="goldmine") Mine(root.transform,size,centre,lvl);
         else if(e.kind=="goldstore") Store(root.transform,size,centre,lvl);
         else if(e.kind=="waterworks") Water(root.transform,size,centre,lvl);
+        // Instinct 1897xx (Kesho): every building and store gets the one name-driven idle system
+        // here, at the same moment its art is built, so it also re-attaches after an upgrade.
+        // Wall, gate and tower opt out inside Attach.
+        BuildingIdle.Attach(e);
     }
 
     static void Measure(Entity e,out Vector3 size,out Vector3 centre)
