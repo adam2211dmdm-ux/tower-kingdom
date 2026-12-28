@@ -2584,6 +2584,7 @@ public class GameBootstrap : MonoBehaviour
             if(kind=="knighthall"&&team==0) BlueBanner(model); // knighthall v5: TeamBanner, red by default
             if(kind=="cookhouse"&&team==0) BlueBanner(model);  // cookhouse v4 carries the red banner
             if(kind=="forge"&&team==0) BlueBanner(model);      // forge v7: team_red -> team_blue
+            if(kind=="waterworks"&&team==0) BlueBanner(model); // waterworks v3 carries the red banner
             if(kind=="princess") BuildArcherPlatform(go,model,civ2);
             if(kind=="farm" && bm!=null){
                 float fs=team==0?-1f:1f;
@@ -6627,7 +6628,7 @@ public class GameBootstrap : MonoBehaviour
             case "goldstore": return 6.54f;   // elixir_store v3, authored in metres: 6.54 full height incl pennant finials (body 6.27)
             case "goldmine": return 1.3172f;   // rock_detailed_a
             case "meatstore": return 1.8404f;
-            case "waterworks": return 1.7645f; // Blender said 1.561 (blades)
+             case "waterworks": return 7.96f;   // waterworks v3, authored in metres // Blender said 1.561 (blades)
             case "fishery": return 1.9705f;
             case "farm": return 7.52f;     // farm v5, authored in metres: 7.52 full height
             case "dragonroost": return 7.3036f;
@@ -6668,7 +6669,7 @@ public class GameBootstrap : MonoBehaviour
             case "goldstore": return new Vector2(2.933f,2.766f);
             case "goldmine": return new Vector2(5.994f,5.550f);
             case "meatstore": return new Vector2(1.776f,2.107f);
-            case "waterworks": return new Vector2(3.149f,2.221f);
+            case "waterworks": return new Vector2(3.165f,2.195f); // waterworks v3: 6.33 x 4.39
             case "fishery": return new Vector2(2.104f,2.284f);
             case "farm": return new Vector2(2.245f,2.540f); // farm v5: 4.49 x 5.08
             case "dragonroost": return new Vector2(5.487f,5.827f);

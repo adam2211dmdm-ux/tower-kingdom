@@ -3447,20 +3447,23 @@ public class TestDriver : MonoBehaviour
         // MEASURED from its own renderers - the model file's claim is printed beside the
         // measurement, so a scale or import mistake shows as a number, not as a look.
         {
-            string[] mk={"farm","knighthall","cookhouse","forge","port"};
+            string[] mk={"farm","knighthall","cookhouse","forge","port","waterworks"};
             string[] msrc={
                 "farm-v5-atlas_LOD0.fbx -> Resources/Models/farm_v5/farm_v5.fbx",
                 "knighthall-atlas_LOD0.fbx -> Resources/Models/kh_v5/kh_v5.fbx",
                 "cookhouse-atlas_LOD0.fbx -> Resources/Models/ck_v4/ck_v4.fbx",
                 "forge-v7_LOD0.fbx -> Resources/Models/fg_v7/fg_v7.fbx",
-                "port_LOD0.fbx -> Resources/Models/pt_v2/pt_v2.fbx"};
-            float[] mH={7.52f,8.05f,8.32f,9.02f,9.58f};
-            float[] mX={4.49f,8.00f,9.20f,13.01f,8.13f};
-            float[] mZ={5.08f,7.06f,7.95f,14.59f,8.40f};
+                "port_LOD0.fbx -> Resources/Models/pt_v2/pt_v2.fbx",
+                "waterworks-atlas_LOD0.fbx -> Resources/Models/ww_v3/ww_v3.fbx"};
+            float[] mH={7.52f,8.05f,8.32f,9.02f,9.58f,7.96f};
+            float[] mX={4.49f,8.00f,9.20f,13.01f,8.13f,6.33f};
+            float[] mZ={5.08f,7.06f,7.95f,14.59f,8.40f,4.39f};
             for(int mi=0;mi<mk.Length;mi++){
                 // the port goes on the sea edge, where its pilings are meant to stand in water
                 Vector3 mp=mk[mi]=="port"
                     ? new Vector3(14f,0f,-(BattleManager.MapHalfZ-3f))
+                    : mk[mi]=="waterworks"
+                    ? new Vector3(-24f,0f,-(BattleManager.MapHalfZ-12f))
                     : ClearFxSpot()+new Vector3(mi*18f-18f,0f,0f);
                 var me=game.PlaceBuilding(0,mk[mi],mp);
                 if(me==null){

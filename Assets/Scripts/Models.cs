@@ -203,7 +203,9 @@ public static class Models
             // side has swapped to blue. The v4 building_home_A_* files stay for the menu backdrop
             // homes, which are a different thing and keep their own look.
             case "farm": return "farm_v5/farm_v5";
-            case "waterworks": return "building_windmill_"+c;
+            // waterworks v3 (2026-12-28, Muse, Kesho approved): replaces the windmill the station
+            // used to borrow, which read as a farm building with a waterfall attached.
+            case "waterworks": return "ww_v3/ww_v3";
             case "fishery": return "building_home_B_"+c;
             // cookhouse v4 (2026-12-28, Muse, Kesho approved): its own model instead of the forge,
             // which it shared and which made the two buildings identical on screen.
