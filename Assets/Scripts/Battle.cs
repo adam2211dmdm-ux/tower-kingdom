@@ -4530,6 +4530,28 @@ public class BattleManager : MonoBehaviour
             Debug.Log("[TKHEIGHT] ground height from terrain_height.txt: "+hfCols+"x"+hfRows+" step "+hfStep.ToString("0.##")
                 +" m, world Y "+mn.ToString("F2")+".."+mx.ToString("F2")+", "+(hfCols*hfRows)+" samples");
     }
+    // 2026-12-28 (parent's call): the survey's reference is the height file itself, not a
+    // collider ray. The built player has no terrain collider and its terrain mesh is unreadable,
+    // so a ray answers nothing at all - which is why CHECK2 reported NO_TERRAIN_HIT for every
+    // point and could not fail. This returns the nearest RAW sample in the file, so a check
+    // against it catches a wrong header, a transposed grid or a clamped edge; it is the data the
+    // mesh was built from, read directly.
+    public static bool RawFileHeightAt(float x,float z,out float y)
+    {
+        y=0f;
+        if(!hfTried||hfTenBase!=TenBaseActive) LoadHeightFile();
+        if(hfVals==null) return false;
+        int ix=Mathf.Clamp(Mathf.RoundToInt((x-hfMinX)/hfStep),0,hfCols-1);
+        int iz=Mathf.Clamp(Mathf.RoundToInt((z-hfMinZ)/hfStep),0,hfRows-1);
+        y=hfVals[iz*hfCols+ix];
+        return true;
+    }
+    // the bridge lifts the walkable ground over the file height on its lane, by design
+    public static bool OnBridgeLane(float x,float z){
+        if(TenBaseActive) return false;
+        float bx=Mathf.Abs(x+BridgeX)<Mathf.Abs(x-BridgeX)?-BridgeX:BridgeX;
+        return Mathf.Abs(x-bx)<=2.7f&&Mathf.Abs(z)<=19f;
+    }
     // Bilinear over the file grid, clamped at the edges. No compensation of any kind.
     static float HeightFromFileAt(float x,float z)
     {

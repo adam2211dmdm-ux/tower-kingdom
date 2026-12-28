@@ -2604,18 +2604,19 @@ public class TestDriver : MonoBehaviour
         }
         bool tenBase = game != null && game.battle != null && game.battle.IsTenBase;
         Debug.Log("[TKLEAK] INFO match started tenBase=" + tenBase);
+        var staged = new List<Entity>();
         if (tenBase) {
             foreach (float x in new[] { -11f, -8.5f, -6f, -3.5f })
-                StageBattleUnit(3, "swordsman", x, -33.8f);
+                staged.Add(StageBattleUnit(3, "swordsman", x, -33.8f));
             foreach (float x in new[] { -11f, -8.5f, -6f, -3.5f })
-                StageBattleUnit(8, "shadowknight", x, -28.2f);
+                staged.Add(StageBattleUnit(8, "shadowknight", x, -28.2f));
             yield return new WaitForSeconds(1.5f);
-            Debug.Log("[TKLEAK] INFO staged 8 units for the window");
+            Debug.Log("[TKLEAK] INFO staged " + staged.Count + " units for the window");
         } else {
             Debug.Log("[TKLEAK] WARN not a ten-base match - pass -tkTenBase with -tkLeak; the window " +
                 "is still sampled, but a 1v1 match has almost nothing to lose");
         }
-        yield return StartCoroutine(LeakWatch(180, "tenbase"));
+        yield return StartCoroutine(LeakWatch(180, "tenbase", staged));
         yield return new WaitForSeconds(1f);
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.ExitPlaymode();
@@ -2634,7 +2635,7 @@ public class TestDriver : MonoBehaviour
     // and then one verdict line: living down with entities holding means something destroyed or
     // despawned the units; entities down as well means the objects were destroyed outright;
     // entities UP while living drops means corpses are accumulating in the list.
-    IEnumerator LeakWatch(int seconds = 180, string tag = "match")
+    IEnumerator LeakWatch(int seconds = 180, string tag = "match", List<Entity> staged = null)
     {
         if (game == null || game.battle == null) yield break;
         var bm = game.battle;
@@ -2642,6 +2643,12 @@ public class TestDriver : MonoBehaviour
         if (bm == null) yield break;
         int e0 = -1, l0 = -1, d0 = -1; string k0 = "";
         float el0 = 0f; int w0 = 0, i0 = 0;
+        // 2026-12-28 (run 18): the 60 s sample could not tell a death from a vanish, because a
+        // dead unit is released 3 s after it dies - the corpse is gone long before the next
+        // sample. The staged set is therefore watched once a second, and every staged unit that
+        // leaves the world is classified: seen dead first, or gone while it was still alive.
+        int ns = staged != null ? staged.Count : 0;
+        var deadSeen = new bool[ns];
         for (int t = 0; t <= seconds; t += 60) {
             if (bm == null) yield break;
             int ent = bm.entities.Count, liv = 0, dead = 0;
@@ -2653,9 +2660,19 @@ public class TestDriver : MonoBehaviour
             Debug.Log("[TKLEAK] " + tag + " t=" + t + "s entities=" + ent + " living=" + liv +
                 " dead=" + dead + " elixir=" + bm.elixirP.ToString("F0") +
                 " wood=" + bm.wood[0] + " iron=" + bm.iron[0] +
-                " running=" + bm.running + " over=" + bm.over + " | " + kinds);
+                " running=" + bm.running + " over=" + bm.over +
+                " | kills=" + bm.losses[0] + "/" + bm.losses[1] + " released=" + bm.deadReleased +
+                " | " + kinds);
             if (t == 0) { e0 = ent; l0 = liv; d0 = dead; k0 = kinds; el0 = bm.elixirP; w0 = bm.wood[0]; i0 = bm.iron[0]; }
-            if (t < seconds) yield return new WaitForSeconds(60f);
+            if (t >= seconds) break;
+            for (int s = 0; s < 60; s++) {
+                for (int i = 0; i < ns; i++) {
+                    var se = staged[i];
+                    if (se == null) continue;      // destroyed: classified at the end
+                    if (!se.Alive) deadSeen[i] = true;
+                }
+                yield return new WaitForSeconds(1f);
+            }
         }
         if (bm == null || e0 < 0) yield break;
         int e1 = bm.entities.Count, l1 = 0, d1 = 0;
@@ -2677,6 +2694,24 @@ public class TestDriver : MonoBehaviour
             " wood " + w0 + "->" + bm.wood[0] + " iron " + i0 + "->" + bm.iron[0] +
             " : " + verdict);
         Debug.Log("[TKLEAK] kinds t0 " + k0 + " | t" + seconds + " " + UnitKinds(bm));
+        if (staged != null) {
+            int aliveS = 0, corpseS = 0, goneDead = 0, goneAlive = 0;
+            for (int i = 0; i < ns; i++) {
+                var se = staged[i];
+                if (se != null) { if (se.Alive) aliveS++; else corpseS++; }
+                else if (deadSeen[i]) goneDead++;
+                else goneAlive++;
+            }
+            Debug.Log("[TKLEAK] STAGED alive=" + aliveS + " corpse=" + corpseS +
+                " goneAfterDying=" + goneDead + " goneWithoutEverDying=" + goneAlive +
+                " of " + ns + " | kills team0=" + bm.losses[0] + " team1=" + bm.losses[1] +
+                " released=" + bm.deadReleased);
+            if (goneAlive > 0)
+                Debug.Log("[TKLEAK] VERDICT staged: " + goneAlive + " of " + ns +
+                    " staged units left the world without ever being seen dead - that is a real vanish");
+            else
+                Debug.Log("[TKLEAK] VERDICT staged: every staged unit that left the world was seen dead first - nothing vanished while alive");
+        }
     }
     static string UnitKinds(BattleManager bm)
     {

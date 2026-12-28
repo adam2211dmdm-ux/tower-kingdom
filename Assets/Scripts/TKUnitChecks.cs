@@ -123,7 +123,7 @@ public class TKUnitChecks : MonoBehaviour
         foreach (var p in pts)
         {
             float real;
-            if (!TerrainHeight(p.x, p.z, out real)) { noHit++; continue; }
+            if (!BattleManager.RawFileHeightAt(p.x, p.z, out real)) { noHit++; continue; }
             float game = BattleManager.GroundHeightAt(p.x, p.z);   // what ClampToLand uses as ground
             float d = Mathf.Abs(game - real);
             if (d > worst) { worst = d; worstAt = p; }
@@ -137,7 +137,7 @@ public class TKUnitChecks : MonoBehaviour
         // raw values Instinct asked for: game height beside terrain height, not only the diff
         foreach (var rp in new[]{ new Vector3(40f,0,0), new Vector3(0,0,-58f) })
         {
-            float rt; bool okHit = TerrainHeight(rp.x, rp.z, out rt);
+            float rt; bool okHit = BattleManager.RawFileHeightAt(rp.x, rp.z, out rt);
             float rg = BattleManager.GroundHeightAt(rp.x, rp.z);
             detail.Append(" [raw (" + rp.x.ToString("0") + "," + rp.z.ToString("0") + ") game="
                 + rg.ToString("0.00") + " terrain=" + (okHit ? rt.ToString("0.00") : "nohit")
@@ -151,7 +151,7 @@ public class TKUnitChecks : MonoBehaviour
                                   new Vector3(14f,0,7.5f), new Vector3(-14f,0,-7.5f),
                                   new Vector3(20f,0,10.5f), new Vector3(-20f,0,-10.5f) })
         {
-            float rt; bool okHit = TerrainHeight(sp.x, sp.z, out rt);
+            float rt; bool okHit = BattleManager.RawFileHeightAt(sp.x, sp.z, out rt);
             float rg = BattleManager.GroundHeightAt(sp.x, sp.z);
             float slope = Mathf.Abs(BattleManager.GroundHeightAt(sp.x, sp.z+1.5f)
                                   - BattleManager.GroundHeightAt(sp.x, sp.z-1.5f))/3f;
@@ -187,7 +187,7 @@ public class TKUnitChecks : MonoBehaviour
             // independent source: physics raycast on the terrain mesh collider
             // (GameBootstrap adds MeshCollider), vs GroundHeightAt's analytic
             // 0.6 m grid bilinear sample of the same mesh vertices.
-            float rayY; bool rayOk = TerrainHeight(pos.x, pos.z, out rayY);
+            float rayY; bool rayOk = BattleManager.RawFileHeightAt(pos.x, pos.z, out rayY);
             unitMeasured++;
             if (Mathf.Abs(diff) > unitWorst) unitWorst = Mathf.Abs(diff);
             bool bad = Mathf.Abs(diff) > GroundTolerance;
@@ -204,13 +204,15 @@ public class TKUnitChecks : MonoBehaviour
                 + (bad ? " FAIL" : "") + "]");
         }
         fail += unitFail;
+        fail += noHit; // a point with no reference is not a pass: the survey used to skip these silently
         string head = "CHECK2 ground: " + (fail == 0 ? "PASS" : "FAIL") + " points=" + pts.Count
             + " unitsMeasured=" + unitMeasured + " unitFailures=" + unitFail
             + " unitWorstDiff=" + unitWorst.ToString("0.00") + "m"
             + (unitNoRenderer > 0 ? " NO_RENDERER=" + unitNoRenderer : "")
             + " failures=" + fail + " tolerance=" + GroundTolerance.ToString("0.00") + "m"
             + " worst=" + worst.ToString("0.00") + "m at " + worstAt.ToString("0") ;
-        if (noHit > 0) head += " NO_TERRAIN_HIT=" + noHit + " (no collider to measure against)";
+        head += " reference=terrain_height.txt nearest sample (2 m grid)";
+        if (noHit > 0) head += " NO_FILE_SAMPLE=" + noHit + " FAIL";
         return head + detail;
     }
 
@@ -468,16 +470,8 @@ public class TKUnitChecks : MonoBehaviour
         return Mathf.Abs(p.x) < 30f && Mathf.Abs(p.z - z) < 26f;
     }
 
-    // the terrain's real height at a point, from the physics collider, not from a constant
-    static bool TerrainHeight(float x, float z, out float y)
-    {
-        y = 0f;
-        var origin = new Vector3(x, 60f, z);
-        RaycastHit hit;
-        if (!Physics.Raycast(origin, Vector3.down, out hit, 200f)) return false;
-        // ignore anything that is not the ground: a building roof would be a false answer
-        if (hit.collider.GetComponentInParent<Entity>() != null) return false;
-        y = hit.point.y;
-        return true;
-    }
+    // 2026-12-28: TerrainHeight (a collider ray) is gone on purpose. It answered nothing in the
+    // built player - no terrain collider, unreadable mesh - so the survey silently measured
+    // nothing for weeks and still passed. The reference is BattleManager.RawFileHeightAt now.
+
 }
