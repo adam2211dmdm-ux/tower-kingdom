@@ -3665,24 +3665,40 @@ Capture("05-battle-mid");
             // frozen: a walking unit leaves a 3 m frame in the 0.4 s between aiming and shooting,
             // which is exactly what happened on run 22 (the swordsman ended up at the left edge)
             float spdSave=game.battle.speedMul; game.battle.speedMul=0f;
-            Entity sw=null, ar=null;
+            // 2026-12-28 (run 23): requiring an isolated swordsman found nothing, because by this
+            // point in the walk the player's infantry were gone - the shot was skipped and logged
+            // "no swordsman alive". Now the most isolated soldier of each kind is chosen, and if a
+            // kind is missing the shot falls back to whatever soldier is there and is NAMED by the
+            // kind it actually photographed, so a fallback cannot pass as a swordsman.
+            Entity sw=null, ar=null, any=null;
+            float swBest=-1f, arBest=-1f, anyBest=-1f;
             foreach(var e in game.battle.entities){
-                if(e.team!=0||!e.isUnit||!e.Alive) continue;
+                if(e==null||e.team!=0||!e.isUnit||!e.Alive) continue;
                 if(Mathf.Abs(e.Pos.x)>45f||Mathf.Abs(e.Pos.z)>72f) continue;
-                // isolated: nobody within 3.5 m, so no comrade stands between camera and subject
-                bool lonely=true;
+                if(e.kind=="ship"||e.kind=="dragon"||e.kind=="king"||e.kind=="deer") continue;
+                float near=999f;
                 foreach(var o in game.battle.entities){
                     if(o==null||o==e||!o.isUnit||!o.Alive) continue;
-                    if((o.Pos-e.Pos).sqrMagnitude<12.25f){ lonely=false; break; }
+                    float d=(o.Pos-e.Pos).sqrMagnitude; if(d<near) near=d;
                 }
-                if(!lonely) continue;
-                if(sw==null&&e.kind=="swordsman") sw=e;
-                if(ar==null&&e.kind=="archer") ar=e;
+                if(e.kind=="swordsman"&&near>swBest){ swBest=near; sw=e; }
+                if(e.kind=="archer"&&near>arBest){ arBest=near; ar=e; }
+                if(near>anyBest){ anyBest=near; any=e; }
             }
-            Vector3 bPos=sw!=null?sw.transform.position:new Vector3(0f,0f,10f);
-            int near=0;
-            foreach(var e in game.battle.entities)
-                if(e.team==0&&e.isUnit&&e.Alive&&(e.Pos-bPos).sqrMagnitude<144f) near++;
+            if(sw==null) sw=any;
+            if(ar==null) ar=any;
+            Debug.Log("[TKUNITSHOT] picks swordsman="+(sw!=null?sw.kind:"none")+" archer="+(ar!=null?ar.kind:"none")+
+                      " mostIsolatedDist="+(anyBest>=0f?Mathf.Sqrt(anyBest).ToString("F1"):"n/a")+" m");
+            // the battalion shot frames the biggest cluster of player units, not whichever unit
+            // happened to be picked for the close-ups (run 23 framed empty ground: 0 within 12 m)
+            Vector3 bPos=new Vector3(0f,0f,10f); int near=0;
+            foreach(var e in game.battle.entities){
+                if(e==null||e.team!=0||!e.isUnit||!e.Alive) continue;
+                int cnt=0;
+                foreach(var o in game.battle.entities)
+                    if(o!=null&&o!=e&&o.team==0&&o.isUnit&&o.Alive&&(o.Pos-e.Pos).sqrMagnitude<144f) cnt++;
+                if(cnt>near){ near=cnt; bPos=e.transform.position; }
+            }
             game.camOverride=false;
             game.SnapCamForTest(1.0f,bPos.x,bPos.z);
             yield return new WaitForSeconds(0.6f);
@@ -3691,8 +3707,8 @@ Capture("05-battle-mid");
                       bPos.x.ToString("F1")+","+bPos.z.ToString("F1")+" hudHidden="+!hudWas);
             int si=0;
             foreach(var u in new Entity[]{sw,ar}){
-                string nm=(si==0?"swordsman":"archer");
-                if(u==null){ Debug.Log("[TKUNITSHOT] no "+nm+" alive on the player side to photograph"); si++; continue; }
+                if(u==null){ Debug.Log("[TKUNITSHOT] slot "+si+" has no player soldier alive to photograph"); si++; continue; }
+                string nm=u.kind; // named by what it actually is, so a fallback cannot pass as a swordsman
                 Vector3 up=u.transform.position;
                 Vector3 uLook;
                 game.camOverride=true;

@@ -2304,6 +2304,28 @@ public class GameBootstrap : MonoBehaviour
     // The player's side swaps that one material's texture to the blue cloth Muse
     // shipped in the same kit (textures/banner_blue.png, imported next to the model).
     // A missing texture leaves the model exactly as it is: red cloth, nothing broken.
+    // farm v5 (2026-12-28, Muse): the model ships red team cloth for both sides, the same way the
+    // elixir store did. The player's side gets the blue cloth from the same kit. Only materials
+    // whose TEXTURE IS banner_red are swapped: matching on the word "cloth" would also repaint the
+    // hay canopy and the atlas cloth group, which are not team colours.
+    static void BlueBanner(GameObject model){
+        if(model==null) return;
+        var blue=Resources.Load<Texture2D>("Models/banner_blue");
+        if(blue==null){ Debug.LogError("FARM: no Models/banner_blue texture - player's farm keeps red cloth"); return; }
+        int swapped=0;
+        foreach(var r in model.GetComponentsInChildren<MeshRenderer>(true)){
+            if(r==null) continue;
+            var mats=r.sharedMaterials; bool changed=false;
+            for(int i=0;i<mats.Length;i++){
+                var m=mats[i]; if(m==null||m.mainTexture==null) continue;
+                if(m.mainTexture.name.IndexOf("banner_red",System.StringComparison.OrdinalIgnoreCase)<0) continue;
+                var nm=new Material(m); nm.mainTexture=blue; mats[i]=nm; changed=true; swapped++;
+            }
+            if(changed) r.sharedMaterials=mats;
+        }
+        if(swapped==0) Debug.LogError("FARM: no banner_red material found on the farm model - player's farm keeps red cloth");
+        else Debug.Log("[FARM] team cloth swapped to blue on "+swapped+" material(s)");
+    }
     static void ElixirBlueCloth(GameObject model){
         if(model==null) return;
         var blue=Resources.Load<Texture2D>("Models/banner_blue");
@@ -2553,6 +2575,7 @@ public class GameBootstrap : MonoBehaviour
             // elixir store v3 ships one model whose team cloth is red; the player's
             // side gets the blue cloth so both bases read as their own.
             if(kind=="goldstore"&&team==0) ElixirBlueCloth(model);
+            if(kind=="farm"&&team==0) BlueBanner(model); // farm v5 ships red cloth for both sides
             if(kind=="princess") BuildArcherPlatform(go,model,civ2);
             if(kind=="farm" && bm!=null){
                 float fs=team==0?-1f:1f;
@@ -5479,7 +5502,13 @@ public class GameBootstrap : MonoBehaviour
                         float dx=(stx*c*q2-sty*c*q1)/det;
                         float dz=(p1*sty*c-p2*stx*c)/det;
                         Vector3 de=new Vector3(dx,0f,dz);
-                        if(de.sqrMagnitude>1e-8f) return de;
+                        // 2026-12-28 (run 23 measured it): the solve above is "the translation that
+                        // moves the ground under the finger WITH the finger", and it reads -1.000 on
+                        // the proof because this game's pan is the camera following the finger -
+                        // Adam's own words in the note above: drag right, the camera moves right,
+                        // and the ground slides the other way. Magnitude was exact, direction was
+                        // inverted, so the delta is negated here. -1.000 means correct sign.
+                        if(de.sqrMagnitude>1e-8f) return -de;
                     }
                 }
             }
@@ -6591,7 +6620,7 @@ public class GameBootstrap : MonoBehaviour
             case "meatstore": return 1.8404f;
             case "waterworks": return 1.7645f; // Blender said 1.561 (blades)
             case "fishery": return 1.9705f;
-            case "farm": return 1.6052f;
+            case "farm": return 7.52f;     // farm v5, authored in metres: 7.52 full height
             case "dragonroost": return 7.3036f;
             case "wall": return 3.4f; // rebuilt segment authored at world size, scale 1
             default: return 0f;
@@ -6631,7 +6660,7 @@ public class GameBootstrap : MonoBehaviour
             case "meatstore": return new Vector2(1.776f,2.107f);
             case "waterworks": return new Vector2(3.149f,2.221f);
             case "fishery": return new Vector2(2.104f,2.284f);
-            case "farm": return new Vector2(2.204f,2.523f);
+            case "farm": return new Vector2(2.245f,2.540f); // farm v5: 4.49 x 5.08
             case "dragonroost": return new Vector2(5.487f,5.827f);
             case "wall": return new Vector2(5.0125f,0.8f); // Instinct 186568: real footprint 10.025x1.6, oriented along the piece
             default: return new Vector2(1.7f,1.7f);
