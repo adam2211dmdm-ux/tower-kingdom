@@ -1958,6 +1958,48 @@ public class GameBootstrap : MonoBehaviour
                     +"m after="+worstAfter.ToString("F2")+"m");
             }
         }
+        // Instinct 189700 (rivermouth proof): on the x-edge the stone blocks run ALONG z, and a
+        // segment centred at |z| ~13 with a 7.2..10.6 m block reaches past |z|=RiverHalf (8.7)
+        // into the water: 7 rock cubes stood in the mouth, first Cube at (78.4, 0.4, -12.8).
+        // Skipping whole segments by centre would not have caught it (its centre is outside the
+        // band) and would widen the mouth past the channel, so the INNER end of every block that
+        // crosses the band is cut back to the band edge instead: the wall stops exactly where the
+        // water starts, the mouth opens to the channel width, and no rng draw or other segment
+        // moves. The outer end stays put, so no segment shrinks away from its neighbour.
+        if(edgeSide==0&&!BattleManager.TenBaseActive&&Mathf.Abs(c.z)<BattleManager.RiverHalf+8f){
+            float bandEdge=BattleManager.RiverHalf+0.3f; // 9.0: 0.3 m of dry rock, never in the water
+            float sign=c.z<0f?-1f:1f;
+            int cut=0; float worstBefore=0f;
+            for(int iter=0;iter<3;iter++){
+                bool any=false;
+                foreach(Transform child in seg.transform){
+                    var r=child.GetComponent<Renderer>(); if(r==null) continue;
+                    Bounds b=r.bounds;
+                    float excess=sign<0f?b.max.z+bandEdge:bandEdge-b.min.z;
+                    if(excess<=0.01f) continue;
+                    if(iter==0&&excess>worstBefore) worstBefore=excess;
+                    any=true; cut++;
+                    float sx=child.localScale.x;
+                    float newSx=Mathf.Max(0.25f,sx-excess);
+                    float red=sx-newSx;
+                    float dz=sign*(excess-red*0.5f);
+                    child.localScale=new Vector3(newSx,child.localScale.y,child.localScale.z);
+                    child.localPosition+=seg.transform.InverseTransformDirection(new Vector3(0f,0f,dz));
+                }
+                if(!any) break;
+            }
+            if(cut>0){
+                float worstAfter=0f;
+                foreach(Transform child in seg.transform){
+                    var r=child.GetComponent<Renderer>(); if(r==null) continue;
+                    float excess=sign<0f?r.bounds.max.z+bandEdge:bandEdge-r.bounds.min.z;
+                    if(excess>worstAfter) worstAfter=excess;
+                }
+                Debug.Log("[TKCHANNEL] cliff mouth trim at x="+c.x.ToString("F2")+" z="+c.z.ToString("F2")
+                    +" band=+-"+bandEdge.ToString("F2")+" blocksCut="+cut
+                    +" worstIntrusionBefore="+worstBefore.ToString("F2")+"m after="+worstAfter.ToString("F2")+"m");
+            }
+        }
         return seg; // merge146-149 Muse integration: 149 changed return type but omitted return
     }
     // Instinct 186450: garrison platform height rel. entity origin.
