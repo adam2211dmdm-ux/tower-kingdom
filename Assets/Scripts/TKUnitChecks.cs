@@ -1,4 +1,4 @@
-// TKUnitChecks — six checks over the defects this project has actually shipped, three on state and
+﻿// TKUnitChecks — six checks over the defects this project has actually shipped, three on state and
 // three on behaviour. COVERAGE IN ONE LINE: discs and models agree, units stand on the real ground,
 // the clamp stops a unit ordered past it (behavioural only), a move order completes, a unit in range attacks and
 // lands damage while one out of range does not, and nobody ends up inside a building or in the water.
@@ -117,7 +117,7 @@ public class TKUnitChecks : MonoBehaviour
         pts.Add(new Vector3(52f, 0, 30f)); pts.Add(new Vector3(-52f, 0, -30f)); // near the edges
         pts.Add(new Vector3(0, 0, 78f)); pts.Add(new Vector3(0, 0, -78f));
 
-        int fail = 0, noHit = 0;
+        int fail = 0, noHit = 0, pointFail = 0, slopeFail = 0;
         float worst = 0f; Vector3 worstAt = Vector3.zero;
         var detail = new StringBuilder();
         foreach (var p in pts)
@@ -129,7 +129,7 @@ public class TKUnitChecks : MonoBehaviour
             if (d > worst) { worst = d; worstAt = p; }
             if (d > GroundTolerance)
             {
-                fail++;
+                fail++; pointFail++;
                 if (fail <= 6) detail.Append(" [" + p.x.ToString("0") + "," + p.z.ToString("0")
                     + " game=" + game.ToString("0.00") + " terrain=" + real.ToString("0.00") + "]");
             }
@@ -160,7 +160,15 @@ public class TKUnitChecks : MonoBehaviour
                 + " ray=" + (okHit ? rt.ToString("0.00") : "nohit")
                 + (okHit ? " diff=" + (rg-rt).ToString("+0.00;-0.00;0.00") : "")
                 + " slope=" + slope.ToString("0.00") + "m/m]");
-            if (okHit && Mathf.Abs(rg-rt) > GroundTolerance) fail++;
+            // 2026-12-28 (run 26): the header's "worst" was only tracked over the flat grid points,
+            // so a run could report worst=0.19 m against a 0.25 m tolerance and still say
+            // failures=1, because the failure was a sloped point at 0.40 m that worst never saw. Every
+            // measurement now feeds worst, and each group counts its own failures.
+            if (okHit){
+                float ds = Mathf.Abs(rg-rt);
+                if (ds > worst) { worst = ds; worstAt = sp; }
+                if (ds > GroundTolerance) { fail++; slopeFail++; }
+            }
         }
         // REAL measurement (Instinct 2026-12-25): the analytic-vs-mesh comparison above
         // is the same function twice, so it cannot catch a unit floating or sunk.
@@ -209,7 +217,8 @@ public class TKUnitChecks : MonoBehaviour
             + " unitsMeasured=" + unitMeasured + " unitFailures=" + unitFail
             + " unitWorstDiff=" + unitWorst.ToString("0.00") + "m"
             + (unitNoRenderer > 0 ? " NO_RENDERER=" + unitNoRenderer : "")
-            + " failures=" + fail + " tolerance=" + GroundTolerance.ToString("0.00") + "m"
+            + " failures=" + fail + " pointFailures=" + pointFail + " slopeFailures=" + slopeFail
+            + " tolerance=" + GroundTolerance.ToString("0.00") + "m"
             + " worst=" + worst.ToString("0.00") + "m at " + worstAt.ToString("0") ;
         head += " reference=terrain_height.txt nearest sample (2 m grid)";
         if (noHit > 0) head += " NO_FILE_SAMPLE=" + noHit + " FAIL";

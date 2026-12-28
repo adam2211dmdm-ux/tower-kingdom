@@ -236,6 +236,29 @@ public class TestDriver : MonoBehaviour
     // given, then the opposite and the two sides, each once nearer and once higher, and falls back
     // to a steep high angle no wall can block. All arithmetic on the entity list - no colliders,
     // so it cannot miss for want of a physics body.
+    static Renderer[] _sightRs; static float _sightT=-99f;
+    // Is anything drawn between the camera and the subject? Terrain, water and sky are skipped by
+    // size, effects and the subject's own parts by name, and the samples stop short of the target.
+    bool SightBlockedByGeometry(Vector3 from,Vector3 to)
+    {
+        if(_sightRs==null||Time.time-_sightT>2f){
+            _sightRs=UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None);
+            _sightT=Time.time;
+        }
+        for(int i=1;i<=10;i++){
+            Vector3 p=Vector3.Lerp(from,to,i*0.08f);   // 8%..80% of the way, never the subject itself
+            for(int r=0;r<_sightRs.Length;r++){
+                var rr=_sightRs[r];
+                if(rr==null||!rr.enabled) continue;
+                var b=rr.bounds;
+                if(b.size.x>60f||b.size.y>60f||b.size.z>60f) continue;      // terrain, water, sky
+                string nm=rr.gameObject.name.ToLowerInvariant();
+                if(nm.Contains("fx")||nm.Contains("hit")||nm.Contains("sword")||nm.Contains("terrain")) continue;
+                if(b.Contains(p)) return true;
+            }
+        }
+        return false;
+    }
     Vector3 ClearCamSpot(Vector3 target, Vector3 dir, float dist, float height, out Vector3 look)
     {
         look=target+Vector3.up*Mathf.Max(0.9f,height*0.45f);
@@ -272,10 +295,17 @@ public class TestDriver : MonoBehaviour
                         if(BattleManager.GroundHeightAt(sp.x,sp.z)>sp.y-0.15f){ clear=false; break; }
                     }
                 }
+                // 2026-12-28 (run 26): the swordsman close-up came out as a grey boulder filling the
+                // frame. A rock is not a building and stands above the ground, so neither test above
+                // can see it, and the scenery ships without colliders. The sight line is tested
+                // against renderer bounds instead, which needs no collider.
+                if(clear&&SightBlockedByGeometry(pos,look)) clear=false;
                 if(clear) return pos;
             }
         }
         look=target;
+        Debug.Log("[TKCAM] no clear sight line to "+target.x.ToString("F1")+","+target.z.ToString("F1")+
+                  "; using the high fallback");
         return target+new Vector3(0f,18f,-7f);
     }
     // The most open ground on the map: the spot whose nearest building is furthest away, kept out
@@ -3667,6 +3697,90 @@ public class TestDriver : MonoBehaviour
                     game.battle.RemoveEntityForTest(cu);
                 }
             }
+            // ===== catapult shot: the machine and the stone in one frame (Kesho, after run 26) =====
+            // The sequence above proves the impact effect, not a catapult firing, and run 26's frame
+            // had neither the machine nor a projectile in it. This spawns a real catapult, orders it
+            // onto a real enemy building, and photographs the frames where a live Projectile is in
+            // the air, then the frame after it lands.
+            {
+                var hudSh=GameObject.Find("BattleHud"); bool hudShWas=hudSh!=null&&hudSh.activeSelf;
+                if(hudSh!=null) hudSh.SetActive(false);
+                Entity shotTgt=null;
+                foreach(var e in game.battle.entities)
+                    if(e!=null&&!e.isUnit&&e.Alive&&e.team==1&&e.kind!="king"&&e.kind!="wall"&&e.kind!="gate"){ shotTgt=e; break; }
+                if(shotTgt==null){
+                    Debug.Log("[TKSHOT] no enemy building standing to shoot at");
+                    Check("a catapult has a building to shoot at",false);
+                } else {
+                    Vector3 tp=shotTgt.Pos;
+                    Vector3 toward=new Vector3(-tp.x,0f,-tp.z);
+                    if(toward.sqrMagnitude<1f) toward=new Vector3(0f,0f,1f);
+                    toward=toward.normalized;
+                    Vector3 spot=tp+toward*18f;
+                    spot.y=BattleManager.GroundHeightAt(spot.x,spot.z);
+                    var shooter=game.battle.SpawnUnit(0,BattleManager.Get("catapult"),spot);
+                    if(shooter==null){
+                        Debug.Log("[TKSHOT] could not spawn a catapult at "+spot.x.ToString("F1")+","+spot.z.ToString("F1"));
+                        Check("the catapult spawns for the shot",false);
+                    } else {
+                        game.battle.OrderAttackUnits(new System.Collections.Generic.List<Entity>{shooter},shotTgt);
+                        // side-on to the line of fire, both ends inside the frame by construction
+                        Vector3 mid=(spot+tp)*0.5f;
+                        Vector3 side=Vector3.Cross((tp-spot).normalized,Vector3.up);
+                        game.camOverride=true;
+                        game.camOverridePos=mid+side*17f+Vector3.up*9f;
+                        game.camOverrideLook=mid+Vector3.up*1.5f;
+                        yield return new WaitForSeconds(0.6f);
+                        Vector3 mScr=game.Cam.WorldToScreenPoint(shooter.Pos+Vector3.up*1.2f);
+                        bool mOn=mScr.z>0f&&mScr.x>0f&&mScr.x<Screen.width&&mScr.y>0f&&mScr.y<Screen.height;
+                        Debug.Log("[TKSHOT] machine at "+spot.x.ToString("F1")+","+spot.z.ToString("F1")+
+                                  " target "+shotTgt.kind+" at "+tp.x.ToString("F1")+","+tp.z.ToString("F1")+
+                                  " separation="+Vector3.Distance(spot,tp).ToString("F1")+" m screen "+
+                                  mScr.x.ToString("F0")+","+mScr.y.ToString("F0"));
+                        Check("the catapult is in frame for the shot (screen "+mScr.x.ToString("F0")+","+mScr.y.ToString("F0")+")",mOn);
+                        Projectile stone=null; float tWait=Time.time;
+                        while(stone==null&&Time.time-tWait<12f){
+                            yield return null;
+                            var live=UnityEngine.Object.FindObjectsByType<Projectile>(FindObjectsSortMode.None);
+                            for(int i=0;i<live.Length;i++) if(live[i]!=null){ stone=live[i]; break; }
+                        }
+                        if(stone==null){
+                            Debug.Log("[TKSHOT] no projectile in 12 s (shooter alive="+shooter.Alive+
+                                      " target alive="+shotTgt.Alive+" dist="+Vector3.Distance(spot,tp).ToString("F1")+" m)");
+                            Check("a catapult fires a real projectile",false);
+                        } else {
+                            float hp0=shotTgt.hp; float tF0=Time.time; float lastT=0f; bool inFrame=false;
+                            int shots=0;
+                            while(stone!=null&&Time.time-tF0<8f){
+                                yield return null;
+                                if(stone==null) break;
+                                lastT=stone.t;
+                                Vector3 sScr=game.Cam.WorldToScreenPoint(stone.transform.position);
+                                bool on=sScr.z>0f&&sScr.x>0f&&sScr.x<Screen.width&&sScr.y>0f&&sScr.y<Screen.height;
+                                if(on) inFrame=true;
+                                int ms=Mathf.RoundToInt((Time.time-tF0)*1000f);
+                                if(shots<6){
+                                    Capture("fx-catapult-shot-"+ms.ToString("0000")+"ms");
+                                    Debug.Log("[TKSHOT] frame "+(shots+1)+" at "+ms+" ms flight t="+stone.t.ToString("0.00")+
+                                              " screen "+sScr.x.ToString("F0")+","+sScr.y.ToString("F0")+" inFrame="+on);
+                                    shots++;
+                                }
+                            }
+                            yield return null;
+                            Capture("fx-catapult-shot-impact");
+                            float landed=hp0-shotTgt.hp;
+                            Debug.Log("[TKSHOT] flight ended lastT="+lastT.ToString("0.00")+" frames="+shots+
+                                      " inFrame="+inFrame+" targetHp "+hp0.ToString("0")+" -> "+shotTgt.hp.ToString("0"));
+                            Check("a catapult fires a real projectile and it crosses the frame (frames="+shots+
+                                  ", lastT="+lastT.ToString("0.00")+")",shots>0&&inFrame);
+                            Check("the stone lands on the target (hp -"+landed.ToString("0")+")",landed>0f);
+                        }
+                        game.battle.RemoveEntityForTest(shooter);
+                    }
+                }
+                if(hudSh!=null) hudSh.SetActive(hudShWas);
+                game.camOverride=false;
+            }
         }
         Check("no purple shield balls", true); // shield sphere removed in code v2.4
         // ---- v2.5 Adam root-cause tests (measured, not claimed) ----
@@ -3981,13 +4095,18 @@ Capture("05-battle-mid");
                 Vector3 up=u.transform.position;
                 Vector3 uLook;
                 game.camOverride=true;
-                game.camOverridePos=ClearCamSpot(up,new Vector3(0.35f,0f,-0.94f),4.2f,2.4f,out uLook);
+                // 2026-12-28 (run 26): 4.2 m at 2.4 m up framed a boulder, and the look point sat
+                // above the soldier's head. 5.2 m at 1.6 m puts the eye level with his chest and the
+                // whole figure inside the frame, and the sight line is now tested against geometry.
+                game.camOverridePos=ClearCamSpot(up,new Vector3(0.35f,0f,-0.94f),5.2f,1.6f,out uLook);
                 game.camOverrideLook=uLook;
                 yield return new WaitForSeconds(0.4f);
                 Capture("tk32-unit-"+nm+"-close");
                 Debug.Log("[TKUNITSHOT] "+nm+" at "+up.x.ToString("F1")+","+up.y.ToString("F2")+","+up.z.ToString("F1")+
                           " camDist="+Vector3.Distance(game.camOverridePos,up).ToString("F2")+" m"+
-                          " camHeight=1.55 m kind="+u.kind+" alive="+u.Alive);
+                          " camHeight="+(game.camOverridePos.y-up.y).ToString("F2")+" m"+
+                          " sightLineClear="+!SightBlockedByGeometry(game.camOverridePos,uLook)+
+                          " kind="+u.kind+" alive="+u.Alive);
                 si++;
             }
             game.camOverride=ovSave;
