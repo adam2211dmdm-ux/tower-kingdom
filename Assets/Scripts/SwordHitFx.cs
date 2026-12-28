@@ -154,6 +154,7 @@ public static class SwordHitFx
     static readonly string[] lodPath={
         "Models/sh_v5/sword_hit_LOD0","Models/sh_v5/sword_hit_LOD1","Models/sh_v5/sword_hit_LOD2"};
     static readonly GameObject[] prefab=new GameObject[3];
+    static readonly float[] lodH=new float[3];   // authored height per LOD, for the screen-scale rule
     static readonly List<SwordHitInstance>[] pool={
         new List<SwordHitInstance>(),new List<SwordHitInstance>(),new List<SwordHitInstance>()};
     static Texture2D texSpark,texFlash,texGlow,texAtlas;
@@ -200,6 +201,14 @@ public static class SwordHitFx
                 var old=list[0]; list.RemoveAt(0);
                 if(old!=null) Object.Destroy(old.gameObject);
             }
+            if(lodH[li]<=0f){
+                var prs=prefab[li].GetComponentsInChildren<Renderer>(true);
+                if(prs.Length>0){
+                    var pb=prs[0].bounds;
+                    for(int k=1;k<prs.Length;k++) pb.Encapsulate(prs[k].bounds);
+                    lodH[li]=pb.size.y;
+                }
+            }
             var go=(GameObject)Object.Instantiate(prefab[li]);
             go.name="SwordHitFx_LOD"+li;
             inst=go.AddComponent<SwordHitInstance>();
@@ -209,6 +218,40 @@ public static class SwordHitFx
         if(li==0) PartsLod0=inst.PartCount;
         LastLod=li; Spawned++;
         inst.Begin(hit,freezeK);
+        // screen scale (Kesho, 2026-12-29): never smaller than 35 px tall at 1080p at the
+        // gameplay camera, capped at 2.5x
+        if(lodH[li]>0f){
+            float pxB,pxA;
+            float f=FxScale.Factor(lodH[li],camDist,35,out pxB,out pxA);
+            inst.transform.localScale=new Vector3(f,f,f);   // also resets a pooled instance
+            if(Spawned<=3)
+                Debug.Log("[TKSFX] screen scale LOD"+li+" authored "+lodH[li].ToString("F2")+" m, "+
+                          pxB.ToString("F0")+" px at "+camDist.ToString("F1")+" m -> factor "+f.ToString("F2")+
+                          " -> "+pxA.ToString("F0")+" px");
+        }
         return inst;
+    }
+}
+
+// Screen scale for effects (Kesho, 2026-12-29). The effects are authored on a world scale and the
+// game is judged on a screen scale: at the gameplay camera the ground point is ~35 m away, so a
+// 0.6 m effect is 8 px tall and reads as nothing. Every effect therefore carries a minimum
+// on-screen height at 1080p at the gameplay camera - 35 px for an effect on a unit, 60 px on a
+// building, 40 px for a ground effect - scaled up to that and capped at 2.5x so nothing balloons.
+public static class FxScale
+{
+    public static float Factor(float worldHeight,float camDist,int minPx,out float pxBefore,out float pxAfter)
+    {
+        var cam=Camera.main;
+        float fov=cam!=null?cam.fieldOfView:52f;
+        float tanHalf=Mathf.Tan(fov*0.5f*Mathf.Deg2Rad);
+        float dist=Mathf.Max(0.5f,camDist);
+        float pxPerM=(Screen.height>0?Screen.height:1080)/(2f*dist*Mathf.Max(0.0001f,tanHalf));
+        pxBefore=worldHeight*pxPerM;
+        // the target is stated at 1080p, so the required world size does not depend on this device
+        float needWorld=minPx*(2f*dist*tanHalf)/1080f;
+        float f=Mathf.Clamp(needWorld/Mathf.Max(0.0001f,worldHeight),1f,2.5f);
+        pxAfter=pxBefore*f;
+        return f;
     }
 }

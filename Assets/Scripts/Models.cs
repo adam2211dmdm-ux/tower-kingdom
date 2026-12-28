@@ -157,7 +157,77 @@ public static class Models
         else
             go.transform.localRotation = Quaternion.Euler(0,rotY,0);
         go.transform.localScale = Vector3.one*scale;
+        TemporaryTextureBinding(go,name);
         return go;
+    }
+
+    // TEMPORARY texture binding for models exported from the v2 kit (Kesho, 2026-12-29).
+    // The kit's exports arrive with materials that carry NO texture at all, so every surface
+    // renders as the material's flat colour: the goldmine is an untextured rock and reads as a
+    // tan slab filling the frame. Muse is fixing the export at the source; this binds the
+    // textures that ship in the model's own folder, by material name, so the mine can be judged
+    // tonight. It is NOT a rule: when the export is fixed every material arrives with its own
+    // texture and this function finds nothing to do and says so.
+    static readonly Dictionary<string,Material> tmpTexMats=new Dictionary<string,Material>();
+    public static int TemporaryTextureBinding(GameObject go,string modelName)
+    {
+        if(go==null||string.IsNullOrEmpty(modelName)) return 0;
+        int slash=modelName.LastIndexOf('/');
+        if(slash<=0) return 0;                        // only models installed in their own folder
+        string folder=modelName.Substring(0,slash);   // e.g. "gm_v2"
+        var rends=go.GetComponentsInChildren<MeshRenderer>(true);
+        if(rends.Length==0) return 0;
+        var missing=new List<string>();
+        foreach(var r in rends){
+            if(r==null) continue;
+            foreach(var m in r.sharedMaterials)
+                if(m!=null&&m.mainTexture==null&&!missing.Contains(m.name)) missing.Add(m.name);
+        }
+        Debug.Log("[TKTEX] "+modelName+" placed: "+rends.Length+" renderers, "+
+                  (missing.Count==0?"every material already carries a texture":
+                   "materials with NO texture: "+string.Join(", ",missing.ToArray())));
+        if(missing.Count==0) return 0;
+        int bound=0;
+        foreach(var r in rends){
+            if(r==null) continue;
+            var mats=r.sharedMaterials; bool ch=false;
+            for(int i=0;i<mats.Length;i++){
+                var m=mats[i]; if(m==null||m.mainTexture!=null) continue;
+                var tex=TempTexture(folder,m.name);
+                if(tex==null) continue;
+                string key=folder+"/"+m.name+"|"+tex.name;
+                Material nm;
+                if(!tmpTexMats.TryGetValue(key,out nm)||nm==null){
+                    nm=new Material(m);
+                    nm.mainTexture=tex;
+                    string tn=tex.name.ToLowerInvariant();
+                    if(tn.Contains("rock")||tn.Contains("gravel")||tn.Contains("dirt"))
+                        nm.mainTextureScale=new Vector2(2f,2f);
+                    tmpTexMats[key]=nm;
+                }
+                mats[i]=nm; ch=true; bound++;
+                Debug.Log("[TKTEX] "+folder+": "+m.name+" -> "+tex.name);
+            }
+            if(ch) r.sharedMaterials=mats;
+        }
+        Debug.Log("[TKTEX] "+modelName+": "+bound+" materials bound from the model's own folder (TEMPORARY - Muse fixes the export)");
+        return bound;
+    }
+    static Texture2D TempTexture(string folder,string matName)
+    {
+        string n=matName.ToLowerInvariant(), f;
+        if(n.Contains("elixir")) f="elixir_glow";
+        else if(n.Contains("team_red")) f="team_red";
+        else if(n.Contains("team_blue")) f="team_blue";
+        else if(n.Contains("bush")) f="grass_kit";
+        else if(n.Contains("gravel")) f="gravel";
+        else if(n.Contains("darktimber")||n.Contains("dark_timber")) f="dark_timber";
+        else if(n.Contains("wood")||n.Contains("timber")) f="wood_planks";
+        else if(n.Contains("lantern")) f="elixir_glow";
+        else f="rock_crag";                            // rock, recess, iron, steel: the kit's stone
+        var t=Resources.Load<Texture2D>("Models/"+folder+"/"+f);
+        if(t==null){ Debug.LogError("[TKTEX] no texture Models/"+folder+"/"+f+" for material "+matName); return null; }
+        return t;
     }
     // True when the model is lying on its back: its height is no greater than its width, and
     // its length runs along z. Measured from the renderers, so it holds for any asset.

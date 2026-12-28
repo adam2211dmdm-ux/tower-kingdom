@@ -154,6 +154,7 @@ public static class HitFlashFx
     static readonly string[] lodPath={
         "Models/hf_v3/hit_flash_LOD0","Models/hf_v3/hit_flash_LOD1","Models/hf_v3/hit_flash_LOD2"};
     static readonly GameObject[] prefab=new GameObject[3];
+    static readonly float[] lodH=new float[3];   // authored height per LOD, for the screen-scale rule
     static readonly List<HitFlashInstance>[] pool={
         new List<HitFlashInstance>(),new List<HitFlashInstance>(),new List<HitFlashInstance>()};
     static Texture2D tex;
@@ -188,6 +189,14 @@ public static class HitFlashFx
                 var old=list[0]; list.RemoveAt(0);
                 if(old!=null) Object.Destroy(old.gameObject);
             }
+            if(lodH[li]<=0f){
+                var prs=prefab[li].GetComponentsInChildren<Renderer>(true);
+                if(prs.Length>0){
+                    var pb=prs[0].bounds;
+                    for(int k=1;k<prs.Length;k++) pb.Encapsulate(prs[k].bounds);
+                    lodH[li]=pb.size.y;
+                }
+            }
             var go=(GameObject)Object.Instantiate(prefab[li]);
             go.name="HitFlashFx_LOD"+li;
             inst=go.AddComponent<HitFlashInstance>();
@@ -197,6 +206,17 @@ public static class HitFlashFx
         if(li==0) PartsLod0=inst.PartCount;
         LastLod=li; Spawned++;
         inst.Begin(hit,freezeK);
+        // screen scale (Kesho, 2026-12-29): never smaller than 35 px tall at 1080p at the
+        // gameplay camera, capped at 2.5x
+        if(lodH[li]>0f){
+            float pxB,pxA;
+            float f=FxScale.Factor(lodH[li],camDist,35,out pxB,out pxA);
+            inst.transform.localScale=new Vector3(f,f,f);   // also resets a pooled instance
+            if(Spawned<=3)
+                Debug.Log("[TKHFX] screen scale LOD"+li+" authored "+lodH[li].ToString("F2")+" m, "+
+                          pxB.ToString("F0")+" px at "+camDist.ToString("F1")+" m -> factor "+f.ToString("F2")+
+                          " -> "+pxA.ToString("F0")+" px");
+        }
         return inst;
     }
 }

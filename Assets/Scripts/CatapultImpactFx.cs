@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 // Catapult impact v2 (Echo, 2026-12-28, approved 191400). The landing effect for a live catapult
@@ -151,6 +151,7 @@ public static class CatapultImpactFx
     static readonly string[] lodPath={
         "Models/ci_v2/catapult_impact_LOD0","Models/ci_v2/catapult_impact_LOD1","Models/ci_v2/catapult_impact_LOD2"};
     static readonly GameObject[] prefab=new GameObject[3];
+    static readonly float[] lodH=new float[3];   // authored height per LOD, for the screen-scale rule
     static readonly List<CatapultImpactInstance>[] pool={
         new List<CatapultImpactInstance>(),new List<CatapultImpactInstance>(),new List<CatapultImpactInstance>()};
     static Texture2D tDustBig,tDustRing,tCrack;
@@ -190,6 +191,14 @@ public static class CatapultImpactFx
                 var old=list[0]; list.RemoveAt(0);
                 if(old!=null) Object.Destroy(old.gameObject);
             }
+            if(lodH[li]<=0f){
+                var prs=prefab[li].GetComponentsInChildren<Renderer>(true);
+                if(prs.Length>0){
+                    var pb=prs[0].bounds;
+                    for(int k=1;k<prs.Length;k++) pb.Encapsulate(prs[k].bounds);
+                    lodH[li]=pb.size.y;
+                }
+            }
             var go=(GameObject)Object.Instantiate(prefab[li]);
             go.name="CatapultImpactFx_LOD"+li;
             inst=go.AddComponent<CatapultImpactInstance>();
@@ -199,6 +208,17 @@ public static class CatapultImpactFx
         if(li==0) PartsLod0=inst.PartCount;
         LastLod=li; Spawned++;
         inst.Begin(impact,freezeK);
+        // screen scale (Kesho, 2026-12-29): never smaller than 60 px tall at 1080p at the gameplay
+        // camera (a building-scale hit), capped at 2.5x
+        if(lodH[li]>0f){
+            float pxB,pxA;
+            float f=FxScale.Factor(lodH[li],camDist,60,out pxB,out pxA);
+            inst.transform.localScale=new Vector3(f,f,f);   // also resets a pooled instance
+            if(Spawned<=3)
+                Debug.Log("[TKCI] screen scale LOD"+li+" authored "+lodH[li].ToString("F2")+" m, "+
+                          pxB.ToString("F0")+" px at "+camDist.ToString("F1")+" m -> factor "+f.ToString("F2")+
+                          " -> "+pxA.ToString("F0")+" px");
+        }
         return inst;
     }
 }
