@@ -202,7 +202,9 @@ public static class Models
             case "farm": return "farm_v5/farm_v5";
             case "waterworks": return "building_windmill_"+c;
             case "fishery": return "building_home_B_"+c;
-            case "cookhouse": return "forge_"+c;
+            // cookhouse v4 (2026-12-28, Muse, Kesho approved): its own model instead of the forge,
+            // which it shared and which made the two buildings identical on screen.
+            case "cookhouse": return "ck_v4/ck_v4";
             case "port": return "port_"+c;
             // v3 elixir store (2026-12-28, Muse): one model for both sides, authored
             // in metres to the code rect (2.933 x 2.766). The red team cloth is

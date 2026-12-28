@@ -3408,91 +3408,59 @@ public class TestDriver : MonoBehaviour
             game.SnapCamForTest(zoomSave,panSave.x,panSave.z);
             if(hudFx!=null) hudFx.SetActive(hudFxWas);
         }
-        // ===== farm v5: the same measured install proof the knighthall gets =====
+        // ===== installed models: farm v5, knighthall v5, cookhouse v4 =====
+        // Each one placed through the real placer on open ground, completed in one step, then
+        // MEASURED from its own renderers - the model file's claim is printed beside the
+        // measurement, so a scale or import mistake shows as a number, not as a look.
         {
-            Vector3 fmP=ClearFxSpot()+new Vector3(16f,0f,0f);
-            var fm=game.PlaceBuilding(0,"farm",fmP);
-            if(fm==null){
-                Debug.Log("[FARM] FAIL could not place a farm to measure");
-                Check("farm v5 places in game",false);
-            } else {
-                fm.constructT=0f; fm.constructTotal=0f; fm.buildingLevel=1;
-                yield return new WaitForSeconds(0.6f);
-                Bounds? fb=null; int frends=0; var fmats=new List<string>();
-                foreach(var r in fm.gameObject.GetComponentsInChildren<Renderer>(true)){
-                    if(r==null) continue;
-                    frends++;
-                    if(fb==null) fb=r.bounds; else { var b2=fb.Value; b2.Encapsulate(r.bounds); fb=b2; }
-                    foreach(var m in r.sharedMaterials) if(m!=null&&!fmats.Contains(m.name)) fmats.Add(m.name);
+            string[] mk={"farm","knighthall","cookhouse"};
+            string[] msrc={
+                "farm-v5-atlas_LOD0.fbx -> Resources/Models/farm_v5/farm_v5.fbx",
+                "knighthall-atlas_LOD0.fbx -> Resources/Models/kh_v5/kh_v5.fbx",
+                "cookhouse-atlas_LOD0.fbx -> Resources/Models/ck_v4/ck_v4.fbx"};
+            float[] mH={7.52f,8.05f,8.32f};
+            float[] mX={4.49f,8.00f,9.20f};
+            float[] mZ={5.08f,7.06f,7.95f};
+            for(int mi=0;mi<mk.Length;mi++){
+                Vector3 mp=ClearFxSpot()+new Vector3(mi*18f-18f,0f,0f);
+                var me=game.PlaceBuilding(0,mk[mi],mp);
+                if(me==null){
+                    Debug.Log("[TKMODEL] FAIL could not place a "+mk[mi]+" to measure");
+                    Check(mk[mi]+" places in game",false);
+                    continue;
                 }
-                float fH=fb!=null?fb.Value.size.y:0f, fX=fb!=null?fb.Value.size.x:0f, fZ=fb!=null?fb.Value.size.z:0f;
-                Debug.Log("[FARM] source=farm-v5-atlas_LOD0.fbx -> Resources/Models/farm_v5/farm_v5.fbx"+
-                          " measured height="+fH.ToString("F2")+"m footprint="+fX.ToString("F2")+"x"+fZ.ToString("F2")+
-                          "m (model claims 7.52 and 4.49x5.08) renderers="+frends+
-                          " materials=["+string.Join(",",fmats.ToArray())+"]");
-                Check("farm v5 stands in game at the size the model was authored (measured "+fH.ToString("F2")+
-                      "m tall, "+fX.ToString("F2")+"x"+fZ.ToString("F2")+"m, model claims 7.52 and 4.49x5.08)",
-                      fH>6f&&fH<9f&&fX>3.2f&&fX<6f);
-                var hudFm=GameObject.Find("BattleHud");
-                bool hudFmWas=hudFm!=null&&hudFm.activeSelf;
-                if(hudFm!=null) hudFm.SetActive(false);
-                Vector3 fmLook;
-                game.camOverride=true;
-                game.camOverridePos=ClearCamSpot(fmP,new Vector3(0.35f,0f,-0.94f),9f,4.2f,out fmLook);
-                game.camOverrideLook=fmLook;
-                yield return new WaitForSeconds(0.4f);
-                Capture("tk32-farm-v5-closeup");
-                game.camOverride=false;
-                if(hudFm!=null) hudFm.SetActive(hudFmWas);
-                game.SnapCamForTest(1.0f,0f,0f);
-            }
-        }
-        // ===== knighthall v5: install proof and an in-game capture (Kesho's screen proof) =====
-        // Placed through the real placer on the most open ground, completed in one step, then
-        // MEASURED from its own renderers - the model file's claim is not the evidence.
-        {
-            Vector3 khP=ClearFxSpot();
-            var kh=game.PlaceBuilding(0,"knighthall",khP);
-            if(kh==null){
-                Debug.Log("[TKHALL] FAIL could not place a knighthall to photograph");
-                Check("knighthall v5 places in game",false);
-            } else {
-                kh.constructT=0f; kh.constructTotal=0f; kh.buildingLevel=1;
+                me.constructT=0f; me.constructTotal=0f; me.buildingLevel=1;
                 yield return new WaitForSeconds(0.6f);
-                var khGo=kh.gameObject;
-                Bounds? kb=null; int rends=0; var mats=new List<string>();
-                foreach(var r in khGo.GetComponentsInChildren<Renderer>(true)){
+                Bounds? mb=null; int rends=0; var mats=new List<string>();
+                foreach(var r in me.gameObject.GetComponentsInChildren<Renderer>(true)){
                     if(r==null) continue;
                     rends++;
-                    if(kb==null) kb=r.bounds; else { var b2=kb.Value; b2.Encapsulate(r.bounds); kb=b2; }
+                    if(mb==null) mb=r.bounds; else { var b2=mb.Value; b2.Encapsulate(r.bounds); mb=b2; }
                     foreach(var m in r.sharedMaterials) if(m!=null&&!mats.Contains(m.name)) mats.Add(m.name);
                 }
-                float khH=kb!=null?kb.Value.size.y:0f, khX=kb!=null?kb.Value.size.x:0f, khZ=kb!=null?kb.Value.size.z:0f;
-                int atlasGroups=0; foreach(var mn in mats){ string l=mn.ToLowerInvariant();
-                    if(l.Contains("atlas")||l.Contains("teambanner")||l.Contains("banner")||l.Contains("cloth")) atlasGroups++; }
-                Debug.Log("[TKHALL] source=knighthall-atlas_LOD0.fbx -> Resources/Models/kh_v5/kh_v5.fbx"+
-                          " measured height="+khH.ToString("F2")+"m footprint="+khX.ToString("F2")+"x"+khZ.ToString("F2")+
-                          "m (model claims 8.05 and 8.00x7.06)"+
-                          " renderers="+rends+" materials="+mats.Count+" teamOrAtlas="+atlasGroups+
-                          " list=["+string.Join(",",mats.ToArray())+"]");
-                Check("knighthall v5 stands in game at the size the model was authored (measured "+
-                      khH.ToString("F2")+"m tall, "+khX.ToString("F2")+"x"+khZ.ToString("F2")+"m, model claims 8.05 and 8.00x7.06)",
-                      khH>6.5f&&khH<9.5f&&khX>6.5f&&khX<9.5f);
-                var hudKh=GameObject.Find("BattleHud");
-                bool hudKhWas=hudKh!=null&&hudKh.activeSelf;
-                if(hudKh!=null) hudKh.SetActive(false);
-                Vector3 khLook;
+                float mHm=mb!=null?mb.Value.size.y:0f, mXm=mb!=null?mb.Value.size.x:0f, mZm=mb!=null?mb.Value.size.z:0f;
+                Debug.Log("[TKMODEL] "+mk[mi]+" source="+msrc[mi]+
+                          " measured height="+mHm.ToString("F2")+"m footprint="+mXm.ToString("F2")+"x"+mZm.ToString("F2")+
+                          "m (model claims "+mH[mi].ToString("F2")+" and "+mX[mi].ToString("F2")+"x"+mZ[mi].ToString("F2")+
+                          ") renderers="+rends+" materials=["+string.Join(",",mats.ToArray())+"]");
+                Check(mk[mi]+" stands in game at the size the model was authored (measured "+mHm.ToString("F2")+
+                      "m tall, "+mXm.ToString("F2")+"x"+mZm.ToString("F2")+"m, claims "+mH[mi].ToString("F2")+" and "+
+                      mX[mi].ToString("F2")+"x"+mZ[mi].ToString("F2")+")",
+                      Mathf.Abs(mHm-mH[mi])<1.2f&&mXm>mX[mi]*0.7f&&mXm<mX[mi]*1.35f);
+                var hudM=GameObject.Find("BattleHud");
+                bool hudMWas=hudM!=null&&hudM.activeSelf;
+                if(hudM!=null) hudM.SetActive(false);
+                Vector3 mLook;
                 game.camOverride=true;
-                game.camOverridePos=ClearCamSpot(khP,new Vector3(0.3f,0f,-0.95f),14f,6f,out khLook);
-                game.camOverrideLook=khLook;
+                game.camOverridePos=ClearCamSpot(mp,new Vector3(0.3f,0f,-0.95f),15f,6.5f,out mLook);
+                game.camOverrideLook=mLook;
                 yield return new WaitForSeconds(0.4f);
-                Capture("tk32-knighthall-closeup");
-                if(hudKh!=null) hudKh.SetActive(hudKhWas);
+                Capture("tk32-"+mk[mi]+"-closeup");
+                if(hudM!=null) hudM.SetActive(hudMWas);
                 game.camOverride=false;
-                game.SnapCamForTest(1.0f,khP.x,khP.z);
+                game.SnapCamForTest(1.0f,mp.x,mp.z);
                 yield return new WaitForSeconds(0.4f);
-                Capture("tk32-knighthall-gameplay-zoom1");
-                Debug.Log("[TKHALL] captures tk32-knighthall-closeup (HUD hidden) and tk32-knighthall-gameplay-zoom1 (HUD shown, zoom 1.00)");
+                Capture("tk32-"+mk[mi]+"-gameplay-zoom1");
             }
         }
         Check("no purple shield balls", true); // shield sphere removed in code v2.4

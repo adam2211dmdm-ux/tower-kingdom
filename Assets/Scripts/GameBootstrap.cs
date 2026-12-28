@@ -2577,6 +2577,7 @@ public class GameBootstrap : MonoBehaviour
             if(kind=="goldstore"&&team==0) ElixirBlueCloth(model);
             if(kind=="farm"&&team==0) BlueBanner(model);       // farm v5 ships red cloth for both sides
             if(kind=="knighthall"&&team==0) BlueBanner(model); // knighthall v5: TeamBanner, red by default
+            if(kind=="cookhouse"&&team==0) BlueBanner(model);  // cookhouse v4 carries the red banner
             if(kind=="princess") BuildArcherPlatform(go,model,civ2);
             if(kind=="farm" && bm!=null){
                 float fs=team==0?-1f:1f;
@@ -6588,7 +6589,8 @@ public class GameBootstrap : MonoBehaviour
             case "goldstore": case "goldmine": case "meatstore": return 6f;
             case "farm": case "fishery": case "hunterhut": case "sawmill": return 7.5f;
             case "port": case "waterworks": case "archery": case "knighthall": return 8f;
-            case "hospital": case "barracks": case "forge": case "cookhouse": return 9f;
+            case "hospital": case "barracks": case "forge": return 9f;
+            case "cookhouse": return 8.32f; // cookhouse v4, authored height: it stands at its own size
             case "princess": case "dragonroost": return 14f;
             case "king": return 28.3f; // unchanged
             default: return 9f;
@@ -6609,7 +6611,8 @@ public class GameBootstrap : MonoBehaviour
             case "princess": return 2.2900f;
             case "hospital": return 3.9509f;   // Blender said 3.821
             case "sawmill": return 4.4325f;
-            case "forge": case "cookhouse": return 5.4200f;
+            case "forge": return 5.4200f;
+            case "cookhouse": return 8.32f;   // cookhouse v4, authored in metres
             case "hunterhut": return 4.1704f;
             case "port": return 3.4556f;
             case "barracks": return 2.1205f;
@@ -6649,7 +6652,8 @@ public class GameBootstrap : MonoBehaviour
             case "princess": return new Vector2(3.540f,3.974f);
             case "hospital": return new Vector2(5.382f,5.672f);
             case "sawmill": return new Vector2(5.005f,5.905f);
-            case "forge": case "cookhouse": return new Vector2(4.633f,4.043f);
+            case "forge": return new Vector2(4.633f,4.043f);
+            case "cookhouse": return new Vector2(4.600f,3.975f); // cookhouse v4: 9.20 x 7.95
             case "hunterhut": return new Vector2(5.126f,2.958f);
             case "port": return new Vector2(4.256f,5.314f);
             case "barracks": return new Vector2(3.583f,3.530f);
