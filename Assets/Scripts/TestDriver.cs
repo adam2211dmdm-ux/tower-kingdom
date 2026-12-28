@@ -263,6 +263,15 @@ public class TestDriver : MonoBehaviour
                         }
                     }
                 }
+                // 2026-12-28 (run 25): a bank or a rock is not a building, so the checks above let
+                // it through and the swordsman close-up came out as a grey wall. Sample the sight
+                // line against the ground itself, which is arithmetic, not a collider.
+                if(clear){
+                    for(int q=1;q<=4;q++){
+                        Vector3 sp=Vector3.Lerp(pos,look,q/5f);
+                        if(BattleManager.GroundHeightAt(sp.x,sp.z)>sp.y-0.15f){ clear=false; break; }
+                    }
+                }
                 if(clear) return pos;
             }
         }
@@ -2394,6 +2403,20 @@ public class TestDriver : MonoBehaviour
                       game.camOverridePos.z.ToString("F1")+" dist="+
                       Vector3.Distance(game.camOverridePos,mxC).ToString("F1")+" m");
             yield return new WaitForSeconds(0.8f);
+            // 2026-12-28 (run 25): the frame came out empty grass. Log where each character
+            // actually lands on screen and fail the check if any is off it, so this cannot be
+            // argued about from a picture again.
+            int mxOnScreen=0; string mxWhere="";
+            foreach(var g in mxGos){
+                if(g==null) continue;
+                Vector3 sp=game.Cam.WorldToScreenPoint(g.transform.position+Vector3.up*0.9f);
+                bool on=sp.z>0f&&sp.x>=0f&&sp.x<=Screen.width&&sp.y>=0f&&sp.y<=Screen.height;
+                if(on) mxOnScreen++;
+                mxWhere+=" ["+g.name+" screen="+sp.x.ToString("F0")+","+sp.y.ToString("F0")+" z="+sp.z.ToString("F1")+(on?" on":" OFF")+"]";
+            }
+            Debug.Log("[TKMX] onScreen="+mxOnScreen+"/"+mxGos.Count+mxWhere);
+            Check("all four style characters are on screen (on="+mxOnScreen+"/"+mxGos.Count+")"+mxWhere,
+                  mxGos.Count>0&&mxOnScreen==mxGos.Count);
             Capture("tk32-mixamo-beside-buildings");
             game.camOverride=mxOvSave;
             if(hudMx!=null) hudMx.SetActive(hudMxWas);
@@ -3037,6 +3060,14 @@ public class TestDriver : MonoBehaviour
         Check("buildings screen", game.CurrentScreen=="buildings");
         FontGlyphSweep("buildings");
         Capture("02h-buildings");
+        // 2026-12-28 (Kesho's icon): the gold store is on catalogue page 2, so the approved icon
+        // was never in a capture. Page to it, shoot it, and come back - the card reads
+        // Textures/icon_goldstore, which is the file the approved purple potion replaces.
+        Tap("BldNext");
+        yield return new WaitForSeconds(0.45f);
+        Capture("02h2-buildings-page2");
+        Tap("BldPrev");
+        yield return new WaitForSeconds(0.35f);
         game.ShowBuildingDetail("forge");
         yield return new WaitForSeconds(0.5f);
         Check("building detail screen", game.CurrentScreen=="buildingdetail");
@@ -3776,7 +3807,7 @@ Capture("05-battle-mid");
                 Vector3 up=u.transform.position;
                 Vector3 uLook;
                 game.camOverride=true;
-                game.camOverridePos=ClearCamSpot(up,new Vector3(0.35f,0f,-0.94f),3.0f,1.65f,out uLook);
+                game.camOverridePos=ClearCamSpot(up,new Vector3(0.35f,0f,-0.94f),4.2f,2.4f,out uLook);
                 game.camOverrideLook=uLook;
                 yield return new WaitForSeconds(0.4f);
                 Capture("tk32-unit-"+nm+"-close");
