@@ -1,0 +1,201 @@
+# NOTE: this file is the proof workflow, but it lives here, not in
+# .github/workflows, because the repository token in use carries the `repo`
+# scope only and GitHub refuses any workflow file write without `workflow`
+# scope ("refusing to allow a Personal Access Token to create or update
+# workflow"). Copy it to .github/workflows/proof-linux.yml - one paste in the
+# web UI, or `gh workflow` with a workflow-scoped token - and it takes over
+# from there. Nothing else about it changes.
+name: Tower Kingdom proof (Linux player)
+
+# Verification loop that does not depend on anyone's machine: build a Linux
+# player from THIS branch, run it twice under Xvfb (-tkTest -lang ar, then
+# -tkTest -lang en), keep both logs and every capture as artifacts.
+#
+# Activation: UNITY_EMAIL + UNITY_PASSWORD, same Personal-seat route as
+# build-android.yml (no .ulf / UNITY_LICENSE). NEVER cancel a running run: the
+# Personal seat leaks and the next activation fails.
+#
+# The player, not the editor, runs the proof: it is what ships, it needs no
+# licence at run time, and it cannot silently depend on an editor-only path.
+# Xvfb + Mesa llvmpipe supply the GL context (the run must NOT use -nographics:
+# every capture renders through the camera).
+on:
+  workflow_dispatch:
+    inputs:
+      languages:
+        description: "Languages to run, space separated"
+        required: true
+        default: "ar en"
+      proofArgs:
+        description: "Player args. -tkMapShot is what reaches RunProof31: TestDriver.Start checks the map-shot branch before the -tkTest walk, so RunProof31 (the [TKPROOF31] proof) only runs inside RunMapShot."
+        required: true
+        default: "-tkTest -tkMapShot"
+  push:
+    branches:
+      - 'instinct/fixes-*'
+
+permissions:
+  contents: read
+
+# One Unity seat per repo: serialise with any other Unity job, never cancel.
+concurrency:
+  group: tower-unity-seat
+  cancel-in-progress: false
+
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      # Private-repo standard runner: 2 vCPU / 8 GB RAM / 14 GB SSD. The Unity
+      # linux image is ~8 GB compressed, so free disk before pulling it.
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android \
+            /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" \
+            /usr/share/swift /usr/local/.ghcup || true
+          sudo apt-get clean || true
+          df -h /
+
+      - name: Overlay CI proof script
+        run: |
+          mkdir -p Assets/Editor
+          cp ci/CiProof.cs Assets/Editor/CiProof.cs
+          ls Assets/Editor/
+
+      - name: Cache Unity Library
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-6000.7.1f1-Linux-${{ hashFiles('Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-6000.7.1f1-Linux-
+
+      - name: Build Linux player
+        uses: game-ci/unity-builder@v6
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: .
+          unityVersion: 6000.7.1f1
+          targetPlatform: StandaloneLinux64
+          # Same generation pin as build-android.yml: 6000.7 publishes only gen 4.
+          containerRegistryImageVersion: '4'
+          versioning: None
+          buildMethod: CiProof.BuildLinux
+          customParameters: -tkOutput build/Linux/TowerKingdom.x86_64
+
+      - name: Show build output
+        if: always()
+        run: |
+          find build -maxdepth 3 -type f -exec ls -lh {} \; || echo "no build output"
+          df -h /
+
+      - name: Install player runtime and Xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            xvfb libgl1-mesa-dri libglx-mesa0 libglu1-mesa libxcursor1 \
+            libxrandr2 libxi6 libxinerama1 libpulse0 libnss3
+          sudo apt-get install -y --no-install-recommends libasound2t64 \
+            || sudo apt-get install -y --no-install-recommends libasound2
+
+      - name: Run proof (one run per language)
+        env:
+          LANGS: ${{ github.event.inputs.languages || 'ar en' }}
+          PROOF_ARGS: ${{ github.event.inputs.proofArgs || '-tkTest -tkMapShot' }}
+        run: |
+          set -u
+          mkdir -p proof
+          echo "proof args: $PROOF_ARGS"
+          if [ ! -x build/Linux/TowerKingdom.x86_64 ]; then
+            echo "::error::no Linux player at build/Linux/TowerKingdom.x86_64"
+            ls -R build | head -50 || true
+            exit 1
+          fi
+          for L in $LANGS; do
+            echo "=== proof run: -lang $L ==="
+            set +e
+            timeout 2400 xvfb-run -a -s "-screen 0 2048x932x24" \
+              env LIBGL_ALWAYS_SOFTWARE=1 \
+              ./build/Linux/TowerKingdom.x86_64 \
+                $PROOF_ARGS -lang "$L" -force-glcore \
+                -screen-width 2048 -screen-height 932 -screen-fullscreen 0 \
+                -logFile "$PWD/proof/proof-$L.log"
+            echo "player exit for $L: $?"
+            set -e
+            ls -l "proof/proof-$L.log" || echo "::warning::no log for $L"
+          done
+
+      - name: Collect logs and captures
+        if: always()
+        run: |
+          mkdir -p proof/captures
+          # TestDriver writes to Application.dataPath/../../screenshots, which for a
+          # player at build/Linux/ is build/screenshots. Take every png under it.
+          for d in $(find . -maxdepth 4 -type d -name screenshots); do
+            cp -v "$d"/*.png proof/captures/ 2>/dev/null || true
+          done
+          grep -h 'TKPROOF31' proof/proof-*.log > proof/proof31-lines.txt 2>/dev/null || true
+          grep -h 'TKTEST' proof/proof-*.log > proof/tktest-lines.txt 2>/dev/null || true
+          grep -h 'TKCHANNEL\|\[TK\] card\|\[TKCI\]' proof/proof-*.log > proof/build-lines.txt 2>/dev/null || true
+          total=$(cat proof/proof31-lines.txt 2>/dev/null | wc -l)
+          fails=$(grep -h 'TKPROOF31\] FAIL\|TKTEST\] FAIL' proof/proof-*.log 2>/dev/null | wc -l)
+          caps=$(ls proof/captures/*.png 2>/dev/null | wc -l)
+          {
+            echo "commit: ${{ github.sha }}"
+            echo "branch: ${{ github.ref_name }}"
+            echo "proof31 lines: $total"
+            echo "FAIL lines: $fails"
+            echo "captures: $caps"
+          } | tee proof/summary.txt
+          echo "--- proof31 FAIL lines ---"
+          grep -h 'TKPROOF31\] FAIL' proof/proof-*.log 2>/dev/null || echo "none"
+
+      - name: Upload proof logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: proof-logs-${{ github.run_number }}
+          path: |
+            proof/proof-ar.log
+            proof/proof-en.log
+            proof/proof31-lines.txt
+            proof/tktest-lines.txt
+            proof/build-lines.txt
+            proof/summary.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload proof captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: proof-captures-${{ github.run_number }}
+          path: proof/captures/*.png
+          if-no-files-found: warn
+          retention-days: 14
+
+      # Artifacts are uploaded first, so a failing proof still hands over its
+      # evidence. The gate is the FAIL count, not the player's exit code.
+      - name: Gate on proof result
+        if: always()
+        run: |
+          fails=$(grep -h 'TKPROOF31\] FAIL\|TKTEST\] FAIL' proof/proof-*.log 2>/dev/null | wc -l)
+          total=$(cat proof/proof31-lines.txt 2>/dev/null | wc -l)
+          if [ "$total" -eq 0 ]; then
+            echo "::error::no [TKPROOF31] lines: the player did not reach the proof walk"
+            exit 1
+          fi
+          if [ "$fails" -ne 0 ]; then
+            echo "::error::$fails proof FAIL lines"
+            exit 1
+          fi
+          echo "proof clean: $total lines, 0 FAIL"
