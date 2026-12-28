@@ -3709,7 +3709,7 @@ public class TestDriver : MonoBehaviour
             }
             // ===== catapult v2: a unit, so it is spawned through the real unit spawner =====
             {
-                var cdef=BattleManager.Get("catapult");
+                var cdef=UnitDef.Get("catapult");
                 Vector3 cp=ClearFxSpot()+new Vector3(0f,0f,12f);
                 var cu=game.battle.SpawnUnit(0,cdef,cp);
                 if(cu==null){
@@ -3770,7 +3770,7 @@ public class TestDriver : MonoBehaviour
                     toward=toward.normalized;
                     Vector3 spot=tp+toward*18f;
                     spot.y=BattleManager.GroundHeightAt(spot.x,spot.z);
-                    var shooter=game.battle.SpawnUnit(0,BattleManager.Get("catapult"),spot);
+                    var shooter=game.battle.SpawnUnit(0,UnitDef.Get("catapult"),spot);
                     if(shooter==null){
                         Debug.Log("[TKSHOT] could not spawn a catapult at "+spot.x.ToString("F1")+","+spot.z.ToString("F1"));
                         Check("the catapult spawns for the shot",false);
