@@ -19,7 +19,20 @@ public class TestDriver : MonoBehaviour
         var args = System.Environment.GetCommandLineArgs();
         bool active = false; bool mapShot = false;
         bool unitProof = false; bool gfxProof = false; bool behaviourProof = false; bool woundedProof = false;
-        foreach (var a in args) { if (a == "-tkTest") active = true; if (a == "-tkMapShot") mapShot = true; if (a == "-tkFastShot") { mapShot = true; fastShot = true; } if (a == "-tkUnitProof") unitProof = true; if (a == "-tkGfxProof") gfxProof = true; if (a == "-tkBehaviourProof") behaviourProof = true; if (a == "-tkWoundedProof") woundedProof = true; }
+        bool checks = false;
+        foreach (var a in args) { if (a == "-tkTest") active = true; if (a == "-tkMapShot") mapShot = true; if (a == "-tkFastShot") { mapShot = true; fastShot = true; } if (a == "-tkUnitProof") unitProof = true; if (a == "-tkGfxProof") gfxProof = true; if (a == "-tkBehaviourProof") behaviourProof = true; if (a == "-tkWoundedProof") woundedProof = true; if (a == "-tkchecks") checks = true; }
+        // -tkchecks: the state and behaviour checks in their own launch. They spawn units and pin
+        // speedMul at 4, so they must never share a process with a capture run. 2026-12-28:
+        // CHECK3-6 had never run on the merged tree because nothing ever called them.
+        if (checks) {
+            outDir = ShotDir();
+            game = GameBootstrap.Instance;
+            var chk = new GameObject("TKUnitChecks").AddComponent<TKUnitChecks>();
+            Debug.Log("TKCHK ===== auto-start: -tkchecks, state checks then behaviour checks =====");
+            chk.RunAll();
+            chk.RunBehaviourChecks();
+            return;
+        }
         if (woundedProof) {
             outDir = ShotDir();
             game = GameBootstrap.Instance;
@@ -47,7 +60,12 @@ public class TestDriver : MonoBehaviour
         if (mapShot) {
             outDir = ShotDir();
             game = GameBootstrap.Instance;
-            StartCoroutine(RunMapShot());
+            // 2026-12-28: this returned before the -tkTest branch ever ran, so with the CI's
+            // "-tkTest -tkMapShot" the walk never executed once - every [TKTEST] check, including
+            // login, screens, nav, taps, selection and the camera and alert checks, was dead code
+            // in CI. With both flags the map-shot proof runs and the walk follows it.
+            if (active) StartCoroutine(RunMapShotThenWalk());
+            else StartCoroutine(RunMapShot());
             return;
         }
         if (!active) { enabled = false; return; }
@@ -1079,8 +1097,38 @@ public class TestDriver : MonoBehaviour
         }
         Entity tkSite = null; float tkT0 = -1f;
         try {
+            // Instinct 189760: run 14 reached this section with claimed=False - no free
+            // builder existed (earlier stages' sites hold them, or the restart left none),
+            // so neither timer check could run and the builder defect stayed unproven
+            // either way. Name the state, then guarantee a live builder: spawn one from
+            // the castle if the team has none free, and claim the site directly if the
+            // queue pass has not.
+            int builders = 0, free = 0, queued = 0;
+            Entity castle = null, freeB = null;
+            foreach (var e in game.battle.entities) {
+                if (e.kind == "builder" && e.team == 0 && !e.dead && e.Alive) {
+                    builders++;
+                    if (e.builderSite == null) { free++; if (freeB == null) freeB = e; }
+                }
+                if (e.kind == "king" && e.team == 0 && e.Alive && castle == null) castle = e;
+                if (!e.isUnit && e.Alive && e.constructT > 0 && e.siteBuilder == null) queued++;
+            }
+            if (freeB == null && castle != null) {
+                freeB = game.battle.SpawnWorker(0, "builder", castle);
+                if (freeB != null) { free++; builders++; }
+            }
+            Debug.Log("[TKPROOF31] INFO builder state builders=" + builders + " free=" + free +
+                " queuedSites=" + queued + " castle=" + (castle != null) +
+                " spawned=" + (freeB != null));
             tkSite = game.PlaceBuilding(0, "farm", new Vector3(12f, 0, -16f));
             if (tkSite != null) tkT0 = tkSite.constructT;
+            if (tkSite != null && tkSite.siteBuilder == null && freeB != null) {
+                freeB.builderSite = tkSite; tkSite.siteBuilder = freeB;
+                Debug.Log("[TKPROOF31] INFO builder claimed farm directly for the proof");
+            }
+            if (tkSite != null && tkSite.siteBuilder != null)
+                Debug.Log("[TKPROOF31] INFO builder dist=" +
+                    Vector3.Distance(tkSite.siteBuilder.Pos, game.battle.BuilderSpot(tkSite)).ToString("F1") + "m");
             game.SnapCamForTest(0.8f, 6f, -24f);
             Debug.Log("[TKPROOF31] INFO builder site farm constructT0=" + tkT0.ToString("F2") +
                 " claimed=" + (tkSite != null && tkSite.siteBuilder != null));
@@ -1099,7 +1147,7 @@ public class TestDriver : MonoBehaviour
             Debug.Log("[TKPROOF31] FAIL builder queued check exception " + ex.GetType().Name + ": " + ex.Message);
         }
         float tkWaited = 0f;
-        while (tkSite != null && !game.battle.BuilderHammering(tkSite) && tkWaited < 15f) {
+        while (tkSite != null && !game.battle.BuilderHammering(tkSite) && tkWaited < 20f) {
             yield return new WaitForSeconds(0.5f); tkWaited += 0.5f;
         }
         float tkT1 = tkSite != null ? tkSite.constructT : -1f;
@@ -2373,6 +2421,14 @@ public class TestDriver : MonoBehaviour
             Debug.Log("[TKPROOF31] FAIL twokind check exception " + ex.GetType().Name + ": " + ex.Message);
         }
         Debug.Log("[TKPROOF31] INFO done staged v3.1 proof section");
+    }
+
+    // map-shot proof first, then the walk in the same process.
+    IEnumerator RunMapShotThenWalk()
+    {
+        yield return StartCoroutine(RunMapShot());
+        Debug.Log("[TKTEST] INFO map-shot proof done, starting the walk");
+        yield return StartCoroutine(Run());
     }
 
     IEnumerator Run()

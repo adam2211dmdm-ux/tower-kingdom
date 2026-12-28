@@ -2307,19 +2307,47 @@ public class GameBootstrap : MonoBehaviour
         bool idleLive=!BuildingIdle.OptsOut(kind,isGate);
         int idleKept=0;
         var sources=new List<MeshRenderer>();
+        var all=new List<MeshRenderer>();
         foreach(var r in go.GetComponentsInChildren<MeshRenderer>(true)){
             if(r==null||!r.enabled||!r.gameObject.activeInHierarchy) continue;
             var mf=r.GetComponent<MeshFilter>();
             if(mf==null||mf.sharedMesh==null) continue;
             if(r.sharedMaterials.Length==0) continue;
-            // A part BuildingIdle really drives stays its own renderer: merging it into the
-            // combined mesh would freeze the motion (the combined mesh is what is drawn, the
-            // original renderer is only disabled). WillDrive mirrors Build exactly and the
-            // opt-out kinds (wall, gate, tower) still merge everything, so nothing is kept live
-            // for a motion that will not happen.
-            if(idleLive&&BuildingIdle.WillDrive(r)){ idleKept++; continue; }
+            all.Add(r);
+        }
+        // A part BuildingIdle really drives stays its own renderer: merging it into the
+        // combined mesh would freeze the motion (the combined mesh is what is drawn, the
+        // original renderer is only disabled). WillDrive mirrors Build exactly and the
+        // opt-out kinds (wall, gate, tower) still merge everything, so nothing is kept live
+        // for a motion that will not happen.
+        // Instinct 189760 cap: the barracks model names 23 of its 26 renderers after idle
+        // words, so the rule kept 23 live and merged 3 - that building stayed a pile of draw
+        // calls and its combine bought nothing. Keep the parts the model marks Anim_ (the
+        // author's explicit intent) first, then legacy word-table matches, up to MaxIdleLive;
+        // everything past the cap merges as static geometry. A capped part keeps its
+        // BuildingIdle motion but its renderer is disabled, so nothing is drawn from it.
+        const int MaxIdleLive=8;
+        var keepLive=new HashSet<MeshRenderer>();
+        int idleWant=0;
+        if(idleLive){
+            foreach(var r in all) if(BuildingIdle.WillDrive(r)) idleWant++;
+            foreach(var r in all){
+                if(keepLive.Count>=MaxIdleLive) break;
+                if(r.gameObject.name.StartsWith("Anim_",System.StringComparison.OrdinalIgnoreCase)
+                    &&BuildingIdle.WillDrive(r)) keepLive.Add(r);
+            }
+            foreach(var r in all){
+                if(keepLive.Count>=MaxIdleLive) break;
+                if(!keepLive.Contains(r)&&BuildingIdle.WillDrive(r)) keepLive.Add(r);
+            }
+        }
+        foreach(var r in all){
+            if(keepLive.Contains(r)){ idleKept++; continue; }
             sources.Add(r);
         }
+        if(idleWant>idleKept)
+            Debug.Log("[TKCOMBINE] cap "+kind+" keeps "+idleKept+" of "+idleWant+
+                " live (limit "+MaxIdleLive+")");
         if(sources.Count<=1) return;
         string key=kind+"|"+civ+"|"+team;
         List<CombinedGroup> groups;
@@ -2609,10 +2637,13 @@ public class GameBootstrap : MonoBehaviour
             float variation;
             float gy = BattleManager.GroundUnderFootprint(pos.x,pos.z,hx,hz,out variation);
             go.transform.position = new Vector3(pos.x,gy,pos.z);
-            if(variation>0.35f)
-                Debug.Log("[TKGROUND] "+kind+" team "+team+" at ("+pos.x.ToString("0.0")+","+pos.z.ToString("0.0")
-                    +") footprint "+hx.ToString("0.0")+"x"+hz.ToString("0.0")+" m: ground moves "
-                    +variation.ToString("0.00")+" m, so the uphill side is buried by that much. Sitting at the low corner.");
+            // 2026-12-28: this printed only above 0.35 m, so a silent log proved nothing about
+            // ground contact - the survey could not tell "flat everywhere" from "never ran".
+            // Every placement prints its line now; the threshold only decides the wording.
+            Debug.Log("[TKGROUND] "+kind+" team "+team+" at ("+pos.x.ToString("0.0")+","+pos.z.ToString("0.0")
+                +") footprint "+hx.ToString("0.0")+"x"+hz.ToString("0.0")+" m: ground moves "
+                +variation.ToString("0.00")+" m"
+                +(variation>0.35f?", so the uphill side is buried by that much. Sitting at the low corner.":", inside the 0.35 m tolerance."));
         }
         bm.entities.Add(e);
     }
@@ -8480,11 +8511,40 @@ public static class PreviewRenderer
         cam.backgroundColor=new Color(0f,0f,0f,0f); cam.farClipPlane=20f; cam.nearClipPlane=0.1f;
         if(cardMode){ cam.orthographic=true; cam.orthographicSize=1.0f; }
         else cam.fieldOfView=38f;
+        // Instinct 189760: the preview must contain the model and nothing
+        // else. Card renders of the five dark-civ units, hero-dark and the
+        // four event cards, plus every one of the 18 buildings, came back
+        // with an OPAQUE teal background (19,77,86 - sea water) behind a
+        // correctly fitted subject: 27 alpha-bbox reads at h=w=ground=100%
+        // and the contact sheets show water filling the cell, while the
+        // light-civ cards on the same camera measured clean 78%/88%.
+        // The stage stands at x=200 to keep clear of the map, so the sea
+        // is not meant to be in frustum at all; rather than depend on that,
+        // the preview renders on its own layer and the camera culls to it.
+        // Whatever else the scene holds - sea, river, fog quad - is out of
+        // frame by construction and the clear colour stays transparent.
+        const int PreviewLayer=30;
+        foreach(var t in stage.GetComponentsInChildren<Transform>(true))
+            t.gameObject.layer=PreviewLayer;
+        cam.cullingMask=1<<PreviewLayer;
         int rtSize=cardMode?512:560;
         rt=new RenderTexture(rtSize,rtSize,24,RenderTextureFormat.ARGB32);
         cam.targetTexture=rt;
         cam.Render();
         cam.targetTexture=null;
+        // Corner probe: a transparent background reads alpha 0. If anything
+        // ever paints the frame again, this names the model and the colour
+        // instead of the proof silently reading 100% on a clean fit.
+        var probe=new Texture2D(1,1,TextureFormat.RGBA32,false);
+        RenderTexture.active=rt;
+        probe.ReadPixels(new Rect(1,1,1,1),0,0);
+        probe.Apply();
+        RenderTexture.active=null;
+        var bgc=probe.GetPixel(0,0);
+        if(bgc.a>0.02f)
+            Debug.LogWarning("[TK] card bg "+modelName+" corner alpha="+bgc.a.ToString("F2")+
+                " rgb="+bgc.r.ToString("F2")+","+bgc.g.ToString("F2")+","+bgc.b.ToString("F2"));
+        Object.Destroy(probe);
         Object.DestroyImmediate(stage);
         cache[ckey]=rt;
         return rt;

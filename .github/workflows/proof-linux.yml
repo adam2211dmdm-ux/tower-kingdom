@@ -110,6 +110,14 @@ jobs:
           sudo apt-get install -y --no-install-recommends libasound2t64 \
             || sudo apt-get install -y --no-install-recommends libasound2
 
+      # Three passes on the same build, because they must not share a process:
+      #   -tkTest -tkMapShot  per language: the map-shot proof AND (since 2026-12-28) the walk.
+      #                       Until that day Start() returned after the map-shot branch, so the
+      #                       whole walk - login, screens, nav, taps, selection, camera, alerts -
+      #                       never ran in CI at all.
+      #   -tkchecks           once: the state checks (CHECK1-2 with the [TKGROUND] survey) and the
+      #                       behaviour checks (CHECK3-6). They spawn units and pin speedMul at 4,
+      #                       so they would wreck every capture in the passes above.
       - name: Run proof (one run per language)
         env:
           LANGS: ${{ github.event.inputs.languages || 'ar en' }}
@@ -143,6 +151,21 @@ jobs:
             set -e
             ls -l "proof/proof-$L.log" || echo "::warning::no log for $L"
           done
+          # the behaviour/state checks, once, in their own launch
+          echo "=== proof run: -tkchecks ==="
+          set +e
+          set -o pipefail
+          timeout 1200 xvfb-run -a -s "-screen 0 2048x932x24" \
+            env LIBGL_ALWAYS_SOFTWARE=1 \
+            ./build/Linux/TowerKingdom.x86_64 \
+              -tkchecks -lang ar -force-glcore \
+              -screen-width 2048 -screen-height 932 -screen-fullscreen 0 \
+              -logFile - 2>&1 | tee "proof/checks.log"
+          rcc=${PIPESTATUS[0]}
+          set +o pipefail
+          echo "player exit for -tkchecks: $rcc"
+          set -e
+          ls -l "proof/checks.log" || echo "::warning::no checks log"
 
       - name: Collect logs and captures
         if: always()
@@ -156,14 +179,19 @@ jobs:
           grep -h 'TKPROOF31' proof/proof-*.log > proof/proof31-lines.txt 2>/dev/null || true
           grep -h 'TKTEST' proof/proof-*.log > proof/tktest-lines.txt 2>/dev/null || true
           grep -h 'TKCHANNEL\|\[TK\] card\|\[TKCI\]' proof/proof-*.log > proof/build-lines.txt 2>/dev/null || true
+          grep -h 'TKCHK\|TKGROUND\|\[TKTEST\]' proof/*.log > proof/checks-lines.txt 2>/dev/null || true
           total=$(cat proof/proof31-lines.txt 2>/dev/null | wc -l)
           fails=$(grep -h 'TKPROOF31\] FAIL\|TKTEST\] FAIL' proof/proof-*.log 2>/dev/null | wc -l)
+          chk=$(grep -h 'TKCHK' proof/checks.log 2>/dev/null | wc -l)
+          chkf=$(grep -h 'TKCHK.*FAIL' proof/checks.log 2>/dev/null | wc -l)
           caps=$(ls proof/captures/*.png 2>/dev/null | wc -l)
           {
             echo "commit: ${{ github.sha }}"
             echo "branch: ${{ github.ref_name }}"
             echo "proof31 lines: $total"
             echo "FAIL lines: $fails"
+            echo "TKCHK lines: $chk"
+            echo "TKCHK FAIL lines: $chkf"
             echo "captures: $caps"
           } | tee proof/summary.txt
           echo "--- proof31 FAIL lines ---"
@@ -181,6 +209,8 @@ jobs:
             proof/tktest-lines.txt
             proof/build-lines.txt
             proof/summary.txt
+            proof/checks.log
+            proof/checks-lines.txt
           if-no-files-found: warn
           retention-days: 14
 
@@ -204,8 +234,18 @@ jobs:
             echo "::error::no [TKPROOF31] lines: the player did not reach the proof walk"
             exit 1
           fi
+          chk=$(grep -h 'TKCHK' proof/checks.log 2>/dev/null | wc -l)
+          chkf=$(grep -h 'TKCHK.*FAIL' proof/checks.log 2>/dev/null | wc -l)
+          if [ "$chk" -eq 0 ]; then
+            echo "::error::no TKCHK lines: the -tkchecks pass did not run"
+            exit 1
+          fi
           if [ "$fails" -ne 0 ]; then
             echo "::error::$fails proof FAIL lines"
             exit 1
           fi
-          echo "proof clean: $total lines, 0 FAIL"
+          if [ "$chkf" -ne 0 ]; then
+            echo "::error::$chkf behaviour/state CHECK failures"
+            exit 1
+          fi
+          echo "proof clean: $total lines, 0 FAIL, checks $chk lines 0 FAIL"
