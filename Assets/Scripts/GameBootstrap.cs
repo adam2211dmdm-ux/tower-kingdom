@@ -270,6 +270,9 @@ public class GameBootstrap : MonoBehaviour
     System.Collections.Generic.List<Text> gemsTexts = new System.Collections.Generic.List<Text>(); // kit v2: gems pill refreshes like coins (was born-value only)
     Text timerText, bannerText;
     float bannerT, shakeT, shakeAmp, shakeDur=0.45f;
+    // Menu-side short-gold signal: the gold pill turns red for 0.9 s after an upgrade attempt
+    // the player cannot pay for, then reverts. Battle keeps its own per-cell cantRedUntil.
+    float menuCoinsRedUntil;
     bool paused;
     int trophies, coins, gems;
     string currentScreen = "home";
@@ -2634,7 +2637,15 @@ public class GameBootstrap : MonoBehaviour
             knightCards--; // بطاقة تطوير الفارس الخاص: free upgrade
             PlayerPrefs.SetInt("knightCards",knightCards);
         } else {
-            if(coins<cost){ AudioManager.PlayId("ui_error"); return false; }
+            if(coins<cost){
+                // Adam 2026-12-28: the upgrade button stays enabled below the cap so the attempt
+                // can speak for itself. The menu gold pill goes red for 0.9 s and reverts; no
+                // banner in the menus, and nothing about the wallet changes.
+                menuCoinsRedUntil=Time.time+0.9f;
+                AudioManager.PlayId("ui_error");
+                RefreshCivUi();
+                return false;
+            }
             coins-=cost;
         }
         PlayerPrefs.SetInt("lvl_"+playerCiv+"_"+kind,lvl+1);
@@ -3789,7 +3800,11 @@ public class GameBootstrap : MonoBehaviour
             for(int i=0;i<defs.Length;i++) roster+=(i>0?"  •  ":"")+defs[i].Name;
             UiFactory.SetText(howText2,roster);
         }
-        foreach(var t in coinsTexts) if(t!=null) UiFactory.SetText(t,coins.ToString());
+        bool menuCoinsRed=Time.time<menuCoinsRedUntil;
+        foreach(var t in coinsTexts) if(t!=null){
+            UiFactory.SetText(t,coins.ToString());
+            t.color=menuCoinsRed?UiFactory.Red:C_Text; // the pill is the only signal in the menus
+        }
         foreach(var t in gemsTexts) if(t!=null) UiFactory.SetText(t,gems.ToString());
         // v3.9: the trophy slot was built once and never rewritten, so a win or a loss left the
         // old number on the bar until the app restarted. Same shape as the coin slot above.
@@ -3833,7 +3848,9 @@ public class GameBootstrap : MonoBehaviour
             if(cardUpgrades[i]!=null) UiFactory.SetText(cardUpgrades[i],
                 lvl>=5 ? "" : UpgradeCost(lvl).ToString());
             if(cardUpgradeCoin[i]!=null) cardUpgradeCoin[i].SetActive(lvl<5);
-            if(cardUpgradeBtns[i]!=null) cardUpgradeBtns[i].interactable = lvl<5 && coins>=UpgradeCost(lvl);
+            // Level is the only lock: with gold short the tap must still land, so the attempt
+            // can turn the pill red (and a free knight card is usable with no gold at all).
+            if(cardUpgradeBtns[i]!=null) cardUpgradeBtns[i].interactable = lvl<5;
         }
         int klvl=LevelOfKind(playerCiv,"king");
         if(kingCardPreview!=null){
@@ -3856,7 +3873,8 @@ public class GameBootstrap : MonoBehaviour
         if(kingUpgradeText!=null) UiFactory.SetText(kingUpgradeText,
             klvl>=5 ? "" : UpgradeCost(klvl).ToString());
         if(kingUpgradeCoin!=null) kingUpgradeCoin.SetActive(klvl<5);
-        if(kingUpgradeBtn!=null) kingUpgradeBtn.interactable = klvl<5 && coins>=UpgradeCost(klvl);
+        // Same rule on the king card: max level is the only thing that disables him.
+        if(kingUpgradeBtn!=null) kingUpgradeBtn.interactable = klvl<5;
     }
 
     public void ShowUnitDetail(int idx)
@@ -7450,6 +7468,7 @@ public class GameBootstrap : MonoBehaviour
             for(int i=0;i<cantRedUntil.Length;i++)
                 if(cantRedUntil[i]>0f && Time.time<cantRedUntil[i]+0.2f){ RefreshBattleHud(); break; }
         }
+        if(menuCoinsRedUntil>0f&&Time.time>=menuCoinsRedUntil){ menuCoinsRedUntil=0f; RefreshCivUi(); }
         if(bannerT>0){ bannerT-=Time.deltaTime; if(bannerT<=0&&bannerText!=null) bannerText.gameObject.SetActive(false); }
         if(alertT>0){
             alertT-=Time.deltaTime;
