@@ -8117,10 +8117,21 @@ public static class PreviewRenderer
                 // 189405), width guard 92% = 1.84 m either way. up
                 // is only for the record of the projection axes;
                 // extents above are its result.
-                if(up.y>0f&&projH>0.01f&&projW>0.01f){
+                // A degenerate measurement (renderers off, bounds not posed yet) used to pass the
+                // 0.01 guard and scale the model by 1.56/0.011 = 142x, which filled the 512 frame:
+                // the proof read 27 cards and buildings as h=100 w=100 ground=100. Both axes must
+                // now be real, and k has a ceiling. A degenerate measure skips the fit and names
+                // itself under [TK], so the next run says which model instead of blowing it up.
+                const float MinFitAxis=0.2f, MaxFitUp=8f;
+                if(up.y>0f&&projH>MinFitAxis&&projW>MinFitAxis){
                     float k=Mathf.Min(cardFill*2.0f/projH,1.84f/projW);
+                    if(k>MaxFitUp) k=MaxFitUp;
                     model.transform.localScale*=k;
                     mbc=measureC();
+                } else {
+                    Debug.LogWarning("[TK] card fit skipped "+modelName+" projH="+
+                        projH.ToString("F3")+" projW="+projW.ToString("F3")+
+                        " min="+MinFitAxis+" - degenerate bounds, rendered at authored scale");
                 }
                 if(mbc!=null){
                     var b=mbc.Value;
