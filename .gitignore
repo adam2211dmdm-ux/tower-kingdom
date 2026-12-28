@@ -1,0 +1,40 @@
+# Unity generated folders - must never be committed
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+[Mm]emoryCaptures/
+[Rr]ecordings/
+
+# Asset meta files must be committed, so nothing here may exclude Assets/
+!/[Aa]ssets/**/*.meta
+
+# Build outputs
+*.apk
+*.aab
+*.unitypackage
+*.idsig
+
+# Signing material and secrets - never in a repo
+*.keystore
+*.jks
+*.env
+*.p12
+*.pem
+
+# IDE and OS noise
+.vs/
+.idea/
+.vscode/
+*.csproj
+*.sln
+*.user
+.DS_Store
+Thumbs.db
+
+# Crash and diagnostics
+sysinfo.txt
+crashlytics-build.properties

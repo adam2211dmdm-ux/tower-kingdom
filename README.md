@@ -1,0 +1,38 @@
+# Tower Kingdom — GitHub cloud build
+
+Private repo carries only: `.github/workflows/build-android.yml` + `ci/CiBuild.cs`
++ `.gitignore` + this README. The Unity project ships as a **Release asset**
+`TowerKingdom-project.zip` in this same private repo; the workflow downloads it
+with the built-in `GITHUB_TOKEN`, overlays `ci/CiBuild.cs`, builds Android
+IL2CPP arm64 via GameCI (Unity 6000.7.1f1), uploads the APK as an artifact.
+
+Why not push the project: the Muse GitHub connector snapshot push is UTF-8
+only, max 2000 files / 16 MiB, and no other auth route is allowed
+(no PAT / gh login / tokens in chat). Release assets accept up to 2 GB and are
+uploaded through the GitHub website.
+
+## Secrets (Adam sets them himself, only on the official repo page, never in chat)
+
+Repo → **Settings** → **Secrets and variables** → **Actions** →
+**New repository secret**, for each of:
+
+- `UNITY_EMAIL` — Unity account email
+- `UNITY_PASSWORD` — Unity account password
+- `ANDROID_KEYSTORE_BASE64` — base64 of tower_kingdom.keystore (optional;
+  without it the build uses debug signing and will NOT install over v3.0)
+- `ANDROID_KEYSTORE_PASS` — keystore password (optional, pairs with above)
+
+No `UNITY_LICENSE` / `.ulf`: GameCI activates a Personal seat by
+email/password; the first run's log decides (seat taken, or credentials/2FA
+rejection → then a dedicated Unity build account, not a .ulf hunt).
+
+## Each build
+
+1. Upload a fresh `TowerKingdom-project.zip` as a Release asset (new tag,
+   e.g. `project-v2`) via the GitHub website.
+2. Actions tab → **Build Tower Kingdom Android** → Run workflow →
+   version / versionCode / releaseTag.
+3. **Never cancel a running run** — the Unity Personal seat leaks and the
+   next build fails activation.
+4. APK appears as a run artifact. Proof gate unchanged: Instinct reviews
+   proof, Adam approves, only then is an APK delivered to Adam.
