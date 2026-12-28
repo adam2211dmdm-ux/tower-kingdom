@@ -236,6 +236,33 @@ public class TestDriver : MonoBehaviour
     // given, then the opposite and the two sides, each once nearer and once higher, and falls back
     // to a steep high angle no wall can block. All arithmetic on the entity list - no colliders,
     // so it cannot miss for want of a physics body.
+    // 2026-12-28 (Kesho, run 28): a fixed capture distance is how a 0.6 m flash got photographed from
+    // 3.6 m and a 15 m mine from 15 m, inside its own scenery. Distance is derived from the subject's
+    // measured size so it fills a stated share of the frame, and the frame span is measured back in
+    // pixels, so "too small in frame" is a number in the log rather than an opinion after the fact.
+    float CamDistForSize(float worldSize,float fill=0.40f)
+    {
+        float fov=game.Cam!=null?game.Cam.fieldOfView:52f;
+        float half=Mathf.Tan(fov*0.5f*Mathf.Deg2Rad);
+        return Mathf.Clamp(worldSize/(2f*half*Mathf.Max(0.05f,fill)),1.2f,60f);
+    }
+    // put the camera where the subject fills `fill` of the frame height, looking at it
+    void FrameFx(Vector3 at,float worldSize,float fill=0.40f)
+    {
+        float d=CamDistForSize(worldSize,fill);
+        Vector3 dir=new Vector3(0.35f,0f,-0.94f).normalized;
+        game.camOverride=true;
+        game.camOverridePos=at+dir*d+Vector3.up*(d*0.28f);
+        game.camOverrideLook=at+Vector3.up*(worldSize*0.25f);
+    }
+    float ScreenSpanPx(Bounds b)
+    {
+        if(game.Cam==null) return 0f;
+        Vector3 lo=game.Cam.WorldToScreenPoint(b.center-Vector3.up*b.extents.y);
+        Vector3 hi=game.Cam.WorldToScreenPoint(b.center+Vector3.up*b.extents.y);
+        if(lo.z<=0f||hi.z<=0f) return -1f;
+        return Mathf.Abs(hi.y-lo.y);
+    }
     static Renderer[] _sightRs; static float _sightT=-99f;
     // Is anything drawn between the camera and the subject? Terrain, water and sky are skipped by
     // size, effects and the subject's own parts by name, and the samples stop short of the target.
@@ -3539,6 +3566,9 @@ public class TestDriver : MonoBehaviour
                            scrP.y>Screen.height*0.15f&&scrP.y<Screen.height*0.85f;
                 Check("the hit point is in frame for the captures (screen "+scrP.x.ToString("F0")+","+
                       scrP.y.ToString("F0")+" of "+Screen.width+"x"+Screen.height+")",onScr);
+                FrameFx(p,maxDim); yield return null;
+                Debug.Log("[TKSFX] capture camera "+Vector3.Distance(game.camOverridePos,p).ToString("F2")+
+                          " m from a "+maxDim.ToString("F2")+" m effect, span "+ScreenSpanPx(wb).ToString("F0")+" px");
                 inst.SetFreeze(0.5f/6f); yield return null; Capture("fx-swordhit-frame1-flash");
                 inst.SetFreeze(1.5f/6f); yield return null; Capture("fx-swordhit-frame2-peak");
                 inst.SetFreeze(5.5f/6f); yield return null; Capture("fx-swordhit-frame6-end");
@@ -3580,6 +3610,9 @@ public class TestDriver : MonoBehaviour
                     Check("the hot core is gone by frame 6 and the flash cards are not (hot="+hot6+
                           ", cards="+card6+") at frame 6.5",hot6==0&&card6==3);
                     Check("the flash cards are still drawn at frame 8 ("+card8+")",card8==3);
+                    FrameFx(p,hMax,0.45f); yield return null;
+                    Debug.Log("[TKHFX] capture camera "+Vector3.Distance(game.camOverridePos,p).ToString("F2")+
+                              " m from a "+hMax.ToString("F2")+" m effect, span "+ScreenSpanPx(hb).ToString("F0")+" px");
                     hf.SetFreeze(0.5f/10f); yield return null; Capture("fx-hitflash-frame1");
                     hf.SetFreeze(1.5f/10f); yield return null; Capture("fx-hitflash-frame2-peak");
                     hf.SetFreeze(5.5f/10f); yield return null; Capture("fx-hitflash-frame6");
@@ -3692,11 +3725,30 @@ public class TestDriver : MonoBehaviour
                 var hudM=GameObject.Find("BattleHud");
                 bool hudMWas=hudM!=null&&hudM.activeSelf;
                 if(hudM!=null) hudM.SetActive(false);
+                // the biggest five objects, so "the extra comes from scenery inside the asset" is a
+                // list of names and sizes rather than a guess
+                if(mk[mi]=="port"||mk[mi]=="goldmine"||mk[mi]=="knighthall"){
+                    var objs=new List<System.Tuple<float,string>>();
+                    foreach(var r in mroot.GetComponentsInChildren<Renderer>(true)){
+                        if(r==null) continue;
+                        var rb=r.bounds.size;
+                        objs.Add(System.Tuple.Create(Mathf.Max(rb.x,Mathf.Max(rb.y,rb.z)),r.gameObject.name));
+                    }
+                    objs.Sort((x,y)=>y.Item1.CompareTo(x.Item1));
+                    string top="";
+                    for(int k=0;k<Mathf.Min(5,objs.Count);k++)
+                        top+=(k>0?", ":"")+objs[k].Item2+" "+objs[k].Item1.ToString("F2")+"m";
+                    Debug.Log("[TKMODEL] "+mk[mi]+" biggest objects: "+top);
+                }
+                float mSize=Mathf.Max(mXm,Mathf.Max(mHm,mZm));
+                float mDist=Mathf.Max(6f,mSize*1.15f+2f);
                 Vector3 mLook;
                 game.camOverride=true;
-                game.camOverridePos=ClearCamSpot(mp,new Vector3(0.3f,0f,-0.95f),15f,6.5f,out mLook);
+                game.camOverridePos=ClearCamSpot(mp,new Vector3(0.3f,0f,-0.95f),mDist,mDist*0.42f,out mLook);
                 game.camOverrideLook=mLook;
                 yield return new WaitForSeconds(0.4f);
+                Debug.Log("[TKMODEL] "+mk[mi]+" closeup at "+mDist.ToString("F1")+" m for a "+
+                          mSize.ToString("F1")+" m subject");
                 Capture("tk32-"+mk[mi]+"-closeup");
                 if(hudM!=null) hudM.SetActive(hudMWas);
                 game.camOverride=false;
@@ -3842,6 +3894,9 @@ public class TestDriver : MonoBehaviour
                                 Check("the catapult impact is siege scale (max dimension "+ciMax.ToString("F2")+" m)",
                                       ciMax>1f&&ciMax<8f);
                                 Check("the catapult impact sits on the landing point (error "+ciErr.ToString("F3")+" m)",ciErr<0.01f);
+                                FrameFx(tp+Vector3.up*0.6f,ciMax,0.55f); yield return null;
+                                Debug.Log("[TKCI] capture camera "+Vector3.Distance(game.camOverridePos,tp).ToString("F2")+
+                                          " m from a "+ciMax.ToString("F2")+" m effect, span "+ScreenSpanPx(cib).ToString("F0")+" px");
                                 ci.SetFreeze(0.5f/36f); yield return null; Capture("fx-catapult-impact-frame1");
                                 ci.SetFreeze(15.5f/36f); yield return null; Capture("fx-catapult-impact-frame16");
                                 ci.SetFreeze(35.5f/36f); yield return null; Capture("fx-catapult-impact-frame36");
