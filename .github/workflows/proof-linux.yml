@@ -116,13 +116,20 @@ jobs:
           for L in $LANGS; do
             echo "=== proof run: -lang $L ==="
             set +e
+            set -o pipefail
+            # -logFile - sends the player log to stdout, so every line lands in the
+            # step log AS IT HAPPENS: a hang is then visible on the run page instead
+            # of hidden in a file that only exists on the runner. tee keeps the file
+            # for the artifact; PIPESTATUS keeps the player's own exit code.
             timeout 2400 xvfb-run -a -s "-screen 0 2048x932x24" \
               env LIBGL_ALWAYS_SOFTWARE=1 \
               ./build/Linux/TowerKingdom.x86_64 \
                 $PROOF_ARGS -lang "$L" -force-glcore \
                 -screen-width 2048 -screen-height 932 -screen-fullscreen 0 \
-                -logFile "$PWD/proof/proof-$L.log"
-            echo "player exit for $L: $?"
+                -logFile - 2>&1 | tee "proof/proof-$L.log"
+            rc=${PIPESTATUS[0]}
+            set +o pipefail
+            echo "player exit for $L: $rc"
             set -e
             ls -l "proof/proof-$L.log" || echo "::warning::no log for $L"
           done
