@@ -7006,6 +7006,14 @@ public static class HitFx
             SwordHitFx.Spawn(pos,shD);
             HitFlashFx.Spawn(pos,shD);   // hit flash v3 (approved 191389) carries the flash now
         }
+        // arrow hit v4 (Echo, approved 191422): the arrow impact, replacing the pooled arrow-type
+        // particles for that class only. Type 1 is archer, magic archer and the princess tower, and
+        // an arrow lands on units and buildings alike, so this is not gated on isUnit.
+        if(t==1){
+            var arCam=Camera.main;
+            float arD=arCam!=null?Vector3.Distance(arCam.transform.position,pos):8f;
+            ArrowHitFx.Spawn(pos,arD);
+        }
         if(dmg>0) drv.PopLabel(pos+Vector3.up*0.35f, dmg>=1000?"999+":num[dmg],
                                 playerSide?new Color(1f,0.45f,0.4f):new Color(1f,0.92f,0.55f));
         SoundFx.PlayHit(typeName[t]);

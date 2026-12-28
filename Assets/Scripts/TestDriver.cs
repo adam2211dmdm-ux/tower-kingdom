@@ -3645,6 +3645,50 @@ public class TestDriver : MonoBehaviour
                 if(hf2!=null) hf2.Stop();
                 Check("the sword hit no longer draws its own flash card",inst!=null&&inst.OwnFlashDisabled);
             }
+            // ===== arrow hit v4 (Echo, approved 191422): the arrow impact =====
+            // 18 frames at 60 fps. Pinned at the dust peak (frame 8) and at the last frame, and shot
+            // twice: framed for the shape, and from the real gameplay camera for readability.
+            {
+                ArrowHitFx.ResetCounters();
+                var ah=ArrowHitFx.Spawn(p,3f,7.5f/18f);
+                int ahParts=ah!=null?ah.PartCount:0;
+                Debug.Log("[TKAH] LOD0 parts="+ahParts+" dust="+(ah!=null?ah.DustCount:-1)+
+                          " clumps="+(ah!=null?ah.ClumpCount:-1)+
+                          " (the asset ships 27: 6 dust cards, 6 mound clumps, 15 dirt clumps)");
+                Check("the arrow hit LOD0 carries all 27 Anim_ parts (found "+ahParts+")",ahParts==27);
+                if(ah!=null){
+                    var ab=ah.WorldBounds();
+                    float ahMax=Mathf.Max(ab.size.x,Mathf.Max(ab.size.y,ab.size.z));
+                    float ahErr=Vector3.Distance(ah.transform.position,p);
+                    Debug.Log("[TKAH] world bounds "+ab.size.x.ToString("F2")+" x "+ab.size.y.ToString("F2")+
+                              " x "+ab.size.z.ToString("F2")+" m, hit-point error "+ahErr.ToString("F3")+" m");
+                    Check("the arrow hit is arrow-scale, not a boulder (max dimension "+ahMax.ToString("F2")+" m)",
+                          ahMax>0.2f&&ahMax<2.5f);
+                    Check("the arrow hit sits on the hit point (error "+ahErr.ToString("F3")+" m)",ahErr<0.01f);
+                    FrameFx(p,ahMax,0.45f); yield return null;
+                    Debug.Log("[TKAH] framed camera "+Vector3.Distance(game.camOverridePos,p).ToString("F2")+
+                              " m from a "+ahMax.ToString("F2")+" m effect, span "+ScreenSpanPx(ab).ToString("F0")+" px");
+                    ah.SetFreeze(0.5f/18f); yield return null; Capture("fx-arrowhit-frame1");
+                    ah.SetFreeze(7.5f/18f); yield return null; Capture("fx-arrowhit-frame8-peak");
+                    ah.SetFreeze(17.5f/18f); yield return null; Capture("fx-arrowhit-frame18-end");
+                    game.camOverride=false;
+                    game.SnapCamForTest(1.0f,p.x,p.z);
+                    yield return new WaitForSeconds(0.2f);
+                    ah.SetFreeze(7.5f/18f);
+                    Debug.Log("[TKAH] gameplay camera "+Vector3.Distance(game.Cam.transform.position,p).ToString("F1")+
+                              " m from the effect, span "+ScreenSpanPx(ab).ToString("F0")+" px");
+                    yield return null; Capture("fx-arrowhit-gameplay-camera");
+                    ah.Stop();
+                }
+                var ah1=ArrowHitFx.Spawn(p,10f,0.5f);
+                var ah2=ArrowHitFx.Spawn(p,20f,0.5f);
+                Debug.Log("[TKAH] LOD1 parts="+(ah1!=null?ah1.PartCount:-1)+" LOD2 parts="+
+                          (ah2!=null?ah2.PartCount:-1)+" (the asset ships 22 and 11)");
+                Check("the arrow hit LODs match the asset (LOD1 22, LOD2 11)",
+                      ah1!=null&&ah2!=null&&ah1.PartCount==22&&ah2.PartCount==11);
+                if(ah1!=null) ah1.Stop();
+                if(ah2!=null) ah2.Stop();
+            }
             // the timeline is 0.1 s by contract; the clock is what proves it here
             var live=SwordHitFx.Spawn(p+Vector3.up*0.9f,3f);
             float tSpawn=Time.time; float lifeMs=-1f;
