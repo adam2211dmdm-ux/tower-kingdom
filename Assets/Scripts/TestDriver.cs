@@ -2324,9 +2324,13 @@ public class TestDriver : MonoBehaviour
             var track=GameObject.Find("LoadBarTrack").GetComponent<RectTransform>();
             var fc=new Vector3[4]; fill.GetWorldCorners(fc);
             var tc=new Vector3[4]; track.GetWorldCorners(tc);
+            // resolved through a null-checked local: Find on a missing object returned null and
+            // .GetComponent on it threw, which cost the rest of this section, not one assert.
+            var trackGo = GameObject.Find("LoadBarTrack");
+            var trackMask = trackGo != null ? trackGo.GetComponent<UnityEngine.UI.RectMask2D>() : null;
             Check("loading progress clamped inside bar", fill.pivot.x==0f
                 && fc[0].x>=tc[0].x-1f && fc[2].x<=tc[2].x+1f
-                && GameObject.Find("LoadBarTrack").GetComponent<UnityEngine.UI.RectMask2D>()!=null);
+                && trackMask!=null);
         }
         Capture("00b-loading");
         yield return new WaitForSeconds(3.2f);
@@ -2836,10 +2840,19 @@ Capture("05-battle-mid");
         // 2 crossings); the FAIL was this check demanding tex=="marble"
         // after the deck deliberately became stone-slab paving
         // (GameBootstrap PavingMat, "stone-slab deck, not bare white").
-        Check("single stone-slab bridge deck per crossing (decks="+marbleDecks+" L="+decksL+" R="+decksR+" terrainBridge="+terrainBridgeVisible+" tex="+(deckGo!=null&&deckGo.GetComponent<MeshRenderer>().material.mainTexture!=null?deckGo.GetComponent<MeshRenderer>().material.mainTexture.name:"null")+")", marbleDecks==2 && decksL==1 && decksR==1 && !terrainBridgeVisible
+        // The renderer/material/texture chain is walked once, through null-checked locals. It used
+        // to be walked three times inside the condition and twice more inside the label, so a deck
+        // with no MeshRenderer, or a renderer with no material, threw instead of failing one assert.
+        // sharedMaterial, not material: reading a name must not instantiate a copy.
+        string deckTex = "null";
+        var deckMr = deckGo != null ? deckGo.GetComponent<MeshRenderer>() : null;
+        var deckMat = deckMr != null ? deckMr.sharedMaterial : null;
+        var deckTx = deckMat != null ? deckMat.mainTexture : null;
+        if (deckTx != null) deckTex = deckTx.name;
+        bool deckOk = deckGo != null && deckTx != null && deckTex == "stone_paving";
+        Check("single stone-slab bridge deck per crossing (decks="+marbleDecks+" L="+decksL+" R="+decksR+" terrainBridge="+terrainBridgeVisible+" tex="+deckTex+")", marbleDecks==2 && decksL==1 && decksR==1 && !terrainBridgeVisible
             && GameObject.Find("MarbleBridge_L")!=null && GameObject.Find("MarbleBridge_R")!=null
-            && deckGo!=null && deckGo.GetComponent<MeshRenderer>().material.mainTexture!=null
-            && deckGo.GetComponent<MeshRenderer>().material.mainTexture.name=="stone_paving");
+            && deckOk);
         Entity cav=null;
         foreach(var e in game.battle.entities) if(e.team==0&&(e.kind=="cavalry"||e.kind=="darkcavalry")&&e.Alive){ cav=e; break; }
         if(cav!=null){
