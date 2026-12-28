@@ -6971,6 +6971,7 @@ public static class HitFx
             var shCam=Camera.main;
             float shD=shCam!=null?Vector3.Distance(shCam.transform.position,pos):8f;
             SwordHitFx.Spawn(pos,shD);
+            HitFlashFx.Spawn(pos,shD);   // hit flash v3 (approved 191389) carries the flash now
         }
         if(dmg>0) drv.PopLabel(pos+Vector3.up*0.35f, dmg>=1000?"999+":num[dmg],
                                 playerSide?new Color(1f,0.45f,0.4f):new Color(1f,0.92f,0.55f));

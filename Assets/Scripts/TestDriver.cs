@@ -3542,6 +3542,58 @@ public class TestDriver : MonoBehaviour
                 inst.SetFreeze(5.5f/6f); yield return null; Capture("fx-swordhit-frame6-end");
                 inst.Stop();
             }
+            // ===== hit flash v3 (Echo, approved 191389): the flash the sword hit plays now =====
+            // 10 frames at 60 fps with its own keys per part class, replacing the flash card the
+            // sword-hit asset carried. Pinned frame by frame, same reason as above.
+            {
+                HitFlashFx.ResetCounters();
+                var hf=HitFlashFx.Spawn(p,3f,1.5f/10f);          // frame 2, the peak
+                int hfParts=hf!=null?hf.PartCount:0;
+                Debug.Log("[TKHFX] LOD0 parts="+hfParts+" cards="+(hf!=null?hf.CardCount:-1)+
+                          " hot="+(hf!=null?hf.HotCount:-1)+" shards="+(hf!=null?hf.ShardCount:-1)+
+                          " (the asset ships 17: 3 flash cards, 3 hot cores, 11 shards)");
+                Check("the hit flash LOD0 carries all 17 Anim_ parts (found "+hfParts+")",hfParts==17);
+                if(hf!=null){
+                    var hb=hf.WorldBounds();
+                    float hMax=Mathf.Max(hb.size.x,Mathf.Max(hb.size.y,hb.size.z));
+                    float hErr=Vector3.Distance(hf.transform.position,p);
+                    Debug.Log("[TKHFX] world bounds "+hb.size.x.ToString("F2")+" x "+hb.size.y.ToString("F2")+
+                              " x "+hb.size.z.ToString("F2")+" m, hit-point error "+hErr.ToString("F3")+" m");
+                    Check("the hit flash is hand-to-hand scale (max dimension "+hMax.ToString("F2")+" m)",
+                          hMax>0.05f&&hMax<3f);
+                    Check("the hit flash sits on the hit point (error "+hErr.ToString("F3")+" m)",hErr<0.01f);
+                    // the three classes do not share a curve: the hot core is gone by frame 6 and the
+                    // flash cards are still there, which is exactly what the CHANGES specifies
+                    hf.SetFreeze(5.5f/10f);
+                    int hot6=0, card6=0, card8=0;
+                    foreach(var r in hf.GetComponentsInChildren<Renderer>(true)){
+                        if(r==null||!r.enabled) continue;
+                        if(r.gameObject.name.Contains("FlashHot")) hot6++;
+                        if(r.gameObject.name.Contains("FlashCard")) card6++;
+                    }
+                    hf.SetFreeze(7.5f/10f);
+                    foreach(var r in hf.GetComponentsInChildren<Renderer>(true))
+                        if(r!=null&&r.enabled&&r.gameObject.name.Contains("FlashCard")) card8++;
+                    Debug.Log("[TKHFX] frame 6: hot="+hot6+" cards="+card6+"; frame 8: cards="+card8);
+                    Check("the hot core is gone by frame 6 and the flash cards are not (hot="+hot6+
+                          ", cards="+card6+")",hot6==0&&card6==3);
+                    Check("the flash cards are still drawn at frame 8 ("+card8+")",card8==3);
+                    hf.SetFreeze(0.5f/10f); yield return null; Capture("fx-hitflash-frame1");
+                    hf.SetFreeze(1.5f/10f); yield return null; Capture("fx-hitflash-frame2-peak");
+                    hf.SetFreeze(5.5f/10f); yield return null; Capture("fx-hitflash-frame6");
+                    hf.SetFreeze(9.5f/10f); yield return null; Capture("fx-hitflash-frame10-end");
+                    hf.Stop();
+                }
+                var hf1=HitFlashFx.Spawn(p,10f,0.5f);            // LOD1 by distance
+                var hf2=HitFlashFx.Spawn(p,20f,0.5f);            // LOD2 by distance
+                Debug.Log("[TKHFX] LOD1 parts="+(hf1!=null?hf1.PartCount:-1)+
+                          " LOD2 parts="+(hf2!=null?hf2.PartCount:-1)+" (the asset ships 12 and 6)");
+                Check("the hit flash LODs match the asset (LOD1 12, LOD2 6)",
+                      hf1!=null&&hf2!=null&&hf1.PartCount==12&&hf2.PartCount==6);
+                if(hf1!=null) hf1.Stop();
+                if(hf2!=null) hf2.Stop();
+                Check("the sword hit no longer draws its own flash card",inst!=null&&inst.OwnFlashDisabled);
+            }
             // the timeline is 0.1 s by contract; the clock is what proves it here
             var live=SwordHitFx.Spawn(p+Vector3.up*0.9f,3f);
             float tSpawn=Time.time; float lifeMs=-1f;

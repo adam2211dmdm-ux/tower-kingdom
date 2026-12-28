@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 // Sword hit v5 (Echo, 2026-12-28, approved 191238). Geometry plus textures, not a shader.
@@ -24,6 +24,9 @@ public class SwordHitInstance : MonoBehaviour
 
     public int PartCount{ get{ return parts.Length; } }
     public Renderer Glow{ get{ return glow; } }
+    // hit flash v3 replaced this asset's own flash card, so it is switched off here and the
+    // approved flash plays from HitFlashFx at the same point. Sparks, glow and shards stay.
+    public bool OwnFlashDisabled{ get; private set; }
 
     // Materials, part list, glow orientation. Runs once per pooled object, never per hit.
     public void Build()
@@ -38,6 +41,11 @@ public class SwordHitInstance : MonoBehaviour
             var p=new Part();
             p.t=t; p.type=type; p.p0=t.localPosition; p.s0=t.localScale;
             p.r=t.GetComponent<Renderer>();
+            if(n.Contains("FlashCard")){
+                if(p.r!=null) p.r.enabled=false;
+                OwnFlashDisabled=true;
+                continue;
+            }
             if(p.r!=null){
                 var tex=SwordHitFx.TexFor(p.r.sharedMaterial!=null?p.r.sharedMaterial.name:"");
                 var m=sh!=null?new Material(sh):Models.SafeMaterial("Unlit/Color");
