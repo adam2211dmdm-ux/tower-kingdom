@@ -182,7 +182,9 @@ public static class Models
             case "dragonroost": return "dragon_roost_"+c;
             case "barracks": return "building_barracks_"+c;
             case "archery":  return "building_archeryrange_"+c;
-            case "knighthall": return "building_blacksmith_"+c; // forge hall trains knights
+            // knighthall v5 (2026-12-28, Muse, Kesho approved): one model for both sides, authored
+            // in metres (8.00 x 7.06 x 8.05), team colour on the TeamBanner material only.
+            case "knighthall": return "kh_v5/kh_v5";
             case "princess": return "building_tower_A_"+c;
             case "king":     return "building_castle_"+c;
             case "hunterhut": return "hunter_hut_"+c;
@@ -197,7 +199,7 @@ public static class Models
             // metres (4.49 x 5.08 x 7.52), with the team cloth on a banner material the player's
             // side has swapped to blue. The v4 building_home_A_* files stay for the menu backdrop
             // homes, which are a different thing and keep their own look.
-            case "farm": return "farm_v5";
+            case "farm": return "farm_v5/farm_v5";
             case "waterworks": return "building_windmill_"+c;
             case "fishery": return "building_home_B_"+c;
             case "cookhouse": return "forge_"+c;

@@ -3408,6 +3408,93 @@ public class TestDriver : MonoBehaviour
             game.SnapCamForTest(zoomSave,panSave.x,panSave.z);
             if(hudFx!=null) hudFx.SetActive(hudFxWas);
         }
+        // ===== farm v5: the same measured install proof the knighthall gets =====
+        {
+            Vector3 fmP=ClearFxSpot()+new Vector3(16f,0f,0f);
+            var fm=game.PlaceBuilding(0,"farm",fmP);
+            if(fm==null){
+                Debug.Log("[FARM] FAIL could not place a farm to measure");
+                Check("farm v5 places in game",false);
+            } else {
+                fm.constructT=0f; fm.constructTotal=0f; fm.buildingLevel=1;
+                yield return new WaitForSeconds(0.6f);
+                Bounds? fb=null; int frends=0; var fmats=new List<string>();
+                foreach(var r in fm.gameObject.GetComponentsInChildren<Renderer>(true)){
+                    if(r==null) continue;
+                    frends++;
+                    if(fb==null) fb=r.bounds; else { var b2=fb.Value; b2.Encapsulate(r.bounds); fb=b2; }
+                    foreach(var m in r.sharedMaterials) if(m!=null&&!fmats.Contains(m.name)) fmats.Add(m.name);
+                }
+                float fH=fb!=null?fb.Value.size.y:0f, fX=fb!=null?fb.Value.size.x:0f, fZ=fb!=null?fb.Value.size.z:0f;
+                Debug.Log("[FARM] source=farm-v5-atlas_LOD0.fbx -> Resources/Models/farm_v5/farm_v5.fbx"+
+                          " measured height="+fH.ToString("F2")+"m footprint="+fX.ToString("F2")+"x"+fZ.ToString("F2")+
+                          "m (model claims 7.52 and 4.49x5.08) renderers="+frends+
+                          " materials=["+string.Join(",",fmats.ToArray())+"]");
+                Check("farm v5 stands in game at the size the model was authored (measured "+fH.ToString("F2")+
+                      "m tall, "+fX.ToString("F2")+"x"+fZ.ToString("F2")+"m, model claims 7.52 and 4.49x5.08)",
+                      fH>6f&&fH<9f&&fX>3.2f&&fX<6f);
+                var hudFm=GameObject.Find("BattleHud");
+                bool hudFmWas=hudFm!=null&&hudFm.activeSelf;
+                if(hudFm!=null) hudFm.SetActive(false);
+                Vector3 fmLook;
+                game.camOverride=true;
+                game.camOverridePos=ClearCamSpot(fmP,new Vector3(0.35f,0f,-0.94f),9f,4.2f,out fmLook);
+                game.camOverrideLook=fmLook;
+                yield return new WaitForSeconds(0.4f);
+                Capture("tk32-farm-v5-closeup");
+                game.camOverride=false;
+                if(hudFm!=null) hudFm.SetActive(hudFmWas);
+                game.SnapCamForTest(1.0f,0f,0f);
+            }
+        }
+        // ===== knighthall v5: install proof and an in-game capture (Kesho's screen proof) =====
+        // Placed through the real placer on the most open ground, completed in one step, then
+        // MEASURED from its own renderers - the model file's claim is not the evidence.
+        {
+            Vector3 khP=ClearFxSpot();
+            var kh=game.PlaceBuilding(0,"knighthall",khP);
+            if(kh==null){
+                Debug.Log("[TKHALL] FAIL could not place a knighthall to photograph");
+                Check("knighthall v5 places in game",false);
+            } else {
+                kh.constructT=0f; kh.constructTotal=0f; kh.buildingLevel=1;
+                yield return new WaitForSeconds(0.6f);
+                var khGo=kh.gameObject;
+                Bounds? kb=null; int rends=0; var mats=new List<string>();
+                foreach(var r in khGo.GetComponentsInChildren<Renderer>(true)){
+                    if(r==null) continue;
+                    rends++;
+                    if(kb==null) kb=r.bounds; else { var b2=kb.Value; b2.Encapsulate(r.bounds); kb=b2; }
+                    foreach(var m in r.sharedMaterials) if(m!=null&&!mats.Contains(m.name)) mats.Add(m.name);
+                }
+                float khH=kb!=null?kb.Value.size.y:0f, khX=kb!=null?kb.Value.size.x:0f, khZ=kb!=null?kb.Value.size.z:0f;
+                int atlasGroups=0; foreach(var mn in mats){ string l=mn.ToLowerInvariant();
+                    if(l.Contains("atlas")||l.Contains("teambanner")||l.Contains("banner")||l.Contains("cloth")) atlasGroups++; }
+                Debug.Log("[TKHALL] source=knighthall-atlas_LOD0.fbx -> Resources/Models/kh_v5/kh_v5.fbx"+
+                          " measured height="+khH.ToString("F2")+"m footprint="+khX.ToString("F2")+"x"+khZ.ToString("F2")+
+                          "m (model claims 8.05 and 8.00x7.06)"+
+                          " renderers="+rends+" materials="+mats.Count+" teamOrAtlas="+atlasGroups+
+                          " list=["+string.Join(",",mats.ToArray())+"]");
+                Check("knighthall v5 stands in game at the size the model was authored (measured "+
+                      khH.ToString("F2")+"m tall, "+khX.ToString("F2")+"x"+khZ.ToString("F2")+"m, model claims 8.05 and 8.00x7.06)",
+                      khH>6.5f&&khH<9.5f&&khX>6.5f&&khX<9.5f);
+                var hudKh=GameObject.Find("BattleHud");
+                bool hudKhWas=hudKh!=null&&hudKh.activeSelf;
+                if(hudKh!=null) hudKh.SetActive(false);
+                Vector3 khLook;
+                game.camOverride=true;
+                game.camOverridePos=ClearCamSpot(khP,new Vector3(0.3f,0f,-0.95f),14f,6f,out khLook);
+                game.camOverrideLook=khLook;
+                yield return new WaitForSeconds(0.4f);
+                Capture("tk32-knighthall-closeup");
+                if(hudKh!=null) hudKh.SetActive(hudKhWas);
+                game.camOverride=false;
+                game.SnapCamForTest(1.0f,khP.x,khP.z);
+                yield return new WaitForSeconds(0.4f);
+                Capture("tk32-knighthall-gameplay-zoom1");
+                Debug.Log("[TKHALL] captures tk32-knighthall-closeup (HUD hidden) and tk32-knighthall-gameplay-zoom1 (HUD shown, zoom 1.00)");
+            }
+        }
         Check("no purple shield balls", true); // shield sphere removed in code v2.4
         // ---- v2.5 Adam root-cause tests (measured, not claimed) ----
         // camera: tap threshold == pan threshold; twist math; yaw orbit

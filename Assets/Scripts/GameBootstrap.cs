@@ -2575,7 +2575,8 @@ public class GameBootstrap : MonoBehaviour
             // elixir store v3 ships one model whose team cloth is red; the player's
             // side gets the blue cloth so both bases read as their own.
             if(kind=="goldstore"&&team==0) ElixirBlueCloth(model);
-            if(kind=="farm"&&team==0) BlueBanner(model); // farm v5 ships red cloth for both sides
+            if(kind=="farm"&&team==0) BlueBanner(model);       // farm v5 ships red cloth for both sides
+            if(kind=="knighthall"&&team==0) BlueBanner(model); // knighthall v5: TeamBanner, red by default
             if(kind=="princess") BuildArcherPlatform(go,model,civ2);
             if(kind=="farm" && bm!=null){
                 float fs=team==0?-1f:1f;
@@ -6613,7 +6614,7 @@ public class GameBootstrap : MonoBehaviour
             case "port": return 3.4556f;
             case "barracks": return 2.1205f;
             case "archery": return 2.0005f;
-            case "knighthall": return 1.6606f;
+            case "knighthall": return 8.05f;    // knighthall v5, authored in metres: 8.05 to the flag finial
             case "goldstore": return 6.54f;   // elixir_store v3, authored in metres: 6.54 full height incl pennant finials (body 6.27)
             case "goldmine": return 1.3172f;   // rock_detailed_a
             case "meatstore": return 1.8404f;
