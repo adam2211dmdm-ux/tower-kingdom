@@ -55,6 +55,8 @@ public class GameBootstrap : MonoBehaviour
     };
     Text[] evProgressTexts=new Text[4]; Image[] evProgressFills=new Image[4];
     Button[] evClaimBtns=new Button[4]; Text[] evClaimTexts=new Text[4]; Text[] evTimerTexts=new Text[4];
+    // gold dot on the events tab: the only signal outside the events screen that a reward is ready
+    System.Collections.Generic.List<GameObject> eventsDots=new System.Collections.Generic.List<GameObject>();
     public int playerCiv = 0;
     public string PlayerName { get { return PlayerPrefs.GetString("playerName","آدم"); } }
     Text profileNameText; GameObject loginScreen, loadingScreen; InputField nameInput; Image loadBarFill; Text loadTip; Text loadPct;
@@ -3097,6 +3099,14 @@ public class GameBootstrap : MonoBehaviour
                 new Vector2(iconBox[i],iconBox[i]),icons[i]);
             UiFactory.Label(item,labels[i],32,isActive?C_Gold:C_Text,new Vector2(.5f,1),new Vector2(0,-79),
                 new Vector2(400,50),TextAnchor.MiddleCenter,true);
+            if(keys[i]=="events"){
+                // no new art: the existing circle sprite, gold, 12x12, inset in the tab's top corner.
+                var dotRt=UiFactory.Rect(item,"EventsDot",new Vector2(1,1),new Vector2(-16f,-16f),new Vector2(12f,12f));
+                var dotImg=dotRt.gameObject.AddComponent<Image>();
+                dotImg.sprite=UiFactory.CircleSprite(); dotImg.color=C_Gold; dotImg.raycastTarget=false;
+                dotRt.gameObject.SetActive(AnyEventClaimable());
+                eventsDots.Add(dotRt.gameObject);
+            }
             // separator 1.5 wide at each boundary, y 846 to 914
             if(i<4){
                 float sx=Loc.Rtl ? x0 : x0+409.6f;
@@ -7624,6 +7634,7 @@ public class GameBootstrap : MonoBehaviour
         ResetEventsIfNeeded();
         PlayerPrefs.SetInt("ev_"+key,PlayerPrefs.GetInt("ev_"+key,0)+amount);
         PlayerPrefs.Save();
+        RefreshEventsDot();
     }
     bool AnyEventClaimable()
     {
@@ -7631,6 +7642,13 @@ public class GameBootstrap : MonoBehaviour
             if(PlayerPrefs.GetInt("ev_"+ev.key,0)>=ev.target &&
                PlayerPrefs.GetInt("ev_"+ev.key+"_claimed",0)==0) return true;
         return false;
+    }
+    // one place that decides whether the tab carries the dot, so every nav bar built from
+    // BottomNav follows the same rule and no caller has to know how the dot is drawn.
+    void RefreshEventsDot()
+    {
+        bool any=AnyEventClaimable();
+        for(int i=0;i<eventsDots.Count;i++) if(eventsDots[i]!=null) eventsDots[i].SetActive(any);
     }
     public void AddXp(int amount)
     {
@@ -7802,6 +7820,7 @@ public class GameBootstrap : MonoBehaviour
     void RefreshEvents()
     {
         ResetEventsIfNeeded();
+        RefreshEventsDot();
         for(int i=0;i<Events.Length;i++){
             var ev=Events[i];
             int prog=Mathf.Min(PlayerPrefs.GetInt("ev_"+ev.key,0),ev.target);
@@ -7830,6 +7849,7 @@ public class GameBootstrap : MonoBehaviour
         PlayerPrefs.Save();
         AudioManager.PlayId("ui_claim_reward");
         RefreshEvents();
+        RefreshEventsDot();
         RefreshCivUi();
     }
 
