@@ -349,6 +349,12 @@ public class GameBootstrap : MonoBehaviour
     void Awake()
     {
         Instance = this;
+        // -lang ar|en decides the build's language before anything reads Loc. It wins over the
+        // saved pref and over the device, so the same APK can be shown in either language by
+        // how it is launched; with no argument the saved pref, then the device, still decide.
+        var cli = System.Environment.GetCommandLineArgs();
+        for (int i = 0; i < cli.Length - 1; i++)
+            if (cli[i] == "-lang") Loc.ForceLang(cli[i + 1]);
         ApplyDeviceOptimization();
         Application.logMessageReceived += (cond,stack,type)=>{
             if(type==LogType.Exception) LogCrash(cond+" | "+stack);

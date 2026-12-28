@@ -366,6 +366,9 @@ public static class Loc
 {
     public const string Ar="ar", En="en";
     static string lang=Ar;
+    // -lang ar|en from the launch command line: a build's language is then decided by how it is
+    // launched, not by the phone's locale and not by whatever a previous run saved.
+    static string forced;
     static readonly System.Collections.Generic.Dictionary<string,string[]> table=
         new System.Collections.Generic.Dictionary<string,string[]>();
     static readonly System.Collections.Generic.HashSet<string> logged=
@@ -373,6 +376,7 @@ public static class Loc
     static bool ready;
 
     public static string Lang{ get{ Ensure(); return lang; } }
+    public static void ForceLang(string l){ if(l==Ar||l==En) forced=l; }
     public static bool Rtl{ get{ return Lang==Ar; } }
     public static int MissingCount{ get{ return logged.Count; } }
     // Instinct 189457 + 189507: no ':' or '!' in either language.
@@ -425,9 +429,12 @@ public static class Loc
     static void Ensure(){
         if(ready) return;
         ready=true;
-        string saved=PlayerPrefs.GetString("lang","");
-        if(saved==Ar||saved==En) lang=saved;
-        else lang=Application.systemLanguage==SystemLanguage.Arabic?Ar:En; // device default
+        if(forced!=null) lang=forced; // -lang on the command line wins over pref and device
+        else {
+            string saved=PlayerPrefs.GetString("lang","");
+            if(saved==Ar||saved==En) lang=saved;
+            else lang=Application.systemLanguage==SystemLanguage.Arabic?Ar:En; // device default
+        }
         Add("ui.build","بناء","Build");
         Add("ui.upgrade","تطوير","Upgrade");
         Add("ui.cancel","إلغاء","Cancel");
