@@ -5366,21 +5366,25 @@ public class GameBootstrap : MonoBehaviour
         return true;
     }
     public Vector3 PanDeltaForFinger(Vector2 from,Vector2 to){
-        // 2026-12-28 (Kesho, latest): the WORLD follows the finger - drag right and the ground
-        // slides right under it, like sliding a map. This is the opposite of the 189402/189403
-        // instruction that is still quoted above, which had the CAMERA follow the finger (the
-        // island slid the other way). The history matters here: 188399 was grab-the-world, 189402
-        // flipped it to camera-follows, and this flips it back. The newest instruction wins, and
-        // the sign lives here, in one place, because both touch paths go through this function:
-        // the one-finger pan and the two-finger midpoint pan, and the inertia (camVel) is derived
-        // from the returned move so it inherits the flip without its own change.
+        // The CAMERA follows the finger, exactly as Adam asked in his own words above: drag right
+        // and the camera moves right, which is why the ground appears to slide the other way under
+        // the finger. That is the intended behaviour, not an inversion.
+        // History worth keeping, because it will be reported again: on 28 December this was
+        // reported as inverted ("the ground moves the opposite way"), this function was negated to
+        // make the world follow the finger, and the report was then withdrawn - Muse re-checked it
+        // against Adam's quoted instruction and confirmed drag-right moves the camera right, which
+        // is what the code already did. The negation was reverted the same day, before any build
+        // shipped it. If the pan ever feels backwards again, read the 189402/189403 note above
+        // before touching this line: the world sliding opposite the finger IS the camera following
+        // it. Both touch paths (one finger, two-finger midpoint) come through here, and camVel is
+        // derived from this return, so a sign change here moves all three together.
         Vector3 g0,g1;
         if(GroundUnder(from,out g0)&&GroundUnder(to,out g1)){
-            Vector3 d=g0-g1; d.y=0f;            // negated: the ground chases the finger
+            Vector3 d=g1-g0; d.y=0f;
             if(d.sqrMagnitude>1e-8f) return d;
         }
-        // finger off the ground plane (over the horizon): the old mapping, same flip
-        return -SwipeToGround(to-from,CamFwdXZ(),camZoom,Screen.height);
+        // finger off the ground plane (over the horizon): keep the old mapping
+        return SwipeToGround(to-from,CamFwdXZ(),camZoom,Screen.height);
     }
     public bool BattleHudVisible { get { return battleHud!=null && battleHud.activeSelf; } }
     public bool CivVisible { get { return civScreen!=null && civScreen.activeSelf; } }

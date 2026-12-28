@@ -1223,11 +1223,10 @@ public class TestDriver : MonoBehaviour
             Debug.Log("[TKPROOF31] " + (pinchOk ? "PASS" : "FAIL") +
                 " camera pinch spread=" + zIn.ToString("F3") + "/0.500 pinch=" + zOut.ToString("F3") +
                 "/2.000 floor=" + zLo.ToString("F3") + "/0.450 cap=" + zHi.ToString("F3") + "/2.100");
-            // Kesho, 28 Dec: the WORLD follows the finger - drag right and the ground slides right
-            // under it, like sliding a map. This reverses the 189402/189403 camera-follows sign
-            // that this check used to pin, so the assertion is flipped with the fix. Measured on
-            // the handler's own mapping (PanDeltaForFinger), because SwipeToGround is now only the
-            // off-ground fallback and testing the primitive let the handler drift once already.
+            // Adam 189402/189403, and confirmed unchanged on 28 Dec after a false "inverted"
+            // report: the CAMERA follows the finger - swipe right/up moves the camera
+            // right/up-screen, left/down the reverse. The world sliding the other way under the
+            // finger is the consequence, not a bug. Measured on the handler's own mapping.
             Vector3 swipeFwd = new Vector3(0.785f, 0, 0.62f).normalized;
             Vector3 swipeRight = new Vector3(swipeFwd.z, 0, -swipeFwd.x);
             Vector2 sc = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
@@ -1235,10 +1234,10 @@ public class TestDriver : MonoBehaviour
             float dotL = Vector3.Dot(game.PanDeltaForFinger(sc, sc + new Vector2(-100, 0)), swipeRight);
             float dotU = Vector3.Dot(game.PanDeltaForFinger(sc, sc + new Vector2(0, 100)), swipeFwd);
             float dotD = Vector3.Dot(game.PanDeltaForFinger(sc, sc + new Vector2(0, -100)), swipeFwd);
-            bool swipeOk = dotR < 0 && dotL > 0 && dotU < 0 && dotD > 0
+            bool swipeOk = dotR > 0 && dotL < 0 && dotU > 0 && dotD < 0
                 && Mathf.Abs(dotR + dotL) < 0.001f && Mathf.Abs(dotU + dotD) < 0.001f;
             Debug.Log("[TKPROOF31] " + (swipeOk ? "PASS" : "FAIL") +
-                " world follows finger dotRight=" + dotR.ToString("F2") + " dotLeft=" + dotL.ToString("F2") +
+                " camera follows finger dotRight=" + dotR.ToString("F2") + " dotLeft=" + dotL.ToString("F2") +
                 " dotUp=" + dotU.ToString("F2") + " dotDown=" + dotD.ToString("F2"));
             // TouchOnControl: scan real active HUD buttons at runtime (no
             // guessed coordinates); PASS needs >=1 button centre that the
@@ -2886,10 +2885,9 @@ public class TestDriver : MonoBehaviour
                 &&Mathf.Abs((gold0-gold2)-2*BattleManager.BuilderCost)<0.01f
                 &&Mathf.Abs(game.battle.elixirP-gold2)<0.01f);
         }
-        // camera: the WORLD follows the finger (Kesho, 28 Dec - the newest instruction, and it
-        // reverses the 189402/189403 camera-follows sign this check used to pin). Asserted on the
-        // handler's own mapping, PanDeltaForFinger, not on SwipeToGround: SwipeToGround is now only
-        // the off-ground fallback, and testing the primitive would let the handler drift again.
+        // camera: the CAMERA follows the finger (Adam 189402/189403, confirmed unchanged on
+        // 28 Dec after a false inversion report). Asserted on the handler's own mapping,
+        // PanDeltaForFinger, so the assertion follows what the touch code actually uses.
         var fwd=new Vector3(0.785f,0,0.62f).normalized;
         Vector3 rightAxis=new Vector3(fwd.z,0,-fwd.x);
         var ctr=new Vector2(Screen.width*0.5f,Screen.height*0.5f);
@@ -2897,9 +2895,9 @@ public class TestDriver : MonoBehaviour
         var rightMove=game.PanDeltaForFinger(ctr,ctr+new Vector2(100,0));
         var downMove=game.PanDeltaForFinger(ctr,ctr+new Vector2(0,-100));
         var leftMove=game.PanDeltaForFinger(ctr,ctr+new Vector2(-100,0));
-        Check("world follows finger right/left up/down",
-            Vector3.Dot(upMove,fwd)<0 && Vector3.Dot(rightMove,rightAxis)<0
-            && Vector3.Dot(downMove,fwd)>0 && Vector3.Dot(leftMove,rightAxis)>0);
+        Check("camera follows finger right/left up/down",
+            Vector3.Dot(upMove,fwd)>0 && Vector3.Dot(rightMove,rightAxis)>0
+            && Vector3.Dot(downMove,fwd)<0 && Vector3.Dot(leftMove,rightAxis)<0);
         // 2026-12-28 (Kesho voice 284866812, «مش بتسحب معايا»): the mapping the touch
         // handler actually uses is now the ground projection, not SwipeToGround.
         // 1:1 means: apply the delta for a 100 px swipe, and the ground point that was
@@ -2922,11 +2920,11 @@ public class TestDriver : MonoBehaviour
                 game.SnapCamForTest(z,panSave.x+du.x,panSave.z+du.z);
                 Vector3 s2=game.Cam.WorldToScreenPoint(g0);
                 float pxRight=s1.x-c0.x, pxUp=s2.y-c0.y;
-                // world-follows-finger: the ground point that was under the finger ends up
-                // 100 px the SAME way the finger moved, not the other way.
-                Check("camera pan 1:1 zoom="+z.ToString("F2")+" 100px swipe -> ground follows "+
-                      pxRight.ToString("F1")+"px / "+pxUp.ToString("F1")+"px",
-                      hit&&Mathf.Abs(pxRight-100f)<5f&&Mathf.Abs(pxUp-100f)<5f);
+                // camera-follows: applying the delta for a 100 px swipe must move the ground
+                // point that was under the finger exactly 100 px the OTHER way on screen.
+                Check("camera pan 1:1 zoom="+z.ToString("F2")+" 100px swipe -> world "+
+                      pxRight.ToString("F1")+"px right / "+pxUp.ToString("F1")+"px up",
+                      hit&&Mathf.Abs(pxRight+100f)<5f&&Mathf.Abs(pxUp+100f)<5f);
             }
             game.SnapCamForTest(zSave,panSave.x,panSave.z);
         }
