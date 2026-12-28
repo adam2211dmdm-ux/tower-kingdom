@@ -94,6 +94,19 @@ public class BuildingIdle : MonoBehaviour
         return -1;
     }
 
+    // Does this object name mean BuildingIdle will drive it? Same rule Build() uses, exposed so
+    // the static-combine pass can leave those renderers out of the merge: a combined mesh is one
+    // static object, and moving a child transform of a mesh that is no longer drawn moves
+    // nothing on screen. Cheap, allocation-free, called once per renderer at spawn.
+    public static bool IsAnimatedName(string nm)
+    {
+        if (string.IsNullOrEmpty(nm)) return false;
+        string lower = nm.ToLowerInvariant();
+        bool scroll;
+        if (lower.StartsWith("anim_")) return ModeForAnim(lower, out scroll) >= 0;
+        return ModeForWord(lower, out scroll) >= 0;
+    }
+
     static int ModeForWord(string lower, out bool scroll)
     {
         scroll = false;

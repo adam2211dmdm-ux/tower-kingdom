@@ -80,6 +80,9 @@ public static class Models
             return "building_blacksmith_"+(name.EndsWith("red")?"red":"blue");
         if(name.StartsWith("hunter_hut"))
             return "building_home_A_"+(name.EndsWith("red")?"red":"blue");
+        // the v2 store is kept as the fallback so a v3 import failure leaves a store on the
+        // map instead of an invisible building, and the fallback is logged, never silent.
+        if(name.StartsWith("elixir_store")) return "gold_store_"+(name.EndsWith("red")?"red":"blue");
         if(name=="pine_tree") return "tree_pine";
         if(name=="oak_tree") return "tree_oak";
         if(name=="bush_detailed") return "bush";
@@ -195,7 +198,11 @@ public static class Models
             case "fishery": return "building_home_B_"+c;
             case "cookhouse": return "forge_"+c;
             case "port": return "port_"+c;
-            case "goldstore": return "gold_store_"+c;
+            // v3 elixir store (2026-12-28, Muse): one model for both sides, authored
+            // in metres to the code rect (2.933 x 2.766). The red team cloth is
+            // swapped to blue for the player's side in GameBootstrap.AddStructure;
+            // the v2 gold_store_* files are gone (git history keeps them).
+            case "goldstore": return "elixir_store_"+c;
             // the mine has no art of its own: a rock face is the hill, and
             // BuildingArt builds the timber frame, carts, headframe and tower
             // on top of it per level (procedural, no new models).

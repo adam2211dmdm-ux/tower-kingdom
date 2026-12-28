@@ -2255,6 +2255,30 @@ public class GameBootstrap : MonoBehaviour
         }
     }
 
+    // elixir store v3 (2026-12-28): the model carries red team cloth for both sides.
+    // The player's side swaps that one material's texture to the blue cloth Muse
+    // shipped in the same kit (textures/banner_blue.png, imported next to the model).
+    // A missing texture leaves the model exactly as it is: red cloth, nothing broken.
+    static void ElixirBlueCloth(GameObject model){
+        if(model==null) return;
+        var blue=Resources.Load<Texture2D>("Models/banner_blue");
+        if(blue==null){ Debug.LogError("ELIXIR: no Models/banner_blue texture - player's store keeps red cloth"); return; }
+        int swapped=0;
+        foreach(var r in model.GetComponentsInChildren<MeshRenderer>(true)){
+            if(r==null) continue;
+            var mats=r.sharedMaterials;
+            bool changed=false;
+            for(int i=0;i<mats.Length;i++){
+                var m=mats[i]; if(m==null) continue;
+                string n=m.name.ToLowerInvariant();
+                if(n.IndexOf("banner")<0&&n.IndexOf("cloth")<0) continue;
+                var nm=new Material(m); nm.mainTexture=blue; mats[i]=nm; changed=true; swapped++;
+            }
+            if(changed) r.sharedMaterials=mats;
+        }
+        if(swapped==0) Debug.LogError("ELIXIR: no banner/cloth material on the store model - player's store keeps red cloth");
+    }
+
     // Instinct 186470 (2026-12-25) perf (a): static building mesh combine.
     // Audit (unity-perf-before2-20261225.log): 38 full-plan buildings =
     // 1125 enabled renderers / 1145 submeshes; most KayKit models are
@@ -2286,6 +2310,10 @@ public class GameBootstrap : MonoBehaviour
             var mf=r.GetComponent<MeshFilter>();
             if(mf==null||mf.sharedMesh==null) continue;
             if(r.sharedMaterials.Length==0) continue;
+            // A part BuildingIdle drives stays its own renderer: merging it into the combined
+            // mesh would freeze the motion (the combined mesh is what is drawn, the original
+            // renderer is only disabled). Costs a few draw calls per building, buys the idle.
+            if(BuildingIdle.IsAnimatedName(r.gameObject.name)) continue;
             sources.Add(r);
         }
         if(sources.Count<=1) return;
@@ -2435,6 +2463,9 @@ public class GameBootstrap : MonoBehaviour
         if(model!=null && kind!="king" && kind!="centralcastle"){
             int civ2=team==0?playerCiv:1-playerCiv;
             RecolourBuilding(model,kind,civ2);
+            // elixir store v3 ships one model whose team cloth is red; the player's
+            // side gets the blue cloth so both bases read as their own.
+            if(kind=="goldstore"&&team==0) ElixirBlueCloth(model);
             if(kind=="princess") BuildArcherPlatform(go,model,civ2);
             if(kind=="farm" && bm!=null){
                 float fs=team==0?-1f:1f;
@@ -6342,7 +6373,7 @@ public class GameBootstrap : MonoBehaviour
             case "barracks": return 2.1205f;
             case "archery": return 2.0005f;
             case "knighthall": return 1.6606f;
-            case "goldstore": return 1.3507f;  // Blender said 1.125
+            case "goldstore": return 6.54f;   // elixir_store v3, authored in metres: 6.54 full height incl pennant finials (body 6.27)
             case "goldmine": return 1.3172f;   // rock_detailed_a
             case "meatstore": return 1.8404f;
             case "waterworks": return 1.7645f; // Blender said 1.561 (blades)

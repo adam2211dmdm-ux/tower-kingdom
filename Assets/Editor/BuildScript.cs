@@ -92,6 +92,7 @@ public static class BuildScript
                 path.Contains("/hospital_") || path.Contains("hunter_hut") ||
                 path.Contains("bow_workshop") || path.Contains("stone_wall") ||
                 path.Contains("/port_") || path.Contains("gold_store") ||
+                path.Contains("elixir_store") ||
                 path.Contains("meat_store") || path.Contains("rock_detailed");
             imp.isReadable = isBuildingModel && !isChar;
             // Blender FBX are in centimetres: without this pivot models import 100x too small
