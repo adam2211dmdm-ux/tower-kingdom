@@ -1,0 +1,13 @@
+--- Battle.cs
++++ Battle.cs
+@@ -801,6 +935,10 @@
+                 // after the economy trio (hut/sawmill/forge) and before the army
+                 // buildings. Nothing was removed; every later step shifts one slot.
+                 System.Tuple.Create("goldstore",new Vector3(-19f,0,43f)),
++                // Adam: the CPU gets the same economy, so it is not a free edge
++                // for the player. Slot 7, directly after the store; every later
++                // step shifts one slot (timings in GOLD-MINE-STORE-AR.md).
++                System.Tuple.Create("goldmine",new Vector3(-19f,0,48.5f)),
+                 System.Tuple.Create("knighthall",new Vector3(14f,0,27f)),
+                 System.Tuple.Create("princess",new Vector3(-14f,0,36f)),
+                 System.Tuple.Create("princess",new Vector3(14f,0,36f)),

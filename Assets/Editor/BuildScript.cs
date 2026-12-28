@@ -1,0 +1,425 @@
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEditor;
+using UnityEditor.Animations;
+using UnityEditor.SceneManagement;
+using System.IO;
+using System.Collections.Generic;
+
+// Headless pipeline: prepare assets -> create scene -> build Android APK.
+// Run: Unity -batchmode -projectPath <p> -executeMethod BuildScript.BuildAndroid -quit
+public static class BuildScript
+{
+    static string[] Characters = { "Knight", "Barbarian", "RogueHooded", "Rogue", "Mage" };
+    static string[] KingModels = { "king_blue", "king_red" };
+    // Blender pivot-rigged models: single baked timeline split by frame range @24fps
+    static string[] PivotModels = { "light_swordsman","light_archer","light_mage","dwarf_warsmith",
+        "hero_king","worker","orc_warrior","orc_hero","goblin_archer","undead_swordsman","dark_mage",
+        "dragon_blue","dragon_red","dragon_skeletal","cavalry_blue","cavalry_dark","octo_warrior","soul_reaper","spy","medic_team","medic_team_dark","catapult_blue","catapult_dark" };
+    static bool IsPivot(string path){ foreach(var m in PivotModels) if(path.EndsWith("/"+m+".fbx")) return true; return false; }
+
+    // Instinct 189513: if TK is not in the tree the build fails here, with
+    // an error -- never a shipped screen of squares from a fallback face.
+    // The raw Noto Kufi builds are removed from the tree entirely.
+    // Instinct 189767: allowlist the whole folder, not a banned-name list --
+    // a raw face returning under any other name must still fail the gate.
+    // Only TK-Bold/TK-Regular (and their .meta) may exist under
+    // Assets/Resources/Fonts, at any depth; anything else is a build error.
+    static void RequireTkFonts()
+    {
+        string[] required = { "Assets/Resources/Fonts/TK-Bold.ttf",
+                              "Assets/Resources/Fonts/TK-Regular.ttf" };
+        string[] allowed  = { "TK-Bold.ttf", "TK-Bold.ttf.meta",
+                              "TK-Regular.ttf", "TK-Regular.ttf.meta" };
+        string bad = "";
+        foreach(var p in required)
+            if(!File.Exists(p) || AssetDatabase.LoadAssetAtPath<Font>(p)==null)
+                bad += " missing TK font: "+p;
+        if(Directory.Exists("Assets/Resources/Fonts"))
+            foreach(var p in Directory.GetFiles("Assets/Resources/Fonts", "*",
+                                                SearchOption.AllDirectories)){
+                string name = Path.GetFileName(p);
+                bool ok = false;
+                foreach(var a in allowed) if(name==a) ok = true;
+                if(!ok) bad += " only TK-Bold/TK-Regular may be in Resources/Fonts: "+p;
+            }
+        if(bad.Length>0){
+            Debug.LogError("[TK] FONT GATE FAILED (Instinct 189513/189767):"+bad);
+            if(Application.isBatchMode) EditorApplication.Exit(1);
+            throw new System.Exception("FONT GATE FAILED (Instinct 189513/189767):"+bad);
+        }
+        Debug.Log("[TK] Font gate ok: only TK-Bold + TK-Regular in Resources/Fonts");
+    }
+
+    public static void Prepare()
+    {
+        RequireTkFonts();
+        ConfigureImporters();
+        CreateAnimators();
+        CreatePivotAnimators();
+        CreateKingAnimator();
+        CreateScene();
+        ConfigurePlayer();
+        AssetDatabase.SaveAssets();
+        Debug.Log("[TK] Prepare done");
+    }
+
+    static void ConfigureImporters()
+    {
+        foreach (var guid in AssetDatabase.FindAssets("t:Model", new[]{"Assets/Resources/Models"}))
+        {
+            string path = AssetDatabase.GUIDToAssetPath(guid);
+            var imp = AssetImporter.GetAtPath(path) as ModelImporter;
+            if (imp == null) continue;
+            bool isChar = false;
+            foreach (var c in Characters) if (path.EndsWith("/"+c+".fbx")) isChar = true;
+            foreach (var c in KingModels) if (path.EndsWith("/"+c+".fbx")) isChar = true;
+            bool isPivot = IsPivot(path);
+            if (isPivot) isChar = true;
+            imp.animationType = isChar ? ModelImporterAnimationType.Generic : ModelImporterAnimationType.None;
+            imp.importAnimation = isChar;
+            imp.materialImportMode = ModelImporterMaterialImportMode.ImportStandard;
+            imp.materialLocation = ModelImporterMaterialLocation.External;
+            imp.materialSearch = ModelImporterMaterialSearch.RecursiveUp;
+            imp.materialName = ModelImporterMaterialName.BasedOnMaterialName;
+            // perf (a) 2026-12-25: static building combine (GameBootstrap.
+            // CombineStaticBuilding) needs readable source meshes in the
+            // player; characters/terrain/trees stay unreadable.
+            bool isBuildingModel =
+                path.Contains("building_") || path.Contains("dark_barracks") ||
+                path.Contains("dark_tower") || path.Contains("dragon_roost") ||
+                path.Contains("/forge_") || path.Contains("/sawmill_") ||
+                path.Contains("/hospital_") || path.Contains("hunter_hut") ||
+                path.Contains("bow_workshop") || path.Contains("stone_wall") ||
+                path.Contains("/port_") || path.Contains("gold_store") ||
+                path.Contains("meat_store") || path.Contains("rock_detailed");
+            imp.isReadable = isBuildingModel && !isChar;
+            // Blender FBX are in centimetres: without this pivot models import 100x too small
+            if ((isPivot || path.Contains("dark_") || path.Contains("dragon_roost")) && !path.EndsWith("/dark_castle.fbx")) // castle34 authored in metres: useFileScale=false made it 3400m
+            { imp.useFileScale = false; imp.globalScale = 1f; }
+            else { imp.useFileScale = true; imp.globalScale = 1f; }
+            imp.optimizeMeshPolygons = true;
+            if (isPivot)
+            {
+                bool dragon = path.Contains("dragon_");
+                var defs = dragon
+                    ? new[]{ new[]{"Idle","1","48"}, new[]{"Run","1","48"}, new[]{"Attack","58","94"}, new[]{"Death","104","140"} }
+                    : new[]{ new[]{"Idle","1","40"}, new[]{"Run","50","74"}, new[]{"Attack","84","108"}, new[]{"Death","118","142"} };
+                var list = new List<ModelImporterClipAnimation>();
+                foreach (var d in defs)
+                {
+                    var c = new ModelImporterClipAnimation();
+                    c.name = d[0]; c.firstFrame = float.Parse(d[1]); c.lastFrame = float.Parse(d[2]);
+                    c.loopTime = d[0] != "Death";
+                    list.Add(c);
+                }
+                imp.clipAnimations = list.ToArray();
+            }
+            else if (isChar)
+            {
+                // loop locomotion/idle/attack; death and poses play once and hold
+                var clips = imp.defaultClipAnimations;
+                for (int i = 0; i < clips.Length; i++)
+                {
+                    string n = clips[i].name.ToLower();
+                    clips[i].loopTime = !(n.Contains("death") || n.Contains("pose") || n.Contains("t-pose"));
+                }
+                imp.clipAnimations = clips;
+            }
+            imp.SaveAndReimport();
+        }
+        AssetDatabase.Refresh();
+    }
+
+    static AnimationClip PickClip(List<AnimationClip> clips, params string[] keys)
+    {
+        // exact clip names only (suffix after last '|'), so Idle never resolves
+        // to 2H_Melee_Idle and Death_A never to Death_A_Pose
+        foreach (var k in keys)
+            foreach (var c in clips)
+            {
+                string n = c.name;
+                int bar = n.LastIndexOf('|');
+                if (bar >= 0) n = n.Substring(bar + 1);
+                if (n == k) return c;
+            }
+        Debug.LogWarning("[TK] exact clip not found: " + string.Join("/", keys));
+        return clips.Count > 0 ? clips[0] : null;
+    }
+    // per-character attack clip + attack period (s) + move speed (u/s), matching Battle UnitDef
+    static void AnimSpec(string name, out string attack, out float rate, out float speed)
+    {
+        switch (name)
+        {
+            case "Barbarian":   attack = "2H_Melee_Attack_Chop"; rate = 1.0f; speed = 2.7f;  break;
+            case "RogueHooded": attack = "2H_Ranged_Shoot";      rate = 1.1f; speed = 2.8f;  break;
+            case "Rogue":       attack = "2H_Ranged_Shoot";      rate = 1.0f; speed = 2.9f;  break;
+            case "Mage":        attack = "Spellcast_Shoot";      rate = 1.5f; speed = 2.5f;  break;
+            default:            attack = "1H_Melee_Attack_Chop"; rate = 1.3f; speed = 2.25f; break;
+        }
+    }
+
+    static void CreateAnimators()
+    {
+        Directory.CreateDirectory("Assets/Resources/Controllers");
+        foreach (var name in Characters)
+        {
+            string fbx = "Assets/Resources/Models/" + name + ".fbx";
+            if (!File.Exists(fbx)) { Debug.LogWarning("[TK] missing character " + fbx); continue; }
+            var clips = new List<AnimationClip>();
+            foreach (var obj in AssetDatabase.LoadAllAssetsAtPath(fbx))
+            {
+                var clip = obj as AnimationClip;
+                if (clip != null && !clip.name.StartsWith("__preview")) clips.Add(clip);
+            }
+            Debug.Log("[TK] " + name + " clips: " + string.Join(", ", clips.ConvertAll(c => c.name).ToArray()));
+            string attackName; float rate, speed;
+            AnimSpec(name, out attackName, out rate, out speed);
+            var idle = PickClip(clips, "Idle");
+            var run = PickClip(clips, "Running_A");
+            var attack = PickClip(clips, attackName);
+            var death = PickClip(clips, "Death_A");
+            Debug.Log("[TK] " + name + " chosen idle=" + idle.name + " run=" + run.name +
+                      " attack=" + attack.name + " (" + attack.length.ToString("0.00") + "s) death=" + death.name);
+            string ctrlPath = "Assets/Resources/Controllers/" + name + ".controller";
+            if (File.Exists(ctrlPath)) AssetDatabase.DeleteAsset(ctrlPath);
+            var ctrl = AnimatorController.CreateAnimatorControllerAtPath(ctrlPath);
+            ctrl.AddParameter("State", AnimatorControllerParameterType.Int);
+            var sm = ctrl.layers[0].stateMachine;
+            var states = new AnimatorState[4];
+            var chosen = new[]{ idle, run, attack, death };
+            var names = new[]{ "Idle", "Run", "Attack", "Death" };
+            for (int i = 0; i < 4; i++)
+            {
+                states[i] = sm.AddState(names[i]);
+                states[i].motion = chosen[i];
+                // run cycle matched to ground speed (no foot-sliding);
+                // attack cycle matched to the unit's attack period (damage sync)
+                states[i].speed = i == 1 ? speed / 2.7f
+                                : i == 2 ? Mathf.Max(0.4f, attack.length / rate)
+                                : 1f;
+            }
+            sm.defaultState = states[0];
+            for (int i = 0; i < 4; i++)
+            {
+                var tr = sm.AddAnyStateTransition(states[i]);
+                tr.hasExitTime = false;
+                tr.duration = 0.12f;
+                tr.AddCondition(AnimatorConditionMode.Equals, i, "State");
+                tr.canTransitionToSelf = false;
+            }
+            EditorUtility.SetDirty(ctrl);
+        }
+        AssetDatabase.SaveAssets();
+    }
+
+    static void CreatePivotAnimators()
+    {
+        Directory.CreateDirectory("Assets/Resources/Controllers");
+        foreach (var name in PivotModels)
+        {
+            string fbx = "Assets/Resources/Models/" + name + ".fbx";
+            if (!File.Exists(fbx)) { Debug.LogWarning("[TK] missing pivot model " + fbx); continue; }
+            var clips = new List<AnimationClip>();
+            foreach (var obj in AssetDatabase.LoadAllAssetsAtPath(fbx))
+            {
+                var clip = obj as AnimationClip;
+                if (clip != null && !clip.name.StartsWith("__preview")) clips.Add(clip);
+            }
+            Debug.Log("[TK] pivot " + name + " clips: " + string.Join(", ", clips.ConvertAll(c => c.name).ToArray()));
+            string ctrlPath = "Assets/Resources/Controllers/" + name + ".controller";
+            if (File.Exists(ctrlPath)) AssetDatabase.DeleteAsset(ctrlPath);
+            var ctrl = AnimatorController.CreateAnimatorControllerAtPath(ctrlPath);
+            ctrl.AddParameter("State", AnimatorControllerParameterType.Int);
+            var sm = ctrl.layers[0].stateMachine;
+            string[] names = { "Idle", "Run", "Attack", "Death" };
+            var states = new AnimatorState[4];
+            for (int i = 0; i < 4; i++)
+            {
+                states[i] = sm.AddState(names[i]);
+                states[i].motion = PickClip(clips, names[i]);
+            }
+            sm.defaultState = states[0];
+            for (int i = 0; i < 4; i++)
+            {
+                var tr = sm.AddAnyStateTransition(states[i]);
+                tr.hasExitTime = false; tr.duration = 0.30f; // fluid blend, no robotic snapping
+                tr.AddCondition(AnimatorConditionMode.Equals, i, "State");
+                tr.canTransitionToSelf = false;
+            }
+            EditorUtility.SetDirty(ctrl);
+        }
+        AssetDatabase.SaveAssets();
+    }
+
+    static void CreateKingAnimator()
+    {
+        string fbx = "Assets/Resources/Models/king_blue.fbx";
+        if (!File.Exists(fbx)) { Debug.LogWarning("[TK] king model missing"); return; }
+        var clips = new List<AnimationClip>();
+        foreach (var obj in AssetDatabase.LoadAllAssetsAtPath(fbx))
+        {
+            var clip = obj as AnimationClip;
+            if (clip != null && !clip.name.StartsWith("__preview")) clips.Add(clip);
+        }
+        Debug.Log("[TK] King clips: " + string.Join(", ", clips.ConvertAll(c => c.name).ToArray()));
+        // part-animation clips: pick the longest clip whose name ends with the state
+        System.Func<string,AnimationClip> pick = (suffix) => {
+            AnimationClip best = null;
+            foreach (var c in clips)
+                if (c.name.EndsWith(suffix) && (best == null || c.length > best.length)) best = c;
+            return best != null ? best : (clips.Count > 0 ? clips[0] : null);
+        };
+        var idle = pick("Idle"); var attack = pick("Attack"); var death = pick("Death");
+        Debug.Log("[TK] King chosen idle=" + idle.name + " attack=" + attack.name +
+                  " (" + attack.length.ToString("0.00") + "s) death=" + death.name);
+        Directory.CreateDirectory("Assets/Resources/Controllers");
+        string ctrlPath = "Assets/Resources/Controllers/King.controller";
+        if (File.Exists(ctrlPath)) AssetDatabase.DeleteAsset(ctrlPath);
+        var ctrl = AnimatorController.CreateAnimatorControllerAtPath(ctrlPath);
+        ctrl.AddParameter("State", AnimatorControllerParameterType.Int);
+        var sm = ctrl.layers[0].stateMachine;
+        var chosen = new[]{ idle, idle, attack, death };
+        var names = new[]{ "Idle", "Run", "Attack", "Death" };
+        var states = new AnimatorState[4];
+        for (int i = 0; i < 4; i++)
+        {
+            states[i] = sm.AddState(names[i]);
+            states[i].motion = chosen[i];
+            states[i].speed = i == 2 ? Mathf.Max(0.4f, attack.length / 1.6f) : 1f;
+        }
+        sm.defaultState = states[0];
+        for (int i = 0; i < 4; i++)
+        {
+            var tr = sm.AddAnyStateTransition(states[i]);
+            tr.hasExitTime = false; tr.duration = 0.22f;
+            tr.AddCondition(AnimatorConditionMode.Equals, i, "State");
+            tr.canTransitionToSelf = false;
+        }
+        EditorUtility.SetDirty(ctrl);
+        AssetDatabase.SaveAssets();
+    }
+
+    static void CreateScene()
+    {
+        Directory.CreateDirectory("Assets/Scenes");
+        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        var go = new GameObject("GameBootstrap");
+        go.AddComponent<GameBootstrap>();
+        EditorSceneManager.SaveScene(scene, "Assets/Scenes/Main.unity");
+        EditorBuildSettings.scenes = new[]{ new EditorBuildSettingsScene("Assets/Scenes/Main.unity", true) };
+    }
+
+    static void ConfigurePlayer()
+    {
+        PlayerSettings.companyName = "Adam";
+        PlayerSettings.productName = "Tower Kingdom";
+        PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android, "com.adam.towerkingdom");
+        PlayerSettings.bundleVersion = "3.0";
+        PlayerSettings.Android.bundleVersionCode = 21;
+        PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
+        PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow; // immersive, edge-to-edge
+        PlayerSettings.Android.renderOutsideSafeArea = true; // draw into notch/cutout area
+        PlayerSettings.Android.startInFullscreen = true;
+        PlayerSettings.allowedAutorotateToPortrait = false;
+        PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+        PlayerSettings.allowedAutorotateToLandscapeLeft = true;
+        PlayerSettings.allowedAutorotateToLandscapeRight = false;
+        PlayerSettings.SetScriptingBackend(BuildTargetGroup.Android, ScriptingImplementation.IL2CPP);
+        PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+        PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
+        PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevel34;
+        PlayerSettings.Android.applicationEntry = AndroidApplicationEntry.Activity;
+        PlayerSettings.stripEngineCode = false;
+        PlayerSettings.SetManagedStrippingLevel(BuildTargetGroup.Android, ManagedStrippingLevel.Minimal);
+        PlayerSettings.SplashScreen.show = false;
+        PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
+        PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[]{ GraphicsDeviceType.OpenGLES3 });
+        PlayerSettings.Android.useCustomKeystore = true;
+        string ks = Path.GetFullPath(Path.Combine(Application.dataPath, "../../keystore/tower_kingdom.keystore"));
+        string pwFile = Path.GetFullPath(Path.Combine(Application.dataPath, "../../keystore/keystore-password.txt"));
+        PlayerSettings.Android.keystoreName = ks;
+        PlayerSettings.Android.keyaliasName = "tower_kingdom";
+        if (File.Exists(pwFile))
+        {
+            string pw = File.ReadAllText(pwFile).Trim();
+            PlayerSettings.Android.keystorePass = pw;
+            PlayerSettings.Android.keyaliasPass = pw;
+        }
+        var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/icon_512.png");
+        if (icon != null)
+            PlayerSettings.SetIconsForTargetGroup(BuildTargetGroup.Android, new[]{ icon });
+        // lean quality for phone
+        QualitySettings.SetQualityLevel(2, true);
+        QualitySettings.shadows = ShadowQuality.HardOnly;
+        QualitySettings.shadowDistance = 45f;
+        QualitySettings.antiAliasing = 2;
+    }
+
+    public static void BuildAndroid()
+    {
+        string ap = System.IO.Path.Combine(EditorApplication.applicationContentsPath,"PlaybackEngines/AndroidPlayer");
+        EditorPrefs.SetString("JdkPath", System.IO.Path.Combine(ap,"OpenJDK"));
+        EditorPrefs.SetString("AndroidSdkRoot", System.IO.Path.Combine(ap,"SDK"));
+        EditorPrefs.SetString("AndroidNdkRoot", System.IO.Path.Combine(ap,"NDK"));
+        EditorPrefs.SetString("GradlePath", System.IO.Path.Combine(ap,"Tools/gradle"));
+        UnityEditor.Android.AndroidExternalToolsSettings.jdkRootPath = System.IO.Path.Combine(ap,"OpenJDK");
+        UnityEditor.Android.AndroidExternalToolsSettings.sdkRootPath = System.IO.Path.Combine(ap,"SDK");
+        UnityEditor.Android.AndroidExternalToolsSettings.ndkRootPath = System.IO.Path.Combine(ap,"NDK");
+        UnityEditor.Android.AndroidExternalToolsSettings.gradlePath = System.IO.Path.Combine(ap,"Tools/gradle");
+        Debug.Log("[TK] JDK=" + UnityEditor.Android.AndroidExternalToolsSettings.jdkRootPath);
+        BuildAndroidReal();
+    }
+    public static void BuildAndroidReal()
+    {
+        Prepare();
+        EditorUserBuildSettings.exportAsGoogleAndroidProject = false;
+        string outPath = Path.GetFullPath(Path.Combine(Application.dataPath, "../../TowerKingdom-v3.0-unity.apk"));
+        var opts = new BuildPlayerOptions
+        {
+            scenes = new[]{ "Assets/Scenes/Main.unity" },
+            locationPathName = outPath,
+            target = BuildTarget.Android,
+            options = BuildOptions.None // v2.4 no Development Build watermark
+        };
+        var report = BuildPipeline.BuildPlayer(opts);
+        Debug.Log("[TK] Build result: " + report.summary.result + " size=" + report.summary.totalSize +
+                  " errors=" + report.summary.totalErrors);
+        if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
+            EditorApplication.Exit(1);
+    }
+
+    public static void ExportAndroid()
+    {
+        string ap = System.IO.Path.Combine(EditorApplication.applicationContentsPath,"PlaybackEngines/AndroidPlayer");
+        UnityEditor.Android.AndroidExternalToolsSettings.jdkRootPath = System.IO.Path.Combine(ap,"OpenJDK");
+        UnityEditor.Android.AndroidExternalToolsSettings.sdkRootPath = System.IO.Path.Combine(ap,"SDK");
+        UnityEditor.Android.AndroidExternalToolsSettings.ndkRootPath = System.IO.Path.Combine(ap,"NDK");
+        UnityEditor.Android.AndroidExternalToolsSettings.gradlePath = System.IO.Path.Combine(ap,"Tools/gradle");
+        Prepare();
+        EditorUserBuildSettings.exportAsGoogleAndroidProject = true;
+        string outPath = Path.GetFullPath(Path.Combine(Application.dataPath, "../../export-v30"));
+        var opts = new BuildPlayerOptions
+        {
+            scenes = new[]{ "Assets/Scenes/Main.unity" },
+            locationPathName = outPath,
+            target = BuildTarget.Android,
+            options = BuildOptions.None
+        };
+        var report = BuildPipeline.BuildPlayer(opts);
+        Debug.Log("[TK] Export result: " + report.summary.result + " errors=" + report.summary.totalErrors);
+        if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
+            EditorApplication.Exit(1);
+    }
+
+    // Enter play mode for TestDriver captures (run under xvfb, without -nographics, with -tkTest)
+    public static void RunTests()
+    {
+        bool skip=false;
+        foreach(var a in System.Environment.GetCommandLineArgs()) if(a=="-tkSkipPrepare") skip=true;
+        RequireTkFonts();
+        if(!skip) Prepare();
+        EditorSceneManager.OpenScene("Assets/Scenes/Main.unity");
+        EditorApplication.EnterPlaymode();
+    }
+}

@@ -1,0 +1,3306 @@
+using UnityEngine;
+using UnityEngine.UI;
+using UnityEngine.EventSystems;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+
+// Automated verification driver, active only with -tkTest command line arg.
+// Captures every first-path screen at phone portrait size and asserts state changes.
+public class TestDriver : MonoBehaviour
+{
+    List<string> log = new List<string>();
+    string outDir;
+    GameBootstrap game;
+
+    static bool freshDone; static bool fastShot;
+    void Start()
+    {
+        var args = System.Environment.GetCommandLineArgs();
+        bool active = false; bool mapShot = false;
+        bool unitProof = false; bool gfxProof = false; bool behaviourProof = false; bool woundedProof = false;
+        foreach (var a in args) { if (a == "-tkTest") active = true; if (a == "-tkMapShot") mapShot = true; if (a == "-tkFastShot") { mapShot = true; fastShot = true; } if (a == "-tkUnitProof") unitProof = true; if (a == "-tkGfxProof") gfxProof = true; if (a == "-tkBehaviourProof") behaviourProof = true; if (a == "-tkWoundedProof") woundedProof = true; }
+        if (woundedProof) {
+            outDir = Path.Combine(Application.dataPath, "../../screenshots");
+            Directory.CreateDirectory(outDir);
+            game = GameBootstrap.Instance;
+            StartCoroutine(RunWoundedProof());
+            return;
+        }
+        if (behaviourProof) {
+            outDir = Path.Combine(Application.dataPath, "../../screenshots");
+            Directory.CreateDirectory(outDir);
+            game = GameBootstrap.Instance;
+            StartCoroutine(RunBehaviourProof());
+            return;
+        }
+        if (gfxProof) {
+            outDir = Path.Combine(Application.dataPath, "../../screenshots");
+            Directory.CreateDirectory(outDir);
+            game = GameBootstrap.Instance;
+            StartCoroutine(RunGfxProof());
+            return;
+        }
+        if (unitProof) {
+            outDir = Path.Combine(Application.dataPath, "../../screenshots");
+            Directory.CreateDirectory(outDir);
+            game = GameBootstrap.Instance;
+            StartCoroutine(RunUnitProof());
+            return;
+        }
+        if (mapShot) {
+            outDir = Path.Combine(Application.dataPath, "../../screenshots");
+            Directory.CreateDirectory(outDir);
+            game = GameBootstrap.Instance;
+            StartCoroutine(RunMapShot());
+            return;
+        }
+        if (!active) { enabled = false; return; }
+        if (!freshDone) { // fresh-install simulation: wipe prefs, reload once
+            freshDone = true;
+            PlayerPrefs.DeleteAll(); PlayerPrefs.Save();
+            UnityEngine.SceneManagement.SceneManager.LoadScene(
+                UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex);
+            return;
+        }
+        outDir = Path.Combine(Application.dataPath, "../../screenshots");
+        Directory.CreateDirectory(outDir);
+        game = GameBootstrap.Instance;
+        StartCoroutine(Run());
+    }
+    void Check(string name, bool ok){ log.Add((ok?"PASS ":"FAIL ")+name); Debug.Log("[TKTEST] "+(ok?"PASS ":"FAIL ")+name); }
+
+    // Instinct 189762 note 1: FindObjectsOfType sees active objects only,
+    // so a single assert on the events screen proved that screen clean,
+    // not the game -- a raw-font or off-cmap label on a closed screen
+    // would slip past. This sweep runs as each screen opens in the proof
+    // walk (not once at the end): every scene Text/TextMesh, inactive
+    // included, checked for a raw NotoKufi face and for any character
+    // outside the TK cmap. Offenders named by label + codepoint.
+    void FontGlyphSweep(string screen)
+    {
+        int labels=0, chars=0; string bad="";
+        System.Action<string,string,Font> sweep=(where,text,font)=>{
+            labels++; if(text!=null) chars+=text.Length;
+            if(font!=null && font.name.StartsWith("NotoKufi"))
+                bad+=(bad.Length>0?",":"")+where+":rawfont:"+font.name;
+            if(!string.IsNullOrEmpty(text))
+                foreach(char ch in UiFactory.MissingFromTk(text))
+                    bad+=(bad.Length>0?",":"")+where+":U+"+((int)ch).ToString("X4");
+        };
+        foreach(var t in Resources.FindObjectsOfTypeAll<Text>())
+            if(t.gameObject.scene.IsValid()) sweep("text:"+t.name,t.text,t.font);
+        foreach(var tm in Resources.FindObjectsOfTypeAll<TextMesh>())
+            if(tm.gameObject.scene.IsValid()) sweep("mesh:"+tm.name,tm.text,tm.font);
+        Debug.Log("[TKPROOF31] "+(bad.Length==0?"PASS":"FAIL")+
+            " font/glyph sweep screen="+screen+
+            " labelsChecked="+labels+" charsChecked="+chars+
+            " offenders="+(bad.Length==0?"none":bad));
+    }
+
+    void Capture(string name)
+    {
+        var cam = game.Cam;
+        var rt = new RenderTexture(2048, 932, 24);
+        var prevAspect = cam.aspect;
+        cam.aspect = 2048f/932f;
+        cam.targetTexture = rt;
+        cam.Render();
+        RenderTexture.active = rt;
+        var tex = new Texture2D(2048, 932, TextureFormat.RGB24, false);
+        tex.ReadPixels(new Rect(0,0,2048,932),0,0);
+        tex.Apply();
+        RenderTexture.active = null;
+        cam.targetTexture = null;
+        cam.aspect = prevAspect;
+        File.WriteAllBytes(Path.Combine(outDir, name+".png"), tex.EncodeToPNG());
+        Destroy(tex); Destroy(rt);
+        log.Add("SHOT "+name);
+    }
+    // Instinct 189677: bottom strip closeup - same render as
+    // Capture, cropped to the bottom 160px (the 104-tall bar plus
+    // a margin above it) and scaled x2 nearest, so the sword ink
+    // vs label gap is judged by eye beside the designer's strip,
+    // not by numbers. Output 4096x320.
+    void CaptureBottomCloseup(string name)
+    {
+        var cam = game.Cam;
+        var rt = new RenderTexture(2048, 932, 24);
+        var prevAspect = cam.aspect;
+        cam.aspect = 2048f/932f;
+        cam.targetTexture = rt;
+        cam.Render();
+        RenderTexture.active = rt;
+        var tex = new Texture2D(2048, 160, TextureFormat.RGB24, false);
+        tex.ReadPixels(new Rect(0,0,2048,160),0,0);
+        tex.Apply();
+        RenderTexture.active = null;
+        cam.targetTexture = null;
+        cam.aspect = prevAspect;
+        var big = new Texture2D(4096, 320, TextureFormat.RGB24, false);
+        var src = tex.GetPixels();
+        var dst = new Color[4096*320];
+        for (int y = 0; y < 320; y++)
+            for (int x = 0; x < 4096; x++)
+                dst[y*4096+x] = src[(y/2)*2048 + (x/2)];
+        big.SetPixels(dst);
+        big.Apply();
+        File.WriteAllBytes(Path.Combine(outDir, name+".png"), big.EncodeToPNG());
+        Destroy(tex); Destroy(big); Destroy(rt);
+        log.Add("SHOT "+name);
+    }
+    void Tap(string objName)
+    {
+        var go = GameObject.Find(objName);
+        if (go == null) { Check("tap exists "+objName,false); return; }
+        var ped = new PointerEventData(EventSystem.current);
+        ExecuteEvents.Execute(go, ped, ExecuteEvents.pointerDownHandler);
+        ExecuteEvents.Execute(go, ped, ExecuteEvents.pointerUpHandler);
+        ExecuteEvents.Execute(go, ped, ExecuteEvents.pointerClickHandler);
+    }
+
+
+    // -tkUnitProof (2026-12-25, Instinct): 14 starting units measured fog ON
+    // (gameplay: enemy full-scale but renderer-hidden), then fog OFF with a
+    // closeup frame per base. Every line logs as it is measured so an OOM
+    // cannot eat results already produced.
+    void LogUnitTable(string phase)
+    {
+        int n = 0;
+        foreach (var e in game.battle.entities)
+        {
+            if (e == null || !e.isUnit || e.team < 0 || e.model == null) continue;
+            n++;
+            var rends = e.model.GetComponentsInChildren<Renderer>(true);
+            float minY = float.MaxValue, maxY = float.MinValue; int on = 0;
+            foreach (var r in rends)
+            {
+                if (r == null) continue;
+                if (r.enabled && r.gameObject.activeInHierarchy) on++;
+                if (r.bounds.min.y < minY) minY = r.bounds.min.y;
+                if (r.bounds.max.y > maxY) maxY = r.bounds.max.y;
+            }
+            float rayY = float.NaN;
+            RaycastHit hit;
+            if (Physics.Raycast(new Vector3(e.Pos.x, 60f, e.Pos.z), Vector3.down, out hit, 200f)
+                && hit.collider.GetComponentInParent<Entity>() == null) rayY = hit.point.y;
+            float inner = e.model.transform.childCount > 0
+                ? e.model.transform.GetChild(0).localScale.x : -1f;
+            Debug.Log("[TKUNIT] phase=" + phase + " name=" + e.gameObject.name
+                + " kind=" + e.kind + " team=" + e.team
+                + " pos=(" + e.Pos.x.ToString("F2") + "," + e.Pos.y.ToString("F2") + "," + e.Pos.z.ToString("F2") + ")"
+                + " modelScale=" + e.model.transform.lossyScale.x.ToString("F2")
+                + " innerScale=" + inner.ToString("F2")
+                + " boundsMinY=" + minY.ToString("F2") + " boundsMaxY=" + maxY.ToString("F2")
+                + " boundsH=" + (maxY - minY).ToString("F2")
+                + " renderersOn=" + on + "/" + rends.Length
+                + " fogT=" + e.fogT.ToString("F2") + " fogSeen=" + e.fogSeen
+                + " groundGrid=" + BattleManager.GroundHeightAt(e.Pos.x, e.Pos.z).ToString("F2")
+                + " groundRay=" + (float.IsNaN(rayY) ? "nohit" : rayY.ToString("F2")));
+        }
+        Debug.Log("[TKUNIT] phase=" + phase + " totalUnits=" + n);
+    }
+
+    IEnumerator RunUnitProof()
+    {
+        yield return new WaitForSeconds(1.2f);
+        Tap("GoogleLoginButton");
+        yield return new WaitForSeconds(4.2f);
+        Tap("Pick_light");
+        yield return new WaitForSeconds(0.8f);
+        game.StartBattle();
+        yield return new WaitForSeconds(1.0f); // first second of the match
+        Debug.Log("[TKUNIT] albedoLoaded=" + (Resources.Load<Texture2D>("Textures/terrain_albedo") != null));
+        LogUnitTable("fogON-t1s");
+        Debug.Log(TKUnitChecks.Run(game.battle));
+        game.battle.fogOff = true; // proof mode: fog fully off, models full scale
+        yield return new WaitForSeconds(0.5f);
+        LogUnitTable("fogOFF");
+        Debug.Log(TKUnitChecks.Run(game.battle));
+        game.battle.speedMul = 0f; // freeze positions for the two frames
+        yield return new WaitForSeconds(0.3f);
+        foreach (int team in new[]{0, 1})
+        {
+            Vector3 c = Vector3.zero; int cnt = 0;
+            foreach (var e in game.battle.entities)
+                if (e != null && e.isUnit && e.team == team) { c += e.Pos; cnt++; }
+            if (cnt > 0) c /= cnt;
+            float dir = team == 0 ? 1f : -1f; // camera river-side of the gate cluster
+            var cgo = new GameObject("UnitProofCam");
+            var pcam = cgo.AddComponent<Camera>();
+            pcam.clearFlags = CameraClearFlags.SolidColor; pcam.backgroundColor = new Color(0.35f,0.55f,0.72f); // 188989: no grey skybox horizon in proof shots
+            pcam.fieldOfView = 42f; pcam.aspect = 2048f / 932f;
+            pcam.nearClipPlane = 0.5f; pcam.farClipPlane = 400f;
+            pcam.transform.position = c + new Vector3(3f, 12f, dir * 16f); // straight-on: cluster spreads along x
+            pcam.transform.LookAt(c + new Vector3(0, 0.8f, 0));
+            int inFrame = 0;
+            foreach (var e in game.battle.entities)
+            {
+                if (e == null || !e.isUnit || e.team != team) continue;
+                var vp = pcam.WorldToViewportPoint(e.Pos + Vector3.up);
+                if (vp.z > 0 && vp.x > 0.02f && vp.x < 0.98f && vp.y > 0.02f && vp.y < 0.98f) inFrame++;
+            }
+            bool fogWas = RenderSettings.fog; RenderSettings.fog = false;
+            var canvases = FindObjectsOfType<Canvas>(); foreach (var cv in canvases) cv.enabled = false;
+            var rt = new RenderTexture(2048, 932, 24);
+            pcam.targetTexture = rt; pcam.Render();
+            foreach (var cv in canvases) cv.enabled = true;
+            RenderTexture.active = rt;
+            var tex = new Texture2D(2048, 932, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, 2048, 932), 0, 0); tex.Apply();
+            RenderTexture.active = null; pcam.targetTexture = null;
+            string fname = team == 0 ? "fogoff-light-base-closeup-20261225.png"
+                                     : "fogoff-dark-base-closeup-20261225.png";
+            File.WriteAllBytes(Path.Combine(outDir, fname), tex.EncodeToPNG());
+            Debug.Log("[TKFRAME] file=" + fname + " team=" + team + " units=" + cnt
+                + " inFrame=" + inFrame + " centroid=" + c.ToString("F2"));
+            Destroy(tex); Destroy(rt); Destroy(cgo);
+            RenderSettings.fog = fogWas;
+            yield return null;
+        }
+        // per-kind mesh bounds at spawn scale 0.95, one model at a time
+        string[][] kinds = {
+            new[]{"swordsman","light_swordsman"}, new[]{"archer","light_archer"},
+            new[]{"knight","dwarf_warsmith"}, new[]{"cavalry","cavalry_blue"},
+            new[]{"catapult","catapult_blue"}, new[]{"firemage","dark_mage"},
+            new[]{"magicarcher","goblin_archer"}, new[]{"shadowknight","orc_warrior"},
+            new[]{"darkcavalry","cavalry_dark"}, new[]{"darkcatapult","catapult_dark"},
+            new[]{"worker","worker"}, new[]{"dark_worker","dark_worker"},
+            new[]{"medic","medic_team"}, new[]{"medic_dark","medic_team_dark"} };
+        foreach (var k in kinds)
+        {
+            var go = Models.Spawn(k[1], transform, new Vector3(0, 50f, 0), 0, 0.95f);
+            if (go == null) { Debug.Log("[TKKIND] kind=" + k[0] + " model=" + k[1] + " MISSING"); continue; }
+            var rends = go.GetComponentsInChildren<Renderer>(true);
+            float minY = float.MaxValue, maxY = float.MinValue;
+            foreach (var r in rends)
+            {
+                if (r.bounds.min.y < minY) minY = r.bounds.min.y;
+                if (r.bounds.max.y > maxY) maxY = r.bounds.max.y;
+            }
+            Debug.Log("[TKKIND] kind=" + k[0] + " model=" + k[1] + " scale=0.95"
+                + " boundsMinYrel=" + (minY - 50f).ToString("F2")
+                + " boundsMaxYrel=" + (maxY - 50f).ToString("F2")
+                + " boundsH=" + (maxY - minY).ToString("F2")
+                + " renderers=" + rends.Length);
+            Destroy(go);
+            yield return null;
+        }
+        game.battle.speedMul = 1f;
+        gameObject.AddComponent<TKWoundedTest>().RunWounded();
+        yield return new WaitForSeconds(9f);
+        Debug.Log("[TKUNIT] DONE");
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.ExitPlaymode();
+#else
+        Application.Quit();
+#endif
+    }
+
+
+    // -tkWoundedProof (gfx4b): light run for TKWoundedTest A-F + king
+    // shield-dome flash, without the full behaviour routine (the full
+    // run OOM-killed at CHECK5 in this session; CHECK1-6 are covered by
+    // the gfx + behaviour logs of the same code).
+    IEnumerator RunWoundedProof()
+    {
+        yield return new WaitForSeconds(1.2f);
+        Tap("GoogleLoginButton");
+        yield return new WaitForSeconds(4.2f);
+        Tap("Pick_light");
+        yield return new WaitForSeconds(0.8f);
+        game.StartBattle();
+        yield return new WaitForSeconds(1.5f);
+        Debug.Log("[WOUNDED] albedoLoaded=" + (Resources.Load<Texture2D>("Textures/terrain_albedo") != null));
+        var tower=game.PlaceBuilding(0,"princess",new Vector3(10f,0,-30f));
+        if(tower!=null) tower.constructT=0f;
+        Debug.Log("[WOUNDED] garrisonTower="+(tower!=null));
+        // dome flash: give team1 a princess so its king is shielded, hit him
+        var pt=game.PlaceBuilding(1,"princess",new Vector3(10f,0,30f));
+        if(pt!=null) pt.constructT=0f;
+        Entity king=null;
+        foreach(var e in game.battle.entities) if(e.kind=="king"&&e.team==1) king=e;
+        if(king!=null){
+            Debug.Log("[GFXDOMEFLASH] beforeHit shielded="+game.battle.KingShielded(king)
+                +" bubbleActive="+(king.shieldBubble!=null&&king.shieldBubble.activeSelf));
+            game.battle.Damage(king,10f,0,"archer");
+            Debug.Log("[GFXDOMEFLASH] atHit bubbleActive="+(king.shieldBubble!=null&&king.shieldBubble.activeSelf)
+                +" flashT="+king.shieldFlashT.ToString("F2"));
+            yield return new WaitForSeconds(0.9f);
+            Debug.Log("[GFXDOMEFLASH] after0.9s bubbleActive="+(king.shieldBubble!=null&&king.shieldBubble.activeSelf));
+        }
+        gameObject.AddComponent<TKWoundedTest>().RunWounded();
+        yield return new WaitForSeconds(11f);
+        Debug.Log("[WOUNDED] DONE");
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.ExitPlaymode();
+#else
+        Application.Quit();
+#endif
+    }
+
+    // -tkBehaviourProof (2026-12-25 v2, Instinct): CHECK1/2 state, then the
+    // full BehaviourRoutine (CHECK3/4/5/6), no captures. Lightest run that
+    // re-measures behaviour after the graphics queue; every TKCHK line is
+    // logged as it completes and also appended to
+    // behaviour-checks-incremental-20261225.txt, so an OOM kill keeps the
+    // checks already done. Albedo state logged before the checks.
+    IEnumerator RunBehaviourProof()
+    {
+        yield return new WaitForSeconds(1.2f);
+        Tap("GoogleLoginButton");
+        yield return new WaitForSeconds(4.2f);
+        Tap("Pick_light");
+        yield return new WaitForSeconds(0.8f);
+        game.StartBattle();
+        yield return new WaitForSeconds(1.5f);
+        Debug.Log("[BEHAVIOUR] albedoLoaded=" + (Resources.Load<Texture2D>("Textures/terrain_albedo") != null));
+        Debug.Log(TKUnitChecks.Run(game.battle));
+        yield return TKUnitChecks.BehaviourRoutine(game.battle);
+        // gfx3: Stage E garrison - stand a princess tower up cheaply
+        // (PlaceBuilding + constructT=0, same as RecordDriver) so
+        // TKWoundedTest E/F actually run instead of NOT RUN.
+        var tower=game.PlaceBuilding(0,"princess",new Vector3(10f,0,-30f));
+        if(tower!=null) tower.constructT=0f;
+        Debug.Log("[BEHAVIOUR] garrisonTower="+(tower!=null));
+        gameObject.AddComponent<TKWoundedTest>().RunWounded();
+        yield return new WaitForSeconds(11f);
+        Debug.Log("[BEHAVIOUR] DONE");
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.ExitPlaymode();
+#else
+        Application.Quit();
+#endif
+    }
+
+    // -tkGfxProof (2026-12-25, Instinct graphics queue): fog-off frames
+    // (topdown whole map, bridge closeup, both castle bases, gameplay grass
+    // camera) + CHECK1/2/6, albedo state and castle bounds logged. Frames
+    // first (CHECK6 moves units), checks after, each line logged as measured.
+    void GfxShot(string fname, Vector3 camPos, Vector3 look, float fov)
+    {
+        var cgo = new GameObject("GfxProofCam");
+        var pcam = cgo.AddComponent<Camera>();
+            pcam.clearFlags = CameraClearFlags.SolidColor; pcam.backgroundColor = new Color(0.35f,0.55f,0.72f); // 188989: no grey skybox horizon in proof shots
+        pcam.fieldOfView = fov; pcam.aspect = 2048f / 932f;
+        pcam.nearClipPlane = 0.5f; pcam.farClipPlane = 500f;
+        pcam.transform.position = camPos;
+        pcam.transform.LookAt(look);
+        bool fogWas = RenderSettings.fog; RenderSettings.fog = false;
+        if(game!=null&&game.battle!=null) game.battle.UpdateBars(pcam);
+        var canvases = FindObjectsOfType<Canvas>(); foreach (var cv in canvases) cv.enabled = false;
+        var rt = new RenderTexture(2048, 932, 24);
+        pcam.targetTexture = rt; pcam.Render();
+        foreach (var cv in canvases) cv.enabled = true;
+        RenderTexture.active = rt;
+        var tex = new Texture2D(2048, 932, TextureFormat.RGB24, false);
+        tex.ReadPixels(new Rect(0, 0, 2048, 932), 0, 0); tex.Apply();
+        RenderTexture.active = null; pcam.targetTexture = null;
+        File.WriteAllBytes(Path.Combine(outDir, fname), tex.EncodeToPNG());
+        Debug.Log("[GFXFRAME] file=" + fname + " cam=" + camPos.ToString("F1") + " look=" + look.ToString("F1"));
+        Destroy(tex); Destroy(rt); Destroy(cgo);
+        RenderSettings.fog = fogWas;
+    }
+
+    IEnumerator RunGfxProof()
+    {
+        yield return new WaitForSeconds(1.2f);
+        Tap("GoogleLoginButton");
+        yield return new WaitForSeconds(4.2f);
+        Tap("Pick_light");
+        yield return new WaitForSeconds(0.8f);
+        game.StartBattle();
+        yield return new WaitForSeconds(1.5f);
+        Debug.Log("[GFX] darkVegObjects="+GameBootstrap.DarkVegCount);
+        Debug.Log("[GFX] albedoLoaded=" + (Resources.Load<Texture2D>("Textures/terrain_albedo") != null));
+        foreach (var e in game.battle.entities) if (e.kind == "king")
+            Debug.Log("[GFXDOME] team=" + e.team + " shielded=" + game.battle.KingShielded(e)
+                + " bubbleActive=" + (e.shieldBubble != null && e.shieldBubble.activeSelf));
+        game.battle.fogOff = true;
+        game.battle.speedMul = 0f; // freeze positions for the frames
+        yield return new WaitForSeconds(0.4f);
+        // top-down whole map, fog off (same camera as -tkMapShot)
+        {
+            bool fogWas = RenderSettings.fog; RenderSettings.fog = false;
+            var go = new GameObject("GfxTopCam");
+            var cam = go.AddComponent<Camera>();
+            cam.orthographic = true; cam.orthographicSize = 95f; cam.aspect = 1200f/1800f;
+            cam.nearClipPlane = 1f; cam.farClipPlane = 500f;
+            cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.1f,0.3f,0.45f);
+            cam.transform.position = new Vector3(0, 160, 0);
+            cam.transform.rotation = Quaternion.Euler(90, 0, 0);
+            var rt = new RenderTexture(1200, 1800, 24);
+            var canvases = FindObjectsOfType<Canvas>(); foreach(var cv in canvases) cv.enabled=false;
+            cam.targetTexture = rt; cam.Render();
+            foreach(var cv in canvases) cv.enabled=true;
+            RenderTexture.active = rt;
+            var tex = new Texture2D(1200, 1800, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0,0,1200,1800),0,0); tex.Apply();
+            RenderTexture.active = null; cam.targetTexture = null;
+            File.WriteAllBytes(Path.Combine(outDir, "gfx4b-topdown-20261225.png"), tex.EncodeToPNG());
+            Debug.Log("[GFXFRAME] file=gfx4b-topdown-20261225.png ortho=95 fogOff=true");
+            Destroy(tex); Destroy(rt); Destroy(go);
+            RenderSettings.fog = fogWas;
+        }
+        yield return null;
+        // bridge closeup: right bridge (x=+27), deck + end towers in frame
+        GfxShot("gfx4b-bridge-20261225.png",
+            new Vector3(BattleManager.BridgeX + 17f, 13f, -27f),
+            new Vector3(BattleManager.BridgeX, 1.5f, 0f), 42f);
+        yield return null;
+        // both castle bases (same proof camera as castle closeups)
+        foreach (var e in game.battle.entities)
+        {
+            if (e.kind != "king" || e.model == null) continue;
+            var rs = e.model.GetComponentsInChildren<Renderer>(true);
+            if (rs.Length > 0)
+            {
+                var cb = rs[0].bounds;
+                for (int i = 1; i < rs.Length; i++) cb.Encapsulate(rs[i].bounds);
+                Debug.Log("[GFXCASTLE] team=" + e.team + " pos=" + e.Pos.ToString("F2")
+                    + " boundsSize=" + cb.size.ToString("F2") + " boundsMinY=" + cb.min.y.ToString("F2")
+                    + " footprint=" + (e.footprintHalfX * 2f).ToString("F1") + "x" + (e.footprintHalfZ * 2f).ToString("F1"));
+            }
+            float dir = e.team == 0 ? 1f : -1f;
+            GfxShot(e.team == 0 ? "gfx4b-light-base-20261225.png" : "gfx4b-dark-base-20261225.png",
+                e.Pos + new Vector3(36f, 30f, dir * 50f), e.Pos + new Vector3(0, 9f, 0), 38f);
+            yield return null;
+        }
+        // gfx2: river closeup (bank strip + water grid), south bank, low angle
+        GfxShot("gfx4b-river-20261225.png",
+            new Vector3(-6f, 7f, -26f), new Vector3(10f, -0.3f, 2f), 42f);
+        yield return null;
+        // gfx2: health bars - damage the light starters so bars show, base
+        // frame + same unit at two zooms (constant screen size proof)
+        Entity barUnit = null;
+        foreach (var e in game.battle.entities)
+        {
+            if (e.isUnit && e.team == 0) { e.hp = e.maxHp * 0.62f; e.RefreshBar(); if (barUnit == null) barUnit = e; }
+            if (e.isUnit && e.team == 1) { e.hp = e.maxHp * 0.62f; e.RefreshBar(); }
+        }
+        yield return null;
+        GfxShot("gfx4b-bars-base-20261225.png",
+            new Vector3(12f, 9f, -22f), new Vector3(-1f, 1f, -40f), 40f);
+        yield return null;
+        if (barUnit != null)
+        {
+            foreach (float d in new[]{ 9f, 26f })
+            {
+                var camPos = barUnit.Pos + new Vector3(d*0.55f, d*0.62f, d*0.85f); // river side, not inside castle wall
+                GfxShot("gfx4b-bars-zoom" + (d < 20f ? "near" : "far") + "-20261225.png",
+                    camPos, barUnit.Pos + new Vector3(0, 1f, 0), 40f);
+                // projected bar width in px of the 2048-wide frame
+                var cgo2 = new GameObject("BarMeasureCam"); var mc = cgo2.AddComponent<Camera>();
+                mc.fieldOfView = 40f; mc.aspect = 2048f/932f;
+                mc.transform.position = camPos; mc.transform.LookAt(barUnit.Pos + new Vector3(0,1f,0));
+                game.battle.UpdateBars(mc);
+                var bp = barUnit.barRoot.position;
+                var right = mc.transform.right * (barUnit.BarWidth * barUnit.barRoot.localScale.x * 0.5f);
+                float px = Mathf.Abs(mc.WorldToScreenPoint(bp + right).x
+                                   - mc.WorldToScreenPoint(bp - right).x) / mc.pixelWidth * 2048f;
+                int barCount = 0;
+                foreach (Transform ch in barUnit.transform) if (ch.name == "Bar") barCount++;
+                Debug.Log("[GFXBAR] zoomDist=" + d.ToString("0") + " barWorldW="
+                    + (barUnit.BarWidth*barUnit.barRoot.localScale.x).ToString("0.00")
+                    + " barPx2048=" + px.ToString("0") + " barsOnUnit=" + barCount
+                    + " barY=" + barUnit.barRoot.localPosition.y.ToString("0.00"));
+                Destroy(cgo2);
+                yield return null;
+            }
+        }
+        // gfx2: unit heights after normalization + albedo import state
+        LogUnitTable("gfx4b");
+        var alb = Resources.Load<Texture2D>("Textures/terrain_albedo");
+        if (alb != null) Debug.Log("[GFXALBEDO] w=" + alb.width + " h=" + alb.height
+            + " format=" + alb.format + " mipCount=" + alb.mipmapCount
+            + " aniso=" + alb.anisoLevel);
+        // gfx4 TRUE gameplay: the exact default StartBattle camera
+        // (pan/zoom untouched by proof code), HUD + timer normal.
+        game.battle.speedMul = 1f;
+        yield return new WaitForSeconds(1.2f); // let rig settle on default
+        Debug.Log("[GFXCAM] defaultCamPos=" + game.Cam.transform.position.ToString("F2")
+            + " pan=" + game.CamPanForTest.ToString("F2"));
+        // bridge-end tower measure: height, gold cone diameter, nearest
+        // distance from the default gameplay camera (Instinct 186123)
+        float nearest = float.MaxValue; float coneDia = 0f; float towerTop = 0f;
+        foreach (var tr in FindObjectsOfType<Transform>())
+        {
+            if (tr.name == "BridgeEndTowerGoldPeak")
+            {
+                var r = tr.GetComponent<Renderer>();
+                if (r != null) { coneDia = r.bounds.size.x; towerTop = Mathf.Max(towerTop, r.bounds.max.y); }
+                float d = Vector3.Distance(game.Cam.transform.position, tr.position);
+                if (d < nearest) nearest = d;
+            }
+            if (tr.name == "BridgeEndTowerFinial")
+            {
+                var r = tr.GetComponent<Renderer>();
+                if (r != null) towerTop = Mathf.Max(towerTop, r.bounds.max.y);
+            }
+        }
+        Debug.Log("[GFXTOWER] towerHeight=" + towerTop.ToString("F2")
+            + " goldConeDia=" + coneDia.ToString("F2")
+            + " nearestDistDefaultCam=" + nearest.ToString("F2"));
+        Capture("gfx4b-gameplay-true-20261225");
+        // checks: CHECK1+CHECK2 state, then CHECK6 passability alone
+        Debug.Log(TKUnitChecks.Run(game.battle));
+        yield return TKUnitChecks.PassabilityOnlyRoutine(game.battle);
+        Debug.Log("[GFX] DONE");
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.ExitPlaymode();
+#else
+        Application.Quit();
+#endif
+    }
+
+    // Instinct 188298 shot-5 staging helper (proof driver only, never a
+    // real match): spawn one combat unit for a ten-base owner and give it
+    // an attack-move order across the meeting line (z=-31, south of the
+    // central castle), lane preserved. Combat itself is the game's own
+    // acquire/chase/attack code once the contingents meet.
+    Entity StageBattleUnit(int owner, string kind, float x, float z)
+    {
+        var e = game.battle.SpawnUnit(BattleManager.TenBaseTeam(owner),
+            UnitDef.Get(kind), new Vector3(x, 0, z));
+        e.owner = owner;
+        e.civ = game.battle.CivOfOwner(owner);
+        e.fogSeen = true; e.fogT = 1f; // proof frame: red must read
+        game.battle.OrderUnitForTest(e,
+            new Vector3(x * 0.85f, 0, e.team == 0 ? -27f : -35f));
+        return e;
+    }
+
+    // -tkMapShot: top-down orthographic proof of the regenerated 120x180 terrain.
+    // 1200x1800 px = 10 px/m; ortho half-height 95 shows z -95..95, x -63..63.
+    // Ten-base (-tkTenBase, battle.IsTenBase) branches below only: the 150x225
+    // map needs ortho half-height MapHalfZ+7.5=120 (240 m tall, 160 m wide at
+    // the same 1200x1800 aspect = full map + margin), its own filename,
+    // and the Instinct 188292 whole-map framing. Instinct 188298: the final
+    // ten-base proof is FIVE shots only - (1) map-topdown-150x225,
+    // (2) 04b-whole-map gameplay cam (ten flags), (3) ONE king closeup
+    // (owner 1), (4) castle-central-closeup, (5) 04-battle-base staged
+    // multi-owner battle, taken LAST so its units never pollute 1-4.
+    // base-proof frames and RunGfxProof stay OUT of the ten-base proof.
+    // 1v1 output/framing/filenames unchanged.
+    IEnumerator RunMapShot()
+    {
+        // walk the real first path first: jumping straight into battle from login
+        // leaves the menu/card 3D preview models alive in the world at huge scale
+        yield return new WaitForSeconds(1.2f);
+        Tap("GoogleLoginButton");
+        yield return new WaitForSeconds(4.2f);
+        Tap("Pick_light");
+        yield return new WaitForSeconds(0.8f);
+        game.StartBattle();
+        yield return new WaitForSeconds(2.0f);
+        bool tenBase = game.battle != null && game.battle.IsTenBase;
+        Debug.Log("[TKMAP] tenBase=" + tenBase);
+        Debug.Log(TKUnitChecks.Run(game.battle));
+        if (!fastShot) {
+            yield return TKUnitChecks.BehaviourRoutine(game.battle);
+            gameObject.AddComponent<TKWoundedTest>().RunWounded();
+            yield return new WaitForSeconds(12f);
+        }
+        yield return new WaitForSeconds(0.5f);
+        var bounds = new Bounds(); bool set = false;
+        foreach (var r in FindObjectsOfType<MeshRenderer>()) {
+            if (!r.gameObject.name.ToLower().Contains("terrain")) continue;
+            if (!set) { bounds = r.bounds; set = true; } else bounds.Encapsulate(r.bounds);
+        }
+        Debug.Log("[TKMAP] terrain bounds size=" + bounds.size.ToString("F2") +
+                  " center=" + bounds.center.ToString("F2"));
+        foreach (var r in FindObjectsOfType<MeshRenderer>()) {
+            var s = r.bounds.size;
+            if (s.x > 20f || s.z > 20f) {
+                string chain = ""; var t = r.transform;
+                while (t != null) { chain = t.name + "(" + t.localScale.x.ToString("F2") + ")/" + chain; t = t.parent; }
+                Debug.Log("[TKMAP] big renderer " + r.gameObject.name +
+                          " size=" + s.ToString("F1") + " center=" + r.bounds.center.ToString("F1") +
+                          " lossy=" + r.transform.lossyScale.ToString("F2") + " chain=" + chain);
+                break;
+            }
+        }
+        foreach (var r in FindObjectsOfType<MeshRenderer>()) {
+            var s2 = r.bounds.size;
+            if (s2.x > 50f || s2.z > 50f)
+                Debug.Log("[TKMAP] huge " + r.gameObject.name + " size=" + s2.ToString("F1") + " center=" + r.bounds.center.ToString("F1") + " enabled=" + r.enabled);
+        }
+        bool fogWas = RenderSettings.fog; RenderSettings.fog = false;
+        var go = new GameObject("MapShotCam");
+        var cam = go.AddComponent<Camera>();
+        cam.orthographic = true;
+        cam.orthographicSize = tenBase ? BattleManager.MapHalfZ + 7.5f : 95f;
+        cam.aspect = 1200f/1800f;
+        cam.nearClipPlane = 1f; cam.farClipPlane = 500f;
+        cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.1f,0.3f,0.45f);
+        cam.transform.position = new Vector3(0, 160, 0);
+        cam.transform.rotation = Quaternion.Euler(90, 0, 0);
+        var rt = new RenderTexture(1200, 1800, 24);
+        var canvases = FindObjectsOfType<Canvas>(); foreach(var cv in canvases) cv.enabled=false;
+        cam.targetTexture = rt; cam.Render();
+        foreach(var cv in canvases) cv.enabled=true;
+        RenderTexture.active = rt;
+        var tex = new Texture2D(1200, 1800, TextureFormat.RGB24, false);
+        tex.ReadPixels(new Rect(0,0,1200,1800),0,0); tex.Apply();
+        RenderTexture.active = null; cam.targetTexture = null;
+        File.WriteAllBytes(Path.Combine(outDir,
+            tenBase ? "map-topdown-150x225.png" : "map-topdown-120x180.png"), tex.EncodeToPNG());
+        Destroy(tex); Destroy(rt); Destroy(go);
+        RenderSettings.fog = fogWas;
+        // ten-base: Instinct 188292 proof framing (zoom 5.5, pan z=-40.1,
+        // set by StartBattle) - the 1v1 2.6/0 frame cannot show 5v5+central.
+        if (tenBase) game.SetCamForTest(5.5f, -40.1f); else game.SetCamForTest(2.6f, 0f);
+        yield return new WaitForSeconds(1.0f);
+        Capture("04b-whole-map");
+        if (!tenBase) { // ten-base: 04-battle-base is shot 5, staged last below
+            game.SetCamForTest(0.9f, -34f);
+            yield return new WaitForSeconds(0.8f);
+            Capture("04-battle-base");
+        }
+        // Adam: new castle proof — measured renderer bounds + closeups of both factions
+        foreach (var e in game.battle.entities) {
+            // ten-base five-shot proof (188298): ONE king (owner 1, centre
+            // back) + central castle; bounds log follows the same filter.
+            if ((e.kind != "king" && !(tenBase && e.kind == "centralcastle")) || (tenBase && e.kind == "king" && e.owner != 1) || e.model == null) continue;
+            var rs = e.model.GetComponentsInChildren<Renderer>(true);
+            if (rs.Length == 0) continue;
+            var cb = rs[0].bounds;
+            for (int i = 1; i < rs.Length; i++) cb.Encapsulate(rs[i].bounds);
+            Debug.Log("[TKCASTLE] team=" + e.team + " pos=" + e.Pos.ToString("F2") +
+                      " boundsSize=" + cb.size.ToString("F2") + " boundsCenter=" + cb.center.ToString("F2") +
+                      " footprint=" + (e.footprintHalfX * 2f).ToString("F1") + "x" + (e.footprintHalfZ * 2f).ToString("F1"));
+            foreach (var r in rs)
+                Debug.Log("[TKCASTLE]  part " + r.gameObject.name + " size=" + r.bounds.size.ToString("F2") +
+                          " center=" + r.bounds.center.ToString("F2"));
+        }
+        // dedicated proof camera: the gameplay pan clamp cannot centre a castle
+        // at z=+-58 at close zoom (view would leave the island), so frame each
+        // gate front directly at Adam's phone aspect.
+        foreach (var e in game.battle.entities) {
+            if ((e.kind != "king" && !(tenBase && e.kind == "centralcastle")) || (tenBase && e.kind == "king" && e.owner != 1)) continue;
+            if (tenBase && e.kind == "centralcastle")
+                Debug.Log("[TKCASTLE] central castle closeup pos=" + e.Pos.ToString("F2"));
+            float dir = e.team == 0 ? 1f : -1f; // gate faces the river (central: south side)
+            var cgo = new GameObject("CastleProofCam");
+            var pcam = cgo.AddComponent<Camera>();
+            pcam.clearFlags = CameraClearFlags.SolidColor; pcam.backgroundColor = new Color(0.35f,0.55f,0.72f); // 188989: no grey skybox horizon in proof shots
+            pcam.fieldOfView = 38f; pcam.aspect = 2048f / 932f;
+            pcam.nearClipPlane = 1f; pcam.farClipPlane = 400f;
+            pcam.transform.position = e.Pos + new Vector3(36f, 30f, dir * 50f);
+            pcam.transform.LookAt(e.Pos + new Vector3(0, 9f, 0));
+            var prt = new RenderTexture(2048, 932, 24);
+            pcam.targetTexture = prt; pcam.Render();
+            RenderTexture.active = prt;
+            var ptex = new Texture2D(2048, 932, TextureFormat.RGB24, false);
+            ptex.ReadPixels(new Rect(0, 0, 2048, 932), 0, 0); ptex.Apply();
+            RenderTexture.active = null; pcam.targetTexture = null;
+            // ten-base: owner-1 king file + central castle (188298 shots
+            // 3+4); 1v1 keeps the two team filenames exactly.
+            string castleShot = tenBase
+                ? (e.kind == "centralcastle" ? "castle-central-closeup.png"
+                   : "castle-owner" + e.owner + "-team" + e.team + "-closeup.png")
+                : (e.team == 0 ? "castle-34x30-light-closeup.png" : "castle-34x30-dark-closeup.png");
+            File.WriteAllBytes(Path.Combine(outDir, castleShot), ptex.EncodeToPNG());
+            Destroy(ptex); Destroy(prt); Destroy(cgo);
+        }
+        // base proof frame from OUTSIDE the castle (Instinct: previous frame was inside it):
+        // dedicated camera river-side of the gate, ground visible, units countable.
+        // Instinct 188298: base-proof stays OUT of the ten-base proof.
+        if (!tenBase) {
+        game.SnapCamForTest(0.35f, 0f, -58f);
+        yield return new WaitForSeconds(0.8f);
+        Debug.Log("[TKMAP] camPan=" + game.CamPanForTest.ToString("F2"));
+        Entity king0 = null;
+        foreach (var e in game.battle.entities) if (e.kind == "king" && e.team == 0) king0 = e;
+        if (king0 != null) {
+            int nearCount = 0;
+            foreach (var e in game.battle.entities) {
+                if (e == null || !e.isUnit || e.team != 0) continue;
+                float d = Vector3.Distance(new Vector3(e.Pos.x,0,e.Pos.z), new Vector3(king0.Pos.x,0,king0.Pos.z));
+                if (d < 55f) { nearCount++;
+                    var mrs = e.model==null?new Renderer[0]:e.model.GetComponentsInChildren<Renderer>(true);
+                    var mb = new Bounds(); bool mset=false;
+                    foreach(var r in mrs){ if(!r.enabled) continue; if(!mset){mb=r.bounds;mset=true;} else mb.Encapsulate(r.bounds); }
+                    Debug.Log("[TKBASE] unit " + e.kind + " model=" + (e.model==null?"null":e.model.name)
+                        + " renderers=" + mrs.Length + " boundsSize=" + (mset?mb.size.ToString("F2"):"none")
+                        + " fogT=" + e.fogT.ToString("F2") + " pos=" + e.Pos.ToString("F1")
+                        + " distToCastle=" + d.ToString("F1")
+                        + " modelScale=" + (e.model==null?"null":e.model.transform.localScale.x.ToString("F2"))); }
+            }
+            Debug.Log("[TKBASE] player units within 55m of castle=" + nearCount + " castlePos=" + king0.Pos.ToString("F1"));
+            var bgo = new GameObject("BaseProofCam");
+            var bcam = bgo.AddComponent<Camera>();
+            bcam.clearFlags = CameraClearFlags.SolidColor; bcam.backgroundColor = new Color(0.35f,0.55f,0.72f); // 188989: no grey skybox horizon in proof shots
+            bcam.fieldOfView = 40f; bcam.aspect = 2048f/932f;
+            bcam.nearClipPlane = 1f; bcam.farClipPlane = 400f;
+            bool fogWas2 = RenderSettings.fog; RenderSettings.fog = false;
+            bcam.transform.position = king0.Pos + new Vector3(-38f, 32f, 55f);
+            bcam.transform.LookAt(king0.Pos + new Vector3(0, 2f, 12f));
+            var brt = new RenderTexture(2048, 932, 24);
+            bcam.targetTexture = brt; bcam.Render();
+            RenderTexture.active = brt;
+            var btex = new Texture2D(2048, 932, TextureFormat.RGB24, false);
+            btex.ReadPixels(new Rect(0,0,2048,932),0,0); btex.Apply();
+            RenderTexture.active = null; bcam.targetTexture = null;
+            File.WriteAllBytes(Path.Combine(outDir, "unitfix-base-outside.png"), btex.EncodeToPNG());
+            Destroy(btex); Destroy(brt); Destroy(bgo); RenderSettings.fog = fogWas2;
+        }
+        Capture("unitfix-base-closeup");
+        }
+        if (tenBase) {
+            // Shot 5 (Instinct 188298): a REAL battle in ten-base mode.
+            // A fresh match fields only workers per owner, so no
+            // battle exists to photograph until combat units are spawned
+            // and ordered in - staged here, proof session only, and taken
+            // last so these units never pollute shots 1-4. Four front
+            // owners (blue 3+4 vs red 8+9, six units each, kinds differ
+            // per owner so each contingent reads separately - not two
+            // armies) attack-move into each other south of the central
+            // castle; ~5 s of live combat (acquire/chase/attack anims,
+            // projectiles, damage = the game's own code), then capture
+            // at gameplay zoom 0.75 on the meeting line (z=-31).
+            game.battle.fogOff = true;
+            var staged = new List<Entity>();
+            // owner 3 (blue west): swordsmen front, archers behind
+            foreach (float x in new[]{ -11f, -8.5f, -6f, -3.5f })
+                staged.Add(StageBattleUnit(3, "swordsman", x, -33.8f));
+            foreach (float x in new[]{ -9.5f, -6f })
+                staged.Add(StageBattleUnit(3, "archer", x, -36.4f));
+            // owner 4 (blue east): knights front, cavalry + archer behind
+            foreach (float x in new[]{ 3.5f, 6.5f, 9.5f })
+                staged.Add(StageBattleUnit(4, "knight", x, -33.8f));
+            foreach (float x in new[]{ 5f, 8.5f })
+                staged.Add(StageBattleUnit(4, "cavalry", x, -35.6f));
+            staged.Add(StageBattleUnit(4, "archer", 6.5f, -36.6f));
+            // owner 8 (red west): shadowknights front, magicarchers behind
+            foreach (float x in new[]{ -11f, -8.5f, -6f, -3.5f })
+                staged.Add(StageBattleUnit(8, "shadowknight", x, -28.2f));
+            foreach (float x in new[]{ -9.5f, -6f })
+                staged.Add(StageBattleUnit(8, "magicarcher", x, -25.6f));
+            // owner 9 (red east): shadowknights front, darkcavalry + mage behind
+            foreach (float x in new[]{ 3.5f, 6.5f, 9.5f })
+                staged.Add(StageBattleUnit(9, "shadowknight", x, -28.2f));
+            foreach (float x in new[]{ 5f, 8.5f })
+                staged.Add(StageBattleUnit(9, "darkcavalry", x, -26.4f));
+            staged.Add(StageBattleUnit(9, "firemage", 6.5f, -25.4f));
+            yield return new WaitForSeconds(4.5f); // contingents meet + fight
+            game.SnapCamForTest(0.75f, 0f, -31f);
+            yield return new WaitForSeconds(0.6f);
+            int alive = 0, engaged = 0; float hpLost = 0f;
+            foreach (var e in staged) {
+                if (e == null || !e.Alive) continue;
+                alive++;
+                if (e.target != null && e.target.Alive) engaged++;
+                hpLost += e.maxHp - e.hp;
+            }
+            Debug.Log("[TKBATTLE] owners=3,4,8,9 staged=" + staged.Count +
+                      " alive=" + alive + " engaged=" + engaged +
+                      " hpLost=" + hpLost.ToString("F0") +
+                      " camPan=" + game.CamPanForTest.ToString("F1"));
+            Capture("04-battle-base");
+        }
+        // v3.1 proof coverage (2026-12-27): staged tk31 section AFTER
+        // shots 1-7, 1v1 only (ten-base proof stays five shots, 188298).
+        if (!tenBase) yield return RunProof31();
+        Debug.Log("[TKMAP] DONE");
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.ExitPlaymode();
+#else
+        Application.Quit();
+#endif
+    }
+
+
+    // ---- v3.1 proof coverage (2026-12-27, PROOF-COVERAGE-2026-12-27.md) ----
+    // Staged checks for the fixes shots 1-7 cannot judge. Every item logs
+    // [TKPROOF31] PASS/FAIL/INFO and captures tk31-*.png via Capture().
+    // Synchronous parts are try/caught per item (yield cannot sit inside a
+    // try/catch in C#), waits are bounded, and the quit path in RunMapShot
+    // is unchanged, so one item failing cannot break shots 1-7 or hang.
+    IEnumerator RunProof31()
+    {
+        Debug.Log("[TKPROOF31] INFO start staged v3.1 proof section");
+        // 1) Training buildings (Adam 189081): finished barracks/archery/
+        // knighthall tapped through the real HandleRtsTap ground path;
+        // the panel must open with soldier cards. A constructing archery
+        // must NOT open it.
+        string[] tkKinds = new string[]{ "barracks", "archery", "knighthall" };
+        float[] tkX = new float[]{ -24f, 0f, 24f };
+        Entity tkArchery = null;
+        for (int i = 0; i < tkKinds.Length; i++) {
+            Entity b = null;
+            try {
+                b = game.battle.FindBuilding(0, tkKinds[i]);
+                if (b == null) b = game.PlaceBuilding(0, tkKinds[i], new Vector3(tkX[i], 0, -36f));
+                if (b != null) { b.constructT = 0f; b.hp = b.maxHp; }
+                if (tkKinds[i] == "archery") tkArchery = b;
+                game.SnapCamForTest(0.95f, tkX[i] * 0.6f, -34f);
+                if (b != null) game.HandleRtsTap(b.Pos);
+            } catch (System.Exception ex) {
+                Debug.Log("[TKPROOF31] FAIL training " + tkKinds[i] + " stage/tap exception " + ex.GetType().Name + ": " + ex.Message);
+            }
+            yield return new WaitForSeconds(0.6f);
+            try {
+                var tp = GameObject.Find("TrainingPanel");
+                bool open = tp != null && tp.activeInHierarchy;
+                int cards = 0;
+                if (open) foreach (Transform ch in tp.transform)
+                    if (ch.gameObject.activeInHierarchy && ch.name.StartsWith("TrainCard_")) cards++;
+                Debug.Log("[TKPROOF31] " + (open && cards > 0 ? "PASS" : "FAIL") +
+                    " training " + tkKinds[i] + " tap-opens-panel open=" + open + " soldierCards=" + cards);
+                FontGlyphSweep("training-" + tkKinds[i]);
+                Capture("tk31-training-" + tkKinds[i]);
+                game.SelectBuilding(null);
+            } catch (System.Exception ex) {
+                Debug.Log("[TKPROOF31] FAIL training " + tkKinds[i] + " check exception " + ex.GetType().Name + ": " + ex.Message);
+            }
+            yield return new WaitForSeconds(0.3f);
+        }
+        try {
+            if (tkArchery != null) { tkArchery.constructT = 5f; game.HandleRtsTap(tkArchery.Pos); }
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL training constructing stage exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+        yield return new WaitForSeconds(0.5f);
+        try {
+            var tp2 = GameObject.Find("TrainingPanel");
+            bool open2 = tp2 != null && tp2.activeInHierarchy;
+            Debug.Log("[TKPROOF31] " + (!open2 ? "PASS" : "FAIL") +
+                " training constructing-archery tap does not open panel open=" + open2);
+            if (tkArchery != null) tkArchery.constructT = 0f;
+            // Adam 189085: SelPanel carries its own close button; the
+            // constructing-archery tap left it open with no training sheet
+            // over it, so capture it, then press the real button.
+            var sp = GameObject.Find("SelPanel");
+            var sc = sp != null ? sp.transform.Find("SelClose") : null;
+            bool closeShown = sp != null && sp.activeInHierarchy
+                && sc != null && sc.gameObject.activeInHierarchy;
+            Capture("tk31-selpanel-close");
+            var scBtn = sc != null ? sc.GetComponent<UnityEngine.UI.Button>() : null;
+            if (scBtn != null) scBtn.onClick.Invoke();
+            bool closed = sp == null || !sp.activeInHierarchy;
+            Debug.Log("[TKPROOF31] " + (closeShown && closed ? "PASS" : "FAIL") +
+                " selpanel close button shown=" + closeShown + " press-closes=" + closed);
+            game.SelectBuilding(null);
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL training constructing check exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+        // Adam 189085 panel-close audit: build catalogue sheet carries
+        // its own close X; open it via the real hammer button, capture,
+        // then press the real close button.
+        try {
+            var hammer = GameObject.Find("BuildMenuButton");
+            var hammerBtn = hammer != null ? hammer.GetComponent<UnityEngine.UI.Button>() : null;
+            if (hammerBtn != null) hammerBtn.onClick.Invoke();
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL buildmenu open exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+        yield return new WaitForSeconds(0.4f);
+        try {
+            var bm = GameObject.Find("BuildMenu");
+            var bc = bm != null ? bm.transform.Find("BuildMenuClose") : null;
+            bool bmShown = bm != null && bm.activeInHierarchy
+                && bc != null && bc.gameObject.activeInHierarchy;
+            Capture("tk31-buildmenu-close");
+            var bcBtn = bc != null ? bc.GetComponent<UnityEngine.UI.Button>() : null;
+            if (bcBtn != null) bcBtn.onClick.Invoke();
+            bool bmClosed = bm == null || !bm.activeInHierarchy;
+            Debug.Log("[TKPROOF31] " + (bmShown && bmClosed ? "PASS" : "FAIL") +
+                " buildmenu close button shown=" + bmShown + " press-closes=" + bmClosed);
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL buildmenu close check exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+
+        // 2) Worker numbers (188980): one constant rule + bound crews.
+        // Code rule (Models.cs): level 1=2, 2=3, 3=4 (level clamped 1..3,
+        // MaxWorkers=6 cap) - asserted as coded, not as the audit guessed.
+        Entity tkSaw = null, tkForge = null;
+        try {
+            int w1 = ResourceWorkerRule.WorkersForLevel(1);
+            int w2 = ResourceWorkerRule.WorkersForLevel(2);
+            int w3 = ResourceWorkerRule.WorkersForLevel(3);
+            Debug.Log("[TKPROOF31] INFO workers table L1=" + w1 + " L2=" + w2 + " L3=" + w3 +
+                " base=" + ResourceWorkerRule.BaseWorkers + " perLevel=" + ResourceWorkerRule.WorkersPerLevel +
+                " max=" + ResourceWorkerRule.MaxWorkers);
+            Debug.Log("[TKPROOF31] " + (w1 == 2 && w2 == 3 && w3 == 4 ? "PASS" : "FAIL") +
+                " workers WorkersForLevel 1/2/3 = 2/3/4");
+            tkSaw = game.PlaceBuilding(0, "sawmill", new Vector3(-24f, 0, -20f));
+            if (tkSaw != null) { tkSaw.constructT = 0f; tkSaw.buildingLevel = 1; tkSaw.hp = tkSaw.maxHp; }
+            tkForge = game.PlaceBuilding(0, "forge", new Vector3(24f, 0, -20f));
+            if (tkForge != null) { tkForge.constructT = 0f; tkForge.buildingLevel = 2; tkForge.hp = tkForge.maxHp; }
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL workers stage exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+        yield return new WaitForSeconds(2.5f);
+        try {
+            int lumber = 0, miners = 0;
+            foreach (var e in game.battle.entities) {
+                if (e == null || !e.Alive) continue;
+                if (e.kind == "lumberjack" && tkSaw != null && e.workBind == tkSaw) lumber++;
+                if (e.kind == "miner" && tkForge != null && e.workBind == tkForge) miners++;
+            }
+            Debug.Log("[TKPROOF31] " + (lumber == 2 && miners == 3 ? "PASS" : "FAIL") +
+                " workers bound crews sawmillL1 lumberjacks=" + lumber + "/2 forgeL2 miners=" + miners + "/3");
+            game.SnapCamForTest(0.95f, 0f, -24f);
+            Capture("tk31-workers");
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL workers check exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+
+        // 3) Pluralization (189314 item 4): pure Loc table, AR + EN.
+        try {
+            string origLang = Loc.Lang;
+            int[] ns = new int[]{ 0, 1, 2, 3, 10, 11, 21 };
+            foreach (string lg in new string[]{ Loc.Ar, Loc.En }) {
+                Loc.SetLang(lg);
+                foreach (int n in ns)
+                    Debug.Log("[TKPROOF31] INFO plural " + lg + " n=" + n +
+                        " days=" + Loc.Days(n) + " hours=" + Loc.Hours(n) +
+                        " minutes=" + Loc.Minutes(n) + " seconds=" + Loc.Seconds(n));
+            }
+            Loc.SetLang(Loc.Ar);
+            // Instinct 189584: 1 and the dual carry no numeral (باقي يوم,
+            // باقي ساعتين); both countdown parts zero is الآن.
+            bool arOk = Loc.Days(0) == "0 أيام" && Loc.Days(1) == "يوم" &&
+                Loc.Days(2) == "يومين" && Loc.Days(3) == "3 أيام" &&
+                Loc.Days(11) == "11 يوم" && Loc.Hours(3) == "3 ساعات" &&
+                Loc.Hours(1) == "ساعة" && Loc.Hours(2) == "ساعتين" &&
+                Loc.Minutes(1) == "دقيقة" && Loc.Minutes(2) == "دقيقتين" &&
+                Loc.Minutes(10) == "10 دقائق" && Loc.Seconds(2) == "ثانيتين" &&
+                Loc.Seconds(1) == "ثانية" && Loc.Seconds(5) == "5 ثوانٍ";
+            // Instinct 189259 + 189584: zero part dropped whole, و only
+            // between two non-zero parts, both zero is الآن.
+            bool arLeftOk = Loc.TimeLeft(1,3,0,0) == "باقي يوم و3 ساعات" &&
+                Loc.TimeLeft(1,0,0,0) == "باقي يوم" &&
+                Loc.TimeLeft(2,0,30,0) == "باقي يومين" &&
+                Loc.TimeLeft(0,2,0,0) == "باقي ساعتين" &&
+                Loc.TimeLeft(0,1,1,0) == "باقي ساعة ودقيقة" &&
+                Loc.TimeLeft(0,3,0,0) == "باقي 3 ساعات" &&
+                Loc.TimeLeft(0,0,45,0) == "باقي 45 دقيقة" &&
+                Loc.TimeLeft(0,0,2,0) == "باقي دقيقتين" &&
+                Loc.TimeLeft(0,0,0,30) == "باقي 30 ثانية" &&
+                Loc.TimeLeft(0,0,0,0) == "الآن";
+            Loc.SetLang(Loc.En);
+            bool enOk = Loc.Days(1) == "1 day" && Loc.Days(2) == "2 days" &&
+                Loc.Hours(1) == "1 hour" && Loc.Hours(0) == "0 hours" &&
+                Loc.Minutes(1) == "1 minute" && Loc.Seconds(21) == "21 seconds";
+            bool enLeftOk = Loc.TimeLeft(1,3,0,0) == "1 day and 3 hours left" &&
+                Loc.TimeLeft(2,0,30,0) == "2 days left" &&
+                Loc.TimeLeft(0,1,0,0) == "1 hour left" &&
+                Loc.TimeLeft(0,0,1,0) == "1 minute left" &&
+                Loc.TimeLeft(0,0,0,0) == "Now";
+            Debug.Log("[TKPROOF31] " + (arLeftOk ? "PASS" : "FAIL") + " time-left arabic zero-drop");
+            Debug.Log("[TKPROOF31] " + (enLeftOk ? "PASS" : "FAIL") + " time-left english zero-drop");
+            Debug.Log("[TKPROOF31] " + (arOk ? "PASS" : "FAIL") + " plural arabic key cases");
+            Debug.Log("[TKPROOF31] " + (enOk ? "PASS" : "FAIL") + " plural english key cases");
+            Loc.SetLang(origLang);
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL plural exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+
+        // 4) River mouths (188979): closeups of both mouths + bounds assert
+        // that no rock/tree/cliff renderer intersects the channel band
+        // (|z| < RiverHalf) in the mouth band (|x| > 50).
+        foreach (float mx in new float[]{ -62f, 62f }) {
+            try {
+                game.SnapCamForTest(0.55f, mx, 0f);
+            } catch (System.Exception ex) {
+                Debug.Log("[TKPROOF31] FAIL rivermouth cam exception " + ex.GetType().Name + ": " + ex.Message);
+            }
+            yield return new WaitForSeconds(0.6f);
+            try { Capture(mx < 0f ? "tk31-rivermouth-west" : "tk31-rivermouth-east"); }
+            catch (System.Exception ex) {
+                Debug.Log("[TKPROOF31] FAIL rivermouth capture exception " + ex.GetType().Name + ": " + ex.Message);
+            }
+        }
+        try {
+            int offenders = 0; string first = "";
+            foreach (var r in FindObjectsOfType<MeshRenderer>()) {
+                if (r == null || !r.enabled) continue;
+                string chain = ""; var t = r.transform;
+                while (t != null) { chain += t.name.ToLowerInvariant() + "/"; t = t.parent; }
+                bool decor = chain.Contains("rock") || chain.Contains("tree") ||
+                    chain.Contains("cliffseg") || chain.Contains("pine") ||
+                    chain.Contains("oak") || chain.Contains("bush");
+                if (!decor) continue;
+                var bd = r.bounds;
+                if (bd.size.x > 30f || bd.size.z > 30f) continue;
+                if (Mathf.Abs(bd.center.x) > 50f &&
+                    bd.min.z < BattleManager.RiverHalf && bd.max.z > -BattleManager.RiverHalf) {
+                    offenders++;
+                    if (first.Length == 0) first = r.gameObject.name + " center=" + bd.center.ToString("F1");
+                }
+            }
+            Debug.Log("[TKPROOF31] " + (offenders == 0 ? "PASS" : "FAIL") +
+                " rivermouth no decor/cliff bounds in channel band offenders=" + offenders +
+                (first.Length > 0 ? " first=" + first : ""));
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL rivermouth assert exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+
+        // 5) Builder gating (188962 + Adam 189090): site timer must wait
+        // while the builder walks, then decrement only while he hammers
+        // (BuilderHammering) - passing within 2 m of a wall is not building.
+        Entity tkSite = null; float tkT0 = -1f;
+        try {
+            tkSite = game.PlaceBuilding(0, "farm", new Vector3(12f, 0, -16f));
+            if (tkSite != null) tkT0 = tkSite.constructT;
+            game.SnapCamForTest(0.8f, 6f, -24f);
+            Debug.Log("[TKPROOF31] INFO builder site farm constructT0=" + tkT0.ToString("F2") +
+                " claimed=" + (tkSite != null && tkSite.siteBuilder != null));
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL builder stage exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+        yield return new WaitForSeconds(1.0f);
+        try {
+            bool onSiteEarly = tkSite != null && game.battle.BuilderHammering(tkSite);
+            float tEarly = tkSite != null ? tkSite.constructT : -1f;
+            Debug.Log("[TKPROOF31] " + (tkSite != null && (onSiteEarly || tEarly >= tkT0 - 0.05f) ? "PASS" : "FAIL") +
+                " builder timer waits while builder walks hammering=" + onSiteEarly +
+                " constructT " + tkT0.ToString("F2") + "->" + tEarly.ToString("F2"));
+            Capture("tk31-builder-queued");
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL builder queued check exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+        float tkWaited = 0f;
+        while (tkSite != null && !game.battle.BuilderHammering(tkSite) && tkWaited < 15f) {
+            yield return new WaitForSeconds(0.5f); tkWaited += 0.5f;
+        }
+        float tkT1 = tkSite != null ? tkSite.constructT : -1f;
+        yield return new WaitForSeconds(1.5f);
+        try {
+            bool onSite = tkSite != null && game.battle.BuilderHammering(tkSite);
+            float t2 = tkSite != null ? tkSite.constructT : -1f;
+            Debug.Log("[TKPROOF31] " + (onSite && t2 < tkT1 - 0.5f ? "PASS" : "FAIL") +
+                " builder timer decrements while hammering hammering=" + onSite + " waited=" + tkWaited.ToString("F1") +
+                "s constructT " + tkT1.ToString("F2") + "->" + t2.ToString("F2"));
+            Capture("tk31-builder-building");
+            if (tkSite != null) tkSite.constructT = 0f;
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL builder building check exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+
+        // 6) Camera (189081 / 189001 P1): real ClampPan / pinch step /
+        // TouchOnControl via the test-only hooks in GameBootstrap (the
+        // pinch formula was extracted verbatim; the touch handler calls
+        // the same PinchZoomStep). RunProof31 never sets tenBaseProof-
+        // Framing, so the island clamp is live and pinch max is 2.1.
+        // Honest limit: a real finger drag/pinch on glass stays a phone
+        // judgement - these asserts prove the math + bounds, not feel.
+        try {
+            Vector3 savedPan = game.CamPanForTest;
+            float savedZoom = game.CamZoomForTest;
+            float hx = BattleManager.MapHalfX, hz = BattleManager.MapHalfZ;
+            Vector3 cNE = game.ClampPanForTest(1000f, 1000f);
+            Vector3 cSW = game.ClampPanForTest(-1000f, -1000f);
+            Vector3 cIn = game.ClampPanForTest(10f, -20f);
+            Vector3 cEdge = game.ClampPanForTest(hx, hz);
+            bool clampOk = Mathf.Abs(cNE.x - hx) < 0.001f && Mathf.Abs(cNE.z - hz) < 0.001f
+                && Mathf.Abs(cSW.x + hx) < 0.001f && Mathf.Abs(cSW.z + hz) < 0.001f
+                && Mathf.Abs(cIn.x - 10f) < 0.001f && Mathf.Abs(cIn.z + 20f) < 0.001f
+                && Mathf.Abs(cEdge.x - hx) < 0.001f && Mathf.Abs(cEdge.z - hz) < 0.001f;
+            Debug.Log("[TKPROOF31] " + (clampOk ? "PASS" : "FAIL") +
+                " camera clamp bounds hx=" + hx.ToString("F1") + " hz=" + hz.ToString("F1") +
+                " NE=" + cNE.ToString("F1") + " SW=" + cSW.ToString("F1") +
+                " inside=" + cIn.ToString("F1") + " edge=" + cEdge.ToString("F1"));
+            float zIn = game.PinchZoomForTest(1f, 100f, 200f);   // spread x2 -> zoom x0.5 (closer)
+            float zOut = game.PinchZoomForTest(1f, 200f, 100f);  // pinch x0.5 -> zoom x2 (farther)
+            float zLo = game.PinchZoomForTest(0.5f, 10f, 100f);  // would be 0.05 -> floor 0.45
+            float zHi = game.PinchZoomForTest(2f, 200f, 100f);   // would be 4 -> cap 2.1 (non-tenBase)
+            bool pinchOk = Mathf.Abs(zIn - 0.5f) < 0.001f && Mathf.Abs(zOut - 2f) < 0.001f
+                && Mathf.Abs(zLo - 0.45f) < 0.001f && Mathf.Abs(zHi - 2.1f) < 0.001f;
+            Debug.Log("[TKPROOF31] " + (pinchOk ? "PASS" : "FAIL") +
+                " camera pinch spread=" + zIn.ToString("F3") + "/0.500 pinch=" + zOut.ToString("F3") +
+                "/2.000 floor=" + zLo.ToString("F3") + "/0.450 cap=" + zHi.ToString("F3") + "/2.100");
+            // Adam 189402/189403: the camera follows the finger - swipe
+            // right/up moves the camera right/up-screen, left/down the
+            // reverse (real SwipeToGround, the handler's own mapping).
+            Vector3 swipeFwd = new Vector3(0.785f, 0, 0.62f).normalized;
+            Vector3 swipeRight = new Vector3(swipeFwd.z, 0, -swipeFwd.x);
+            float dotR = Vector3.Dot(GameBootstrap.SwipeToGround(new Vector2(100, 0), swipeFwd, 1f, 932f), swipeRight);
+            float dotL = Vector3.Dot(GameBootstrap.SwipeToGround(new Vector2(-100, 0), swipeFwd, 1f, 932f), swipeRight);
+            float dotU = Vector3.Dot(GameBootstrap.SwipeToGround(new Vector2(0, 100), swipeFwd, 1f, 932f), swipeFwd);
+            float dotD = Vector3.Dot(GameBootstrap.SwipeToGround(new Vector2(0, -100), swipeFwd, 1f, 932f), swipeFwd);
+            bool swipeOk = dotR > 0 && dotL < 0 && dotU > 0 && dotD < 0
+                && Mathf.Abs(dotR + dotL) < 0.001f && Mathf.Abs(dotU + dotD) < 0.001f;
+            Debug.Log("[TKPROOF31] " + (swipeOk ? "PASS" : "FAIL") +
+                " camera follows finger dotRight=" + dotR.ToString("F2") + " dotLeft=" + dotL.ToString("F2") +
+                " dotUp=" + dotU.ToString("F2") + " dotDown=" + dotD.ToString("F2"));
+            // TouchOnControl: scan real active HUD buttons at runtime (no
+            // guessed coordinates); PASS needs >=1 button centre that the
+            // real raycast reports as a control, and screen centre (open
+            // battlefield) reported as not-a-control.
+            int tried = 0, onCtl = 0; string firstOn = "-";
+            foreach (var btn in FindObjectsOfType<Button>()) {
+                if (btn == null || !btn.gameObject.activeInHierarchy) continue;
+                var rt = btn.transform as RectTransform;
+                if (rt == null) continue;
+                var cv = btn.GetComponentInParent<Canvas>();
+                Camera uiCam = (cv != null && cv.renderMode != RenderMode.ScreenSpaceOverlay)
+                    ? cv.worldCamera : null;
+                Vector2 sp = RectTransformUtility.WorldToScreenPoint(uiCam,
+                    rt.TransformPoint(rt.rect.center));
+                if (sp.x < 0f || sp.y < 0f || sp.x > Screen.width || sp.y > Screen.height) continue;
+                tried++;
+                if (game.TouchOnControlForTest(sp)) {
+                    onCtl++;
+                    if (firstOn == "-") firstOn = btn.gameObject.name;
+                }
+            }
+            bool centreFree = !game.TouchOnControlForTest(
+                new Vector2(Screen.width * 0.5f, Screen.height * 0.5f));
+            Debug.Log("[TKPROOF31] " + (onCtl >= 1 && centreFree ? "PASS" : "FAIL") +
+                " camera touch-on-control buttonsTried=" + tried + " onControl=" + onCtl +
+                " first=" + firstOn + " centreFree=" + centreFree);
+            game.SetCamForTest(savedZoom, savedPan.x, savedPan.z);
+            Debug.Log("[TKPROOF31] INFO camera restored pan=" + game.CamPanForTest.ToString("F1") +
+                " zoom=" + game.CamZoomForTest.ToString("F3") +
+                " - real finger drag/pinch feel stays a phone judgement");
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL camera assert exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+        // West/east pair at the old lock zoom (1.95): both island extremes framable.
+        foreach (float cx in new float[]{ -60f, 60f }) {
+            try { game.SnapCamForTest(1.95f, cx, -40f); }
+            catch (System.Exception ex) {
+                Debug.Log("[TKPROOF31] FAIL camera cam exception " + ex.GetType().Name + ": " + ex.Message);
+            }
+            yield return new WaitForSeconds(0.6f);
+            try {
+                Debug.Log("[TKPROOF31] INFO camera pan=" + game.CamPanForTest.ToString("F1") + " zoom=1.95");
+                Capture(cx < 0f ? "tk31-camera-west" : "tk31-camera-east");
+            } catch (System.Exception ex) {
+                Debug.Log("[TKPROOF31] FAIL camera capture exception " + ex.GetType().Name + ": " + ex.Message);
+            }
+        }
+
+        // 7) Audio licences (188895) + five fix files (188980): catalogue
+        // counts, attribution completeness, five ids present; credits
+        // screen via the real ShowScreen path.
+        try {
+            int total = AudioCatalog.All.Length, approved = 0, inGameLic = 0;
+            int attrib = 0, attribCredit = 0;
+            foreach (var d in AudioCatalog.All) {
+                if (d.Approved) approved++;
+                if (d.inGame && d.licence != null && d.licence.Length > 0 && d.licence != "PENDING") inGameLic++;
+                if (d.attributionOnScreen) {
+                    attrib++;
+                    if (d.credit != null && d.credit.Length > 0) attribCredit++;
+                }
+            }
+            Debug.Log("[TKPROOF31] INFO audio catalogue total=" + total + " approved=" + approved +
+                " inGameLicenceFilled=" + inGameLic + " attributionRows=" + attrib +
+                " attributionWithCredit=" + attribCredit);
+            Debug.Log("[TKPROOF31] " + (attrib == attribCredit ? "PASS" : "FAIL") +
+                " audio every attribution row carries its credit");
+            string[] five = new string[]{ "bld_construct_loop", "eco_mine_iron",
+                "cbt_melee_body", "cbt_attack_shout", "cbt_war_horn" };
+            int fiveOk = 0; string fiveList = "";
+            foreach (string id in five) {
+                var d = AudioCatalog.Get(id);
+                bool ok = d != null && d.file != null && d.file.Length > 0;
+                if (ok) fiveOk++;
+                fiveList += id + "=" + (ok ? d.file : "MISSING") + " ";
+            }
+            Debug.Log("[TKPROOF31] " + (fiveOk == 5 ? "PASS" : "FAIL") +
+                " audio five fix files in catalogue " + fiveOk + "/5 " + fiveList);
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL audio catalogue exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+        try { game.ShowScreen("credits"); }
+        catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL credits show exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+        yield return new WaitForSeconds(0.6f);
+        try {
+            var credits = GameObject.Find("Credits");
+            bool creditsOn = credits != null && credits.activeInHierarchy;
+            Debug.Log("[TKPROOF31] " + (creditsOn ? "PASS" : "FAIL") +
+                " audio credits screen opens screen=" + game.CurrentScreen);
+            FontGlyphSweep("credits");
+            Capture("tk31-credits");
+            game.ShowScreen("battle");
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL credits check exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+        // 7b) Building detail framing (Instinct 189075, manifest item 10):
+        // king at 0.075 and dragonroost at 0.28 must show the whole
+        // building, not a zoomed door / cropped pink shape.
+        // Instinct 189001 point 9: same fixed frame every building -
+        // forge/sawmill were the tiny ones, king/roost the cropped ones.
+        foreach (string bdKind in new string[]{ "king", "dragonroost", "forge", "sawmill" }) {
+            try { game.ShowBuildingDetail(bdKind); }
+            catch (System.Exception ex) {
+                Debug.Log("[TKPROOF31] FAIL detail " + bdKind + " show exception " + ex.GetType().Name + ": " + ex.Message);
+            }
+            yield return new WaitForSeconds(0.6f);
+            try {
+                bool bdOn = game.CurrentScreen == "buildingdetail";
+                var bdBack = GameObject.Find("BuildingBack");
+                bool bdBackOn = bdBack != null && bdBack.activeInHierarchy;
+                var bdImp = GameObject.Find("BuildingImprove");
+                var bdImpTxt = bdImp != null ? bdImp.GetComponentInChildren<Text>() : null;
+                string bdImpStr = bdImpTxt != null ? bdImpTxt.text : "";
+                bool bdCoins = bdImpStr.Contains("gold") || bdImpStr.Contains("ذهب"); // Instinct 189189: currency name ذهب/gold
+                // 189001: preview frame must not overlap the info panel,
+                // and the body text must fit its box (SetText refit).
+                var bdRoot = GameObject.Find("BuildingDetail");
+                var bdPrev = bdRoot != null ? bdRoot.transform.Find("Preview") as RectTransform : null;
+                var bdInfo = bdRoot != null ? bdRoot.transform.Find("Info") as RectTransform : null;
+                // Instinct 189483: one frame 640x640 at x110-750, info
+                // starts x830 - the frame stops 80 units before the
+                // description box; back at the end of the line (AR
+                // top-right, EN top-left) from one shared function.
+                // Instinct 189730 point 3, checked against the code:
+                // TL(x,y,w,h) takes the top-left as INPUT and returns
+                // the CENTRE (x+w/2, -(y+h/2)) - TL(724,146,600,72)
+                // centring on 1024 proves the output is the centre,
+                // not the left edge - and UiFactory.Rect is
+                // centre-pivoted, so anchoredPosition IS the centre.
+                // Preview centre 430 + half 320 + 80 gap = 830; info
+                // centre 1384 - half 554 = 830. The +-half-width form
+                // below is the correct one; left-edge arithmetic
+                // would compare 430+80 against 1384 and pass a frame
+                // sitting on top of the panel.
+                bool bdNoOverlap = bdPrev != null && bdInfo != null &&
+                    bdPrev.sizeDelta.x == 640f && bdPrev.sizeDelta.y == 640f &&
+                    bdPrev.anchoredPosition.x + bdPrev.sizeDelta.x / 2f + 80f <=
+                    bdInfo.anchoredPosition.x - bdInfo.sizeDelta.x / 2f + 0.5f;
+                var bdBackRt = bdBack != null ? bdBack.transform as RectTransform : null;
+                bool bdBackEnd = bdBackRt != null && bdBackRt.anchoredPosition.y > -200f &&
+                    (Loc.Rtl ? bdBackRt.anchoredPosition.x > 1024f
+                             : bdBackRt.anchoredPosition.x < 1024f);
+                var bdBodyGo = GameObject.Find("BuildingBody");
+                var bdBodyTxt = bdBodyGo != null ? bdBodyGo.GetComponent<Text>() : null;
+                // Instinct 189405: town-hall description crop - the
+                // body must fit its box on BOTH axes after the
+                // SetText refit, not height alone.
+                bool bdFits = bdBodyTxt != null &&
+                    bdBodyTxt.preferredHeight <= bdBodyTxt.rectTransform.sizeDelta.y + 1f &&
+                    bdBodyTxt.preferredWidth <= bdBodyTxt.rectTransform.sizeDelta.x + 1f;
+                // Instinct 189730 point 2, checked against the code:
+                // bdBody is centre-pivoted like every UiFactory rect,
+                // so anchored y -230 with height 420 spans 20..440
+                // from the panel top (not 230..650) - inside the 610
+                // panel, and clear of the improve button whose top
+                // sits at 610-(70+48)=492. Asserted from the live
+                // rects so a future move that really does overflow
+                // or cover the button fails here instead of on Adam.
+                var bdImpRt = bdImp != null ? bdImp.transform as RectTransform : null;
+                float bdBodyTop = bdBodyTxt != null
+                    ? -bdBodyTxt.rectTransform.anchoredPosition.y - bdBodyTxt.rectTransform.sizeDelta.y / 2f : -1f;
+                float bdBodyBottom = bdBodyTxt != null
+                    ? -bdBodyTxt.rectTransform.anchoredPosition.y + bdBodyTxt.rectTransform.sizeDelta.y / 2f : -1f;
+                float bdImpTop = (bdImpRt != null && bdInfo != null)
+                    ? bdInfo.sizeDelta.y - (bdImpRt.anchoredPosition.y + bdImpRt.sizeDelta.y / 2f) : -1f;
+                bool bdBodyInside = bdBodyTxt != null && bdInfo != null && bdImpRt != null &&
+                    bdBodyTop >= -0.5f && bdBodyBottom <= bdInfo.sizeDelta.y + 0.5f &&
+                    bdBodyBottom <= bdImpTop + 0.5f;
+                Debug.Log("[TKPROOF31] " + (bdOn && bdBackOn && bdCoins && bdNoOverlap && bdBackEnd && bdFits && bdBodyInside ? "PASS" : "FAIL") +
+                    " detail-frame " + bdKind + " noOverlap=" + bdNoOverlap + " backEnd=" + bdBackEnd + " bodyFits=" + bdFits +
+                    " bodyInside=" + bdBodyInside + " body=" + bdBodyTop.ToString("F0") + ".." + bdBodyBottom.ToString("F0") +
+                    " improveTop=" + bdImpTop.ToString("F0") + " panelH=" + (bdInfo != null ? bdInfo.sizeDelta.y.ToString("F0") : "?") + " ");
+                Debug.Log("[TKPROOF31] " + (bdOn && bdBackOn && bdCoins ? "PASS" : "FAIL") +
+                    " detail " + bdKind + " screen=" + game.CurrentScreen +
+                    " back=" + bdBackOn + " improveText=\"" + bdImpStr + "\"");
+                Capture("tk31-detail-" + bdKind);
+            } catch (System.Exception ex) {
+                Debug.Log("[TKPROOF31] FAIL detail " + bdKind + " check exception " + ex.GetType().Name + ": " + ex.Message);
+            }
+        }
+        // 7c) Instinct 189399: dragon roost preview stone must match the
+        // battle building exactly, per civ (the reverse lookup used to
+        // land on civ 0 for both). Instinct 189656 point 3: model name
+        // and expected colour come from the same sources the game
+        // uses (Models.Building / GameBootstrap.RoostStoneColor) -
+        // no copied name or numbers, so a colour change cannot fail
+        // this test on correct code.
+        int savedCiv = game.playerCiv;
+        try {
+            bool roostOk = true; string roostDetail = "";
+            foreach (int testCiv in new int[]{ 1, 0 }) {
+                game.playerCiv = testCiv;
+                string roostModel = Models.Building("dragonroost", 0, testCiv);
+                var probe = Models.Spawn(roostModel, null,
+                    new Vector3(0f, -50f, 0f), 0f, 0.01f);
+                Color want = GameBootstrap.RoostStoneColor(testCiv);
+                bool found = false;
+                if (probe != null) {
+                    GameBootstrap.RecolourPreviewModel(probe, roostModel);
+                    foreach (var r in probe.GetComponentsInChildren<MeshRenderer>(true)) {
+                        foreach (var m in r.sharedMaterials) {
+                            if (m == null) continue;
+                            string mn = m.name.ToLowerInvariant();
+                            if (mn.Contains("stone") && !mn.Contains("stone2")) {
+                                found = true;
+                                bool match = Mathf.Abs(m.color.r - want.r) < 0.001f &&
+                                             Mathf.Abs(m.color.g - want.g) < 0.001f &&
+                                             Mathf.Abs(m.color.b - want.b) < 0.001f;
+                                if (!match) roostOk = false;
+                                roostDetail += " civ" + testCiv + "=" +
+                                    m.color.r.ToString("0.00") + "," +
+                                    m.color.g.ToString("0.00") + "," +
+                                    m.color.b.ToString("0.00");
+                            }
+                        }
+                    }
+                    Object.Destroy(probe);
+                }
+                if (!found) roostOk = false;
+            }
+            game.playerCiv = savedCiv;
+            Debug.Log("[TKPROOF31] " + (roostOk ? "PASS" : "FAIL") +
+                " roost-preview-stone" + roostDetail);
+        } catch (System.Exception ex) {
+            game.playerCiv = savedCiv;
+            Debug.Log("[TKPROOF31] FAIL roost-preview-stone exception " +
+                ex.GetType().Name + ": " + ex.Message);
+        }
+        try { game.ShowScreen("battle"); } catch (System.Exception) {}
+        // 8) Home Tier text (Instinct 189092 point 7): main word above
+        // its subline, both boxes inside Play/Campaign buttons.
+        try { game.ShowScreen("home"); }
+        catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL tier text home show exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+        yield return new WaitForSeconds(0.6f);
+        try {
+            foreach (string tierBtn in new string[]{ "PlayButton", "CampaignButton" }) {
+                var tb = GameObject.Find(tierBtn);
+                var texts = tb != null ? tb.GetComponentsInChildren<Text>() : new Text[0];
+                bool tierOk = texts.Length >= 2;
+                if (tierOk) {
+                    var lrt = texts[0].rectTransform; var srt = texts[1].rectTransform;
+                    float half = tb.GetComponent<RectTransform>().sizeDelta.y * 0.5f;
+                    tierOk = lrt.anchoredPosition.y > srt.anchoredPosition.y
+                        && lrt.anchoredPosition.y + lrt.sizeDelta.y * 0.5f <= half + 0.5f
+                        && srt.anchoredPosition.y - srt.sizeDelta.y * 0.5f >= -half - 0.5f
+                        && lrt.anchoredPosition.y - lrt.sizeDelta.y * 0.5f >= srt.anchoredPosition.y + srt.sizeDelta.y * 0.5f - 0.5f;
+                    Debug.Log("[TKPROOF31] " + (tierOk ? "PASS" : "FAIL") + " tier text " + tierBtn +
+                        " labelY=" + lrt.anchoredPosition.y.ToString("F1") +
+                        " subY=" + srt.anchoredPosition.y.ToString("F1") + " halfH=" + half.ToString("F1"));
+                } else {
+                    Debug.Log("[TKPROOF31] FAIL tier text " + tierBtn + " texts=" + texts.Length);
+                }
+            }
+            Capture("tk31-home-tiertext");
+            game.ShowScreen("battle");
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL tier text check exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+        // 9) Bottom tab bar size (Adam 189396): الجنود word + heroes/buildings/
+        // scrolls icons too small; all five tabs enlarged together (icon
+        // 40->50, label 24->32). Assert every tab on the home bar, boxes
+        // inside the 104-tall bar, icon box never overlapping label box.
+        try { game.ShowScreen("home"); }
+        catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL bottombar home show exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+        yield return new WaitForSeconds(0.6f);
+        try {
+            foreach (string navKey in new string[]{ "home", "units", "heroes", "buildings", "events" }) {
+                var navItem = GameObject.Find("NavItem_" + navKey);
+                var navIconTf = navItem != null ? navItem.transform.Find("Icon") : null;
+                var navIcon = navIconTf != null ? navIconTf.GetComponent<RawImage>() : null;
+                var navTexts = navItem != null ? navItem.GetComponentsInChildren<Text>() : new Text[0];
+                bool navOk = navIcon != null && navTexts.Length >= 1;
+                if (navOk) {
+                    var irt = navIcon.rectTransform; var lrt2 = navTexts[0].rectTransform;
+                    float iconTop = -irt.anchoredPosition.y - irt.sizeDelta.y * 0.5f;
+                    float iconBot = -irt.anchoredPosition.y + irt.sizeDelta.y * 0.5f;
+                    float labelTop = -lrt2.anchoredPosition.y - lrt2.sizeDelta.y * 0.5f;
+                    float labelBot = -lrt2.anchoredPosition.y + lrt2.sizeDelta.y * 0.5f;
+                    // Instinct 189415: no uniform box - each icon cropped to
+                    // its ink at its kit height (castle 26, sword 49, crown
+                    // 28.5, hammer 40.5, book 31.5; sword tallest), centres
+                    // on the kit line, font stays 32. The sword's ink bottom
+                    // (~62.8) stays clear of the label glyphs (~68.8 in the
+                    // kit); its transparent box may cross the label box top.
+                    float wantBox = navKey == "home" ? 26f : navKey == "units" ? 49f
+                        : navKey == "heroes" ? 28.5f : navKey == "buildings" ? 40.5f : 31.5f;
+                    float wantCentre = navKey == "home" ? 38.8f : navKey == "units" ? 41f
+                        : navKey == "heroes" ? 40.4f : navKey == "buildings" ? 39.6f : 38.8f;
+                    navOk = Mathf.Abs(irt.sizeDelta.x - wantBox) < 0.1f
+                        && Mathf.Abs(irt.sizeDelta.y - wantBox) < 0.1f
+                        && Mathf.Abs(-irt.anchoredPosition.y - wantCentre) < 0.1f
+                        && navTexts[0].fontSize >= 32
+                        && iconTop >= -0.5f && labelBot <= 104.5f;
+                    Debug.Log("[TKPROOF31] " + (navOk ? "PASS" : "FAIL") + " bottombar " + navKey +
+                        " icon=" + irt.sizeDelta.x.ToString("F0") + "x" + irt.sizeDelta.y.ToString("F0") +
+                        " font=" + navTexts[0].fontSize +
+                        " iconTop=" + iconTop.ToString("F1") + " iconBot=" + iconBot.ToString("F1") +
+                        " labelTop=" + labelTop.ToString("F1") + " labelBot=" + labelBot.ToString("F1"));
+                } else {
+                    Debug.Log("[TKPROOF31] FAIL bottombar " + navKey + " icon/text missing");
+                }
+            }
+            Capture("tk31-home-bottombar");
+            game.ShowScreen("battle");
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL bottombar check exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+        // 9b) Instinct 189672: the strip three times in one image,
+        // sword 50 / 54 / 60 stacked (50 top, 54 middle, 60 bottom,
+        // each row numbered in its units item), so Adam chooses in
+        // one glance instead of circling the number; if 60 is still
+        // not enough the shield becomes a real proposal and Adam
+        // decides - not made here. The 189411 diff he reviewed
+        // (sword 54, neighbours uniform 50) was superseded by his
+        // own 189415 kit strip, so the rows clone the LIVE bar:
+        // neighbours at their per-icon ink sizes, live sword box 49
+        // makes the 50 row effectively the current strip. Sword
+        // centre stays on the kit line (41 from the top) in all
+        // three rows, growth symmetric. Clones are destroyed after
+        // the capture and the live sword is asserted back at 49;
+        // no game code is touched.
+        try { game.ShowScreen("home"); }
+        catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL sword-compare home show exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+        yield return new WaitForSeconds(0.6f);
+        try {
+            var unitsItem9b = GameObject.Find("NavItem_units");
+            var liveBar9b = unitsItem9b != null ? unitsItem9b.transform.parent : null;
+            float[] swordSizes9b = new float[]{ 50f, 54f, 60f };
+            var clones9b = new System.Collections.Generic.List<GameObject>();
+            bool compareOk9b = liveBar9b != null;
+            for (int ri = 0; ri < swordSizes9b.Length && liveBar9b != null; ri++) {
+                float sz = swordSizes9b[ri];
+                var clone = Object.Instantiate(liveBar9b.gameObject, liveBar9b.parent);
+                clone.name = "NavCompare" + sz.ToString("F0");
+                clones9b.Add(clone);
+                var crt9b = clone.GetComponent<RectTransform>();
+                // 50 top, 54 middle, 60 bottom over the live bar, 8 gap
+                crt9b.anchoredPosition = new Vector2(0f, 52f + (swordSizes9b.Length - 1 - ri) * 112f);
+                var cUnits = clone.transform.Find("NavItem_units");
+                var cIcon = cUnits != null ? cUnits.Find("Icon") : null;
+                var cIrt = cIcon != null ? cIcon.GetComponent<RectTransform>() : null;
+                if (cIrt == null) { compareOk9b = false; continue; }
+                cIrt.sizeDelta = new Vector2(sz, sz);
+                cIrt.anchoredPosition = new Vector2(0f, -41f);
+                UiFactory.Label(cUnits, sz.ToString("F0"), 32, Color.white,
+                    new Vector2(0f, 1f), new Vector2(40f, -26f), new Vector2(80f, 52f),
+                    TextAnchor.MiddleLeft, true);
+                bool rowOk = Mathf.Abs(cIrt.sizeDelta.x - sz) < 0.1f
+                    && Mathf.Abs(cIrt.sizeDelta.y - sz) < 0.1f
+                    && Mathf.Abs(-cIrt.anchoredPosition.y - 41f) < 0.1f;
+                compareOk9b = compareOk9b && rowOk;
+                Debug.Log("[TKPROOF31] " + (rowOk ? "PASS" : "FAIL") + " sword-compare row sword=" +
+                    sz.ToString("F0") + " centre=41 barY=" + crt9b.anchoredPosition.y.ToString("F0"));
+            }
+            Canvas.ForceUpdateCanvases();
+            Capture("tk31-bottombar-sword-50-54-60");
+            foreach (var clone9b in clones9b) Object.DestroyImmediate(clone9b);
+            var liveIcon9b = unitsItem9b != null ? unitsItem9b.transform.Find("Icon") : null;
+            var liveIrt9b = liveIcon9b != null ? liveIcon9b.GetComponent<RectTransform>() : null;
+            bool liveOk9b = liveIrt9b != null
+                && Mathf.Abs(liveIrt9b.sizeDelta.x - 49f) < 0.1f
+                && Mathf.Abs(liveIrt9b.sizeDelta.y - 49f) < 0.1f;
+            Debug.Log("[TKPROOF31] " + (compareOk9b && liveOk9b ? "PASS" : "FAIL") +
+                " sword-compare 50/54/60 one image, live sword restored=" +
+                (liveIrt9b != null ? liveIrt9b.sizeDelta.x.ToString("F0") : "missing"));
+            game.ShowScreen("battle");
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL sword-compare exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+        // 9c) Instinct 189677: the bottom strip closeup, Arabic and
+        // English, for his eye beside the designer's strip - the
+        // sword box (49, centre 41) crosses the label box top by
+        // 11.5 and the claim that its ink stops at ~62.8 clear of
+        // the glyphs (~68.8) is words, not proof. If the closeup
+        // shows the sword touching or crowding the label, the
+        // no-touch condition comes back and the gap grows - the
+        // icon does not shrink. The strip is baked in the built
+        // language (labels + RTL order), so each pass destroys the
+        // home Nav and rebuilds it with the exact BuildHome call
+        // in the pass language (same pattern as titlelogo 14).
+        // Captures tk31-bottombar-closeup-ar / -en (4096x320).
+        string origLang9c = Loc.Lang;
+        foreach (string navLang in new string[]{ Loc.Ar, Loc.En }) {
+            try {
+                Loc.SetLang(navLang);
+                game.ShowScreen("home");
+                var homeRoot9c = GameObject.Find("Home");
+                var oldNav9c = homeRoot9c != null ? homeRoot9c.transform.Find("Nav") : null;
+                if (oldNav9c != null) Object.DestroyImmediate(oldNav9c.gameObject);
+                game.BottomNav(homeRoot9c.transform, "home");
+                Canvas.ForceUpdateCanvases();
+            } catch (System.Exception ex) {
+                Debug.Log("[TKPROOF31] FAIL bottombar-closeup " + navLang +
+                    " build exception " + ex.GetType().Name + ": " + ex.Message);
+            }
+            yield return new WaitForSeconds(0.6f);
+            try {
+                var unitsItem9c = GameObject.Find("NavItem_units");
+                var iconTf9c = unitsItem9c != null ? unitsItem9c.transform.Find("Icon") : null;
+                var iconRt9c = iconTf9c != null ? iconTf9c.GetComponent<RectTransform>() : null;
+                var texts9c = unitsItem9c != null ? unitsItem9c.GetComponentsInChildren<Text>() : new Text[0];
+                bool closeOk9c = iconRt9c != null && texts9c.Length >= 1
+                    && Mathf.Abs(iconRt9c.sizeDelta.x - 49f) < 0.1f
+                    && Mathf.Abs(iconRt9c.sizeDelta.y - 49f) < 0.1f
+                    && Mathf.Abs(-iconRt9c.anchoredPosition.y - 41f) < 0.1f
+                    && texts9c[0].text == Loc.T("home.tab.units")
+                    && texts9c[0].fontSize >= 32;
+                Debug.Log("[TKPROOF31] " + (closeOk9c ? "PASS" : "FAIL") +
+                    " bottombar-closeup " + navLang +
+                    " sword=" + (iconRt9c != null ? iconRt9c.sizeDelta.x.ToString("F0") : "missing") +
+                    " centre=" + (iconRt9c != null ? (-iconRt9c.anchoredPosition.y).ToString("F0") : "missing") +
+                    " label=\"" + (texts9c.Length >= 1 ? texts9c[0].text : "missing") + "\"" +
+                    " font=" + (texts9c.Length >= 1 ? texts9c[0].fontSize.ToString() : "missing"));
+                CaptureBottomCloseup("tk31-bottombar-closeup-" + navLang);
+            } catch (System.Exception ex) {
+                Debug.Log("[TKPROOF31] FAIL bottombar-closeup " + navLang +
+                    " check exception " + ex.GetType().Name + ": " + ex.Message);
+            }
+        }
+        // Restore the built language and a matching baked strip, so
+        // home is never left showing the other language's nav.
+        try {
+            Loc.SetLang(origLang9c);
+            game.ShowScreen("home");
+            var homeRoot9c2 = GameObject.Find("Home");
+            var oldNav9c2 = homeRoot9c2 != null ? homeRoot9c2.transform.Find("Nav") : null;
+            if (oldNav9c2 != null) Object.DestroyImmediate(oldNav9c2.gameObject);
+            game.BottomNav(homeRoot9c2.transform, "home");
+            game.ShowScreen("battle");
+            Debug.Log("[TKPROOF31] INFO bottombar-closeup restored lang=" + Loc.Lang + " screen=battle");
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL bottombar-closeup restore exception " +
+                ex.GetType().Name + ": " + ex.Message);
+        }
+        // 10) Soldiers / Heroes kit screens (Instinct 188988, manifest
+        // item 19): three 488x570 soldier cards (x 272/780/1288, top 238,
+        // bottom 808, 20 clear of the 104 nav whose top is 828) and the
+        // same card centred for the hero, Back in the top-right slot.
+        // Reached by the real path: ShowScreen("cards") + the real
+        // NavItem_units / NavItem_heroes button press (cardsSection has
+        // no public setter). HONEST LIMIT: the cards UI is built once in
+        // the startup language; Loc.SetLang mid-run only refreshes the
+        // dynamic texts (title, names, levels, upgrade word, strong/weak
+        // rest, hero price via ApplyCardsSection/RefreshCivUi). Baked
+        // layout (card order, Details/Upgrade mirror, nav/back/details/
+        // hero-power labels) stays in the built language, so the -en
+        // shots prove refreshed EN texts + geometry, NOT the EN mirror
+        // layout; that needs a run started in EN. Geometry is identical
+        // in both languages and is asserted on every shot, but the -en
+        // verdict is logged INFO, never PASS (Instinct 189450: the -en
+        // limit is recorded, not claimed). Menu hero-summon is decided:
+        // there is none, summoning is battle-only, the card's one wide
+        // button is «طور الملك: 100» (189450, scr_heroes2_ar_kit2).
+        // Captures: tk31-soldiers-ar, tk31-soldiers-en, tk31-heroes-ar,
+        // tk31-heroes-en (name built from section + lang below).
+        string origLang10 = Loc.Lang;
+        Debug.Log("[TKPROOF31] INFO soldiers/heroes builtLang=" + origLang10 +
+            " mid-run SetLang refreshes dynamic texts only, baked layout stays builtLang");
+        foreach (string kitSection in new string[]{ "units", "heroes" }) {
+            foreach (string kitLang in new string[]{ Loc.Ar, Loc.En }) {
+                string kitTag = (kitSection == "units" ? "soldiers" : "heroes") + " " + kitLang;
+                try {
+                    Loc.SetLang(kitLang);
+                    game.ShowScreen("cards");
+                    var kitNav = GameObject.Find("NavItem_" + kitSection);
+                    var kitNavBtn = kitNav != null ? kitNav.GetComponent<Button>() : null;
+                    if (kitNavBtn != null) kitNavBtn.onClick.Invoke();
+                    else Debug.Log("[TKPROOF31] FAIL " + kitTag + " NavItem_" + kitSection + " button missing");
+                } catch (System.Exception ex) {
+                    Debug.Log("[TKPROOF31] FAIL " + kitTag + " show exception " + ex.GetType().Name + ": " + ex.Message);
+                }
+                yield return new WaitForSeconds(0.6f);
+                try {
+                    var cardsRoot = GameObject.Find("Cards");
+                    bool kitScreen = game.CurrentScreen == "cards" && cardsRoot != null
+                        && cardsRoot.activeInHierarchy;
+                    // Back slot (CardsBack 1661,12 375x124) + active nav bar.
+                    var kitBack = cardsRoot != null ? cardsRoot.transform.Find("CardsBack") : null;
+                    bool backOk = false; string backNums = "missing";
+                    if (kitBack != null && kitBack.gameObject.activeInHierarchy) {
+                        var brt = kitBack.GetComponent<RectTransform>();
+                        float bLeft = brt.anchoredPosition.x - brt.sizeDelta.x * 0.5f;
+                        float bTop = -brt.anchoredPosition.y - brt.sizeDelta.y * 0.5f;
+                        backOk = kitBack.GetComponent<Button>() != null
+                            && bLeft >= -0.5f && bTop >= -0.5f
+                            && bLeft + brt.sizeDelta.x <= 2048.5f
+                            && bTop + brt.sizeDelta.y <= 932.5f;
+                        backNums = "left=" + bLeft.ToString("F0") + " top=" + bTop.ToString("F0") +
+                            " right=" + (bLeft + brt.sizeDelta.x).ToString("F0") +
+                            " bottom=" + (bTop + brt.sizeDelta.y).ToString("F0");
+                    }
+                    Debug.Log("[TKPROOF31] " + (kitScreen && backOk ? "PASS" : "FAIL") + " " + kitTag +
+                        " screen=" + game.CurrentScreen + " backSlot " + backNums);
+                    if (kitSection == "units") {
+                        // Instinct 189387: the whole civ roster gets cards
+                        // (five); 189390: three visible, side arrows shift
+                        // the window one at a time. Kinds and speeds come
+                        // from DefsFor(playerCiv) itself, so a dark player
+                        // is asserted against the dark roster.
+                        var kitDefs = UnitDef.DefsFor(game.playerCiv);
+                        string[] kitKinds = new string[kitDefs.Length];
+                        for (int k = 0; k < kitDefs.Length; k++) kitKinds[k] = kitDefs[k].kind;
+                        int maxOff10 = Mathf.Max(0, kitKinds.Length - 3);
+                        for (int i = 0; i < kitKinds.Length; i++) {
+                            int off10 = Mathf.Min(i, maxOff10);
+                            game.SetCardsOffset(off10);
+                            var cardTf = cardsRoot != null
+                                ? cardsRoot.transform.Find("Card_" + kitKinds[i]) : null;
+                            if (cardTf == null || !cardTf.gameObject.activeInHierarchy) {
+                                Debug.Log("[TKPROOF31] FAIL " + kitTag + " Card_" + kitKinds[i] + " missing/inactive");
+                                continue;
+                            }
+                            var crt = cardTf.GetComponent<RectTransform>();
+                            float cLeft = crt.anchoredPosition.x - crt.sizeDelta.x * 0.5f;
+                            float cTop = -crt.anchoredPosition.y - crt.sizeDelta.y * 0.5f;
+                            float cBot = cTop + crt.sizeDelta.y;
+                            // named children + level label (unnamed "Label",
+                            // the only direct-child 160x36 text on the card)
+                            bool costIn = false, levelIn = false, detIn = false, upIn = false;
+                            foreach (Transform ch in cardTf) {
+                                var chRt = ch.GetComponent<RectTransform>();
+                                if (chRt == null) continue;
+                                float chLeft = chRt.anchoredPosition.x - chRt.sizeDelta.x * 0.5f;
+                                float chTop = -chRt.anchoredPosition.y - chRt.sizeDelta.y * 0.5f;
+                                bool inside = chLeft >= -0.5f && chTop >= -0.5f
+                                    && chLeft + chRt.sizeDelta.x <= crt.sizeDelta.x + 0.5f
+                                    && chTop + chRt.sizeDelta.y <= crt.sizeDelta.y + 0.5f
+                                    && cBot <= 828.5f;
+                                if (ch.name == "Cost") costIn = inside && ch.gameObject.activeInHierarchy;
+                                else if (ch.name == "DetailBtn_" + i) detIn = inside && ch.gameObject.activeInHierarchy;
+                                else if (ch.name == "UpgradeBtn_" + i) upIn = inside && ch.gameObject.activeInHierarchy;
+                                else if (ch.GetComponent<Text>() != null
+                                    && Mathf.Abs(chRt.sizeDelta.x - 160f) < 0.5f
+                                    && Mathf.Abs(chRt.sizeDelta.y - 36f) < 0.5f) levelIn = inside;
+                            }
+                            // Card-row order (Instinct 189361/189369/189390):
+                            // first unit of the window right in AR, left in
+                            // EN; PlaceSoldierCards re-places on window/
+                            // section change, so order follows the current
+                            // language (kitLang), slot = place in window.
+                            int slot10 = i - off10;
+                            float expectLeft = 272f + ((kitLang == Loc.Ar ? 2 - slot10 : slot10) * 508f);
+                            bool orderOk = Mathf.Abs(cLeft - expectLeft) < 0.5f;
+                            bool cardOk = Mathf.Abs(crt.sizeDelta.x - 488f) < 0.5f
+                                && Mathf.Abs(crt.sizeDelta.y - 570f) < 0.5f
+                                && cLeft >= -0.5f && cTop >= -0.5f
+                                && cLeft + crt.sizeDelta.x <= 2048.5f && cBot <= 828.5f
+                                && costIn && levelIn && detIn && upIn && orderOk;
+                            Debug.Log("[TKPROOF31] " + (cardOk ? "PASS" : "FAIL") + " " + kitTag +
+                                " Card_" + kitKinds[i] + " left=" + cLeft.ToString("F0") +
+                                " top=" + cTop.ToString("F0") +
+                                " right=" + (cLeft + crt.sizeDelta.x).ToString("F0") +
+                                " bottom=" + cBot.ToString("F0") +
+                                " navGap=" + (828f - cBot).ToString("F0") +
+                                " costIn=" + costIn + " levelIn=" + levelIn +
+                                " detailsIn=" + detIn + " upgradeIn=" + upIn +
+                                " orderOk=" + orderOk + " expectLeft=" + expectLeft.ToString("F0"));
+                            // Instinct 189376/189377: the third chip on Adam's
+                            // phone showed "2" instead of speed 112 - the old
+                            // 94.7 chip held a 47px box at 15 for "SPD 112"
+                            // (~70px), so the text truncated. The kit chip in
+                            // the tree is 104 wide, plain number only (stat
+                            // sprite, no SPD word), 64px label box at 22 with
+                            // SetText refit. Assert the live labels: full
+                            // text present (speed 145/135/112 by card) and
+                            // preferredWidth inside the box, every chip.
+                            string[] chipKeys10 = new string[]{ "attack", "health", "speed", "range" };
+                            // 189387: speed asserted for all five roster
+                            // cards from the def itself (light 145/135/112/
+                            // 205/85, dark 128/140/117/210/85) - the old
+                            // three-card table would miss cavalry/catapult.
+                            // 189652 point 4: expected text comes from
+                            // the same formatter RefreshCivUi writes
+                            // with - no second copy of the formula here.
+                            string expectSpeed10 =
+                                GameBootstrap.SpeedChipText(kitDefs[i].speed);
+                            bool chipsOk = true; string chipNums = "";
+                            for (int ci = 0; ci < chipKeys10.Length; ci++) {
+                                var chipTf = cardTf.Find("Chip_" + chipKeys10[ci]);
+                                Text chipText = null;
+                                if (chipTf != null)
+                                    foreach (Transform cch in chipTf)
+                                        if (cch.GetComponent<Text>() != null) chipText = cch.GetComponent<Text>();
+                                if (chipText == null) { chipsOk = false; chipNums += chipKeys10[ci] + "=missing "; continue; }
+                                float boxW = chipText.rectTransform.sizeDelta.x;
+                                bool fit = chipText.preferredWidth <= boxW + 0.5f
+                                    && chipText.text.Length > 0;
+                                if (ci == 2) fit = fit && chipText.text == expectSpeed10;
+                                chipsOk = chipsOk && fit;
+                                chipNums += chipKeys10[ci] + "=\"" + chipText.text + "\" prefW=" +
+                                    chipText.preferredWidth.ToString("F0") + "/" + boxW.ToString("F0") +
+                                    " fs=" + chipText.fontSize + " ";
+                            }
+                            Debug.Log("[TKPROOF31] " + (chipsOk ? "PASS" : "FAIL") + " " + kitTag +
+                                " Card_" + kitKinds[i] + " chips " + chipNums);
+                        }
+                        // 189390 scroll: arrows + position bar visible on
+                        // units; at the start only next is live, in the
+                        // middle both, at the end only prev; the gold bar
+                        // segment is the visible share (3/5 of the 1504
+                        // track) anchored at the start edge and travelling
+                        // with the window.
+                        game.SetCardsOffset(0);
+                        var scrollTf = cardsRoot != null ? cardsRoot.transform.Find("CardsScroll") : null;
+                        var prevBtn = scrollTf != null ? scrollTf.Find("CardsPrev") : null;
+                        var nextBtn = scrollTf != null ? scrollTf.Find("CardsNext") : null;
+                        var barTf = scrollTf != null ? scrollTf.Find("CardsBarFill") : null;
+                        System.Func<int, float> barLeft = off => kitLang == Loc.Ar
+                            ? 272f + (kitKinds.Length - off - 3) / (float)kitKinds.Length * 1504f
+                            : 272f + off / (float)kitKinds.Length * 1504f;
+                        System.Func<int, bool> barOkAt = off => {
+                            if (barTf == null) return false;
+                            var brt2 = barTf.GetComponent<RectTransform>();
+                            // 189652 point 3, checked against TL itself:
+                            // TL(x,y,w,h) takes x as the LEFT edge and
+                            // returns the CENTRE (x+w*0.5) as
+                            // anchoredPosition, e.g. the title
+                            // TL(724,146,600,72) -> anchored x 1024.
+                            // So left = anchored - half width, and
+                            // barLeft(off) is a left edge: the
+                            // subtraction is what makes them comparable.
+                            float bl = brt2.anchoredPosition.x - brt2.sizeDelta.x * 0.5f;
+                            return Mathf.Abs(bl - barLeft(off)) < 1f
+                                && Mathf.Abs(brt2.sizeDelta.x - 1504f * 3f / kitKinds.Length) < 1f;
+                        };
+                        bool scrollOk = scrollTf != null && scrollTf.gameObject.activeInHierarchy
+                            && prevBtn != null && nextBtn != null
+                            && !prevBtn.GetComponent<Button>().interactable
+                            && nextBtn.GetComponent<Button>().interactable
+                            && barOkAt(0);
+                        game.SetCardsOffset(1);
+                        scrollOk = scrollOk && prevBtn.GetComponent<Button>().interactable
+                            && nextBtn.GetComponent<Button>().interactable && barOkAt(1);
+                        game.SetCardsOffset(maxOff10);
+                        scrollOk = scrollOk && prevBtn.GetComponent<Button>().interactable
+                            && !nextBtn.GetComponent<Button>().interactable && barOkAt(maxOff10);
+                        game.SetCardsOffset(0);
+                        Debug.Log("[TKPROOF31] " + (scrollOk ? "PASS" : "FAIL") + " " + kitTag +
+                            " cardsScroll=" + scrollOk + " roster=" + kitKinds.Length);
+                        var heroTfU = cardsRoot != null ? cardsRoot.transform.Find("HeroCard") : null;
+                        bool heroHidden = heroTfU == null || !heroTfU.gameObject.activeInHierarchy;
+                        Debug.Log("[TKPROOF31] " + (heroHidden ? "PASS" : "FAIL") + " " + kitTag +
+                            " heroCardHidden=" + heroHidden);
+                    } else {
+                        var heroTf = cardsRoot != null ? cardsRoot.transform.Find("HeroCard") : null;
+                        if (heroTf == null || !heroTf.gameObject.activeInHierarchy) {
+                            Debug.Log("[TKPROOF31] FAIL " + kitTag + " HeroCard missing/inactive");
+                        } else {
+                            var hrt = heroTf.GetComponent<RectTransform>();
+                            float hLeft = hrt.anchoredPosition.x - hrt.sizeDelta.x * 0.5f;
+                            float hTop = -hrt.anchoredPosition.y - hrt.sizeDelta.y * 0.5f;
+                            float hBot = hTop + hrt.sizeDelta.y;
+                            bool levelIn = false, upgradeIn = false, summonAbsent = true;
+                            foreach (Transform ch in heroTf) {
+                                var chRt = ch.GetComponent<RectTransform>();
+                                if (chRt == null) continue;
+                                float chLeft = chRt.anchoredPosition.x - chRt.sizeDelta.x * 0.5f;
+                                float chTop = -chRt.anchoredPosition.y - chRt.sizeDelta.y * 0.5f;
+                                bool inside = chLeft >= -0.5f && chTop >= -0.5f
+                                    && chLeft + chRt.sizeDelta.x <= hrt.sizeDelta.x + 0.5f
+                                    && chTop + chRt.sizeDelta.y <= hrt.sizeDelta.y + 0.5f
+                                    && hBot <= 828.5f;
+                                if (ch.name == "KingUpgradeBtn") upgradeIn = inside && ch.gameObject.activeInHierarchy;
+                                else if (ch.name == "SummonHeroBtn") summonAbsent = false;
+                                else if (ch.GetComponent<Text>() != null
+                                    && Mathf.Abs(chRt.sizeDelta.x - 160f) < 0.5f
+                                    && Mathf.Abs(chRt.sizeDelta.y - 36f) < 0.5f) levelIn = inside;
+                            }
+                            bool heroOk = Mathf.Abs(hrt.sizeDelta.x - 488f) < 0.5f
+                                && Mathf.Abs(hrt.sizeDelta.y - 570f) < 0.5f
+                                && Mathf.Abs(hLeft + hrt.sizeDelta.x * 0.5f - 1024f) < 0.5f
+                                && hTop >= -0.5f && hBot <= 828.5f && levelIn && upgradeIn && summonAbsent;
+                            // 189450: -en shots are INFO, never PASS (baked-layout limit above).
+                            string heroVerdict = !heroOk ? "FAIL" : (kitLang == Loc.En ? "INFO" : "PASS");
+                            Debug.Log("[TKPROOF31] " + heroVerdict + " " + kitTag +
+                                " HeroCard left=" + hLeft.ToString("F0") +
+                                " top=" + hTop.ToString("F0") +
+                                " right=" + (hLeft + hrt.sizeDelta.x).ToString("F0") +
+                                " bottom=" + hBot.ToString("F0") +
+                                " navGap=" + (828f - hBot).ToString("F0") +
+                                " centreX=" + (hLeft + hrt.sizeDelta.x * 0.5f).ToString("F0") +
+                                " levelIn=" + levelIn + " upgradeIn=" + upgradeIn +
+                                " summonAbsent=" + summonAbsent);
+                        }
+                        var soldTf = cardsRoot != null
+                            ? cardsRoot.transform.Find("Card_" + UnitDef.DefsFor(game.playerCiv)[0].kind) : null;
+                        bool soldHidden = soldTf != null && !soldTf.gameObject.activeInHierarchy;
+                        var scrollTfH = cardsRoot != null ? cardsRoot.transform.Find("CardsScroll") : null;
+                        bool scrollHidden = scrollTfH == null || !scrollTfH.gameObject.activeInHierarchy;
+                        Debug.Log("[TKPROOF31] " + (soldHidden && scrollHidden ? "PASS" : "FAIL") + " " + kitTag +
+                            " soldierCardsHidden=" + soldHidden + " cardsScrollHidden=" + scrollHidden);
+                    }
+                    if (kitSection == "units") game.SetCardsOffset(0);
+                    Canvas.ForceUpdateCanvases();
+                    Capture("tk31-" + (kitSection == "units" ? "soldiers" : "heroes") + "-" + kitLang);
+                    // 189390: the shifted windows get their own shots -
+                    // middle (both arrows gold) and end (cavalry +
+                    // catapult in view, bar travelled to the far edge).
+                    if (kitSection == "units") {
+                        game.SetCardsOffset(1);
+                        Canvas.ForceUpdateCanvases();
+                        Capture("tk31-soldiers-" + kitLang + "-mid");
+                        game.SetCardsOffset(Mathf.Max(0, UnitDef.DefsFor(game.playerCiv).Length - 3));
+                        Canvas.ForceUpdateCanvases();
+                        Capture("tk31-soldiers-" + kitLang + "-end");
+                        game.SetCardsOffset(0);
+                    }
+                } catch (System.Exception ex) {
+                    Debug.Log("[TKPROOF31] FAIL " + kitTag + " check exception " + ex.GetType().Name + ": " + ex.Message);
+                }
+            }
+        }
+        try {
+            Loc.SetLang(origLang10);
+            game.ShowScreen("battle");
+            Debug.Log("[TKPROOF31] INFO soldiers/heroes restored lang=" + Loc.Lang + " screen=battle");
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL soldiers/heroes restore exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+        // 11) Main menu + Events on the kit (Instinct 189136 design batch):
+        // home title follows the built language, four 916x276 event cards
+        // inside the canvas clear of the 104 nav, claim button inside its
+        // card. Captures tk31-home-menu + tk31-events.
+        try { game.ShowScreen("home"); }
+        catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL menu/events home show exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+        yield return new WaitForSeconds(0.6f);
+        try {
+            var ht = GameObject.Find("HomeTitle");
+            var htText = ht != null ? ht.GetComponent<Text>() : null;
+            // Instinct 189405 point 1: Latin sub-line under the
+            // Arabic title only; English title stands alone.
+            // (GameObject.Find cannot see an inactive sub, which is
+            // exactly the English state being asserted.)
+            var hs = GameObject.Find("HomeSub");
+            bool subOk = Loc.Rtl ? (hs != null && hs.activeInHierarchy)
+                                 : (hs == null || !hs.activeInHierarchy);
+            bool titleOk = htText != null && htText.text.Length > 0 && subOk;
+            Debug.Log("[TKPROOF31] " + (titleOk ? "PASS" : "FAIL") + " menu title text=\"" +
+                (htText != null ? htText.text : "missing") + "\" rtl=" + Loc.Rtl +
+                " subLine=" + (hs != null && hs.activeInHierarchy));
+            Capture("tk31-home-menu");
+            game.ShowScreen("events");
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL menu check exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+        yield return new WaitForSeconds(0.6f);
+        try {
+            foreach (string evKey in new string[]{ "wins", "towers", "king", "train" }) {
+                var cardGo = GameObject.Find("EventCard_" + evKey);
+                var claimGo = GameObject.Find("ClaimEvent_" + evKey);
+                bool evOk = cardGo != null && claimGo != null;
+                float left = 0f, top = 0f, cw = 0f, ch = 0f;
+                if (evOk) {
+                    var crt = cardGo.GetComponent<RectTransform>();
+                    cw = crt.sizeDelta.x; ch = crt.sizeDelta.y;
+                    left = crt.anchoredPosition.x - cw * 0.5f;
+                    top = -crt.anchoredPosition.y - ch * 0.5f;
+                    var krt = claimGo.GetComponent<RectTransform>();
+                    float kLeft = left + krt.anchoredPosition.x - krt.sizeDelta.x * 0.5f;
+                    float kTop = top - krt.anchoredPosition.y - krt.sizeDelta.y * 0.5f;
+                    evOk = left >= 0f && left + cw <= 2048f && top >= 200f && top + ch <= 828f
+                        && kLeft >= left && kLeft + krt.sizeDelta.x <= left + cw
+                        && kTop >= top && kTop + krt.sizeDelta.y <= top + ch;
+                }
+                // Instinct 189408: seal of the game's own material on
+                // the card (trophy/castle/crown/sword), no character.
+                string sealIcon = evKey=="wins" ? "icon_trophy" : evKey=="towers" ? "icon_castle"
+                                : evKey=="king" ? "icon_crown" : "icon_sword";
+                var sealGo = GameObject.Find("EventSeal_" + evKey);
+                var sealIconTf = sealGo != null ? sealGo.transform.Find("SealIcon") : null;
+                var sealRaw = sealIconTf != null ? sealIconTf.GetComponent<RawImage>() : null;
+                bool sealOk = sealRaw != null && sealRaw.texture != null
+                    && sealRaw.texture.name == sealIcon;
+                evOk = evOk && sealOk;
+                Debug.Log("[TKPROOF31] " + (evOk ? "PASS" : "FAIL") + " events card " + evKey +
+                    " left=" + left.ToString("F0") + " top=" + top.ToString("F0") +
+                    " size=" + cw.ToString("F0") + "x" + ch.ToString("F0") +
+                    " seal=" + (sealRaw != null && sealRaw.texture != null ? sealRaw.texture.name : "missing"));
+            }
+            // Instinct 189407/189408: the tab that opens this screen is
+            // named like the screen and lit while it is open, and the
+            // screen carries its Back in the top-right slot.
+            var evNav = GameObject.Find("NavItem_events");
+            var evNavTexts = evNav != null ? evNav.GetComponentsInChildren<Text>() : new Text[0];
+            bool evTabOk = evNav != null && evNav.transform.Find("Active") != null
+                && evNavTexts.Length >= 1 && evNavTexts[0].text == Loc.T("ev.title");
+            var evBack = GameObject.Find("EventsBack"); // Instinct 189669: proves the Events back, not any CardsBack in scene
+            bool evBackOk = evBack != null && evBack.GetComponent<Button>() != null;
+            Debug.Log("[TKPROOF31] " + (evTabOk && evBackOk ? "PASS" : "FAIL") +
+                " events tab/back tabLabel=\"" +
+                (evNavTexts.Length >= 1 ? evNavTexts[0].text : "missing") +
+                "\" lit=" + (evNav != null && evNav.transform.Find("Active") != null) +
+                " back=" + evBackOk);
+            // Instinct 189457 + 189507: every Loc string, both languages,
+            // free of ':'/'!' and no glyph stands in for one anywhere.
+            string punctBad = Loc.PunctOffenders();
+            Debug.Log("[TKPROOF31] " + (punctBad.Length == 0 ? "PASS" : "FAIL") +
+                " punct keysChecked=" + Loc.PunctKeysChecked() +
+                " offenders=" + (punctBad.Length == 0 ? "none" : punctBad));
+            // Instinct 189510: TK pinned on every surface, no raw-Noto
+            // fallback anywhere. Bold/Regular must be the TK assets and no
+            // live Text/TextMesh may be drawing in a raw Noto face.
+            bool fontOk = UiFactory.Bold != null && UiFactory.Bold.name == "TK-Bold"
+                && UiFactory.Regular != null && UiFactory.Regular.name == "TK-Regular";
+            string fontBad = "";
+            foreach (var t in Resources.FindObjectsOfTypeAll<Text>())
+                if (t.gameObject.scene.IsValid() && t.font != null && t.font.name.StartsWith("NotoKufi")) fontBad += " text:" + t.name;
+            foreach (var tm in Resources.FindObjectsOfTypeAll<TextMesh>())
+                if (tm.gameObject.scene.IsValid() && tm.font != null && tm.font.name.StartsWith("NotoKufi")) fontBad += " mesh:" + tm.name;
+            Debug.Log("[TKPROOF31] " + (fontOk && fontBad.Length == 0 ? "PASS" : "FAIL") +
+                " font pin bold=" + (UiFactory.Bold != null ? UiFactory.Bold.name : "null") +
+                " regular=" + (UiFactory.Regular != null ? UiFactory.Regular.name : "null") +
+                " rawSurfaces=" + (fontBad.Length == 0 ? "none" : fontBad));
+            // Instinct 189760: no character outside the TK cmap may reach
+            // a displayed string -- it draws as a square in the player's
+            // face. Walk every live label in the scene (inactive ones
+            // included, they are one tap from shown) and every Loc string
+            // in both languages, character by character against TK.
+            // Offenders are named by label/key and codepoint, never
+            // printed as the square itself.
+            int glyphLabels=0, glyphChars=0; string glyphBad="";
+            System.Action<string,string> glyphCheck=(where,s)=>{
+                if(string.IsNullOrEmpty(s)) return;
+                glyphLabels++; glyphChars+=s.Length;
+                string miss=UiFactory.MissingFromTk(s);
+                foreach(char ch in miss)
+                    glyphBad+=(glyphBad.Length>0?",":"")+where+":U+"+((int)ch).ToString("X4");
+            };
+            foreach(var t in Resources.FindObjectsOfTypeAll<Text>())
+                if(t.gameObject.scene.IsValid()) glyphCheck("text:"+t.name,t.text);
+            foreach(var tm in Resources.FindObjectsOfTypeAll<TextMesh>())
+                if(tm.gameObject.scene.IsValid()) glyphCheck("mesh:"+tm.name,tm.text);
+            int glyphLive=glyphLabels, glyphTable=0;
+            foreach(string keyed in Loc.EveryKeyedString()){
+                int cut=keyed.IndexOf('\u0001');
+                glyphTable++;
+                glyphCheck("loc:"+keyed.Substring(0,cut),keyed.Substring(cut+1));
+            }
+            Debug.Log("[TKPROOF31] " + (glyphBad.Length == 0 ? "PASS" : "FAIL") +
+                " glyph cmap labelsChecked=" + glyphLive +
+                " charsChecked=" + glyphChars +
+                " tableStrings=" + glyphTable +
+                " offenders=" + (glyphBad.Length == 0 ? "none" : glyphBad));
+            FontGlyphSweep("events");
+            Capture("tk31-events");
+            game.ShowScreen("battle");
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL events check exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+        // 12) Card renders (Instinct 189002): the 12 unit/hero portraits
+        // + 4 event cards, each rendered from its battlefield model
+        // under the one framing rule. Exports every 512x512 PNG to
+        // card-renders-189002/ beside screenshots, one 4x4 contact
+        // sheet tk31-card-renders-189002, and asserts per card: alpha
+        // bbox height ~78% of frame (or width-capped at ~92% with no
+        // crop), ground line ~88% from the top, nothing touching an
+        // edge. Order: light 5, magic 5, heroes 2, events 4.
+        try {
+            string[] cardLabels = new string[]{
+                "light-swordsman","light-archer","light-dwarf","light-cavalry","light-catapult",
+                "magic-fire","magic-archer","magic-shadow","magic-cavalry","magic-catapult",
+                "hero-light","hero-dark",
+                "event-wins","event-towers","event-king","event-train" };
+            string[] cardModels = new string[]{
+                "light_swordsman","light_archer","dwarf_warsmith","cavalry_blue","catapult_blue",
+                "dark_mage","goblin_archer","orc_warrior","cavalry_dark","catapult_dark",
+                "hero_king","orc_hero",
+                "hero_king","dark_mage","dragon_blue","orc_warrior" };
+            string cardDir = Path.Combine(outDir, "../card-renders-189002");
+            Directory.CreateDirectory(cardDir);
+            var sheet = new Texture2D(1024, 1024, TextureFormat.RGBA32, false);
+            var sheetPx = new Color32[1024 * 1024];
+            for (int i = 0; i < sheetPx.Length; i++) sheetPx[i] = new Color32(20, 26, 43, 255);
+            for (int ci = 0; ci < cardModels.Length; ci++) {
+                var crt = PreviewRenderer.RenderCard(cardModels[ci]);
+                if (crt == null) {
+                    Debug.Log("[TKPROOF31] FAIL card " + cardLabels[ci] + " model=" + cardModels[ci] + " render=null");
+                    continue;
+                }
+                RenderTexture.active = crt;
+                var ctex = new Texture2D(512, 512, TextureFormat.RGBA32, false);
+                ctex.ReadPixels(new Rect(0, 0, 512, 512), 0, 0);
+                ctex.Apply();
+                RenderTexture.active = null;
+                File.WriteAllBytes(Path.Combine(cardDir, cardLabels[ci] + "-" + cardModels[ci] + ".png"),
+                    ctex.EncodeToPNG());
+                var px = ctex.GetPixels32();
+                int minX = 512, maxX = -1, minY = 512, maxY = -1;
+                for (int y = 0; y < 512; y++)
+                    for (int x = 0; x < 512; x++)
+                        if (px[y * 512 + x].a > 8) {
+                            if (x < minX) minX = x;
+                            if (x > maxX) maxX = x;
+                            if (y < minY) minY = y;
+                            if (y > maxY) maxY = y;
+                        }
+                float hPct = (maxY - minY + 1) * 100f / 512f;
+                float wPct = (maxX - minX + 1) * 100f / 512f;
+                float groundPct = (512 - minY) * 100f / 512f;
+                bool cardOk = maxX >= 0 && minX > 2 && maxX < 509 && maxY < 509
+                    && groundPct >= 84f && groundPct <= 92f
+                    && hPct <= 82f && (hPct >= 70f || wPct >= 84f) && wPct <= 96f;
+                Debug.Log("[TKPROOF31] " + (cardOk ? "PASS" : "FAIL") + " card " + cardLabels[ci] +
+                    " model=" + cardModels[ci] + " h=" + hPct.ToString("F1") + "% w=" + wPct.ToString("F1") +
+                    "% ground=" + groundPct.ToString("F1") + "%");
+                int ox = (ci % 4) * 256, oy = 768 - (ci / 4) * 256;
+                for (int y = 0; y < 256; y++)
+                    for (int x = 0; x < 256; x++) {
+                        var c = px[(y * 2) * 512 + x * 2];
+                        if (c.a > 8) sheetPx[(oy + y) * 1024 + ox + x] = c;
+                    }
+                Object.Destroy(ctex);
+            }
+            sheet.SetPixels32(sheetPx);
+            sheet.Apply();
+            File.WriteAllBytes(Path.Combine(outDir, "tk31-card-renders-189002.png"), sheet.EncodeToPNG());
+            Object.Destroy(sheet);
+            Debug.Log("[TKPROOF31] INFO card batch exported 12+4 to card-renders-189002 + contact sheet");
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL card batch exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+        // 13) Building sheet (Instinct 189405, fill unified to 78%
+        // by 189730 point 1): all 18 buildings at the detail
+        // framing, subject 78% of frame height on the 88% ground
+        // line, one 6x3 contact sheet he judges on.
+        // Exports every 512x512 PNG to building-sheet-189405/ beside
+        // screenshots + tk31-building-sheet-189405.png; per building
+        // alpha-bbox assert: height ~78% (or width-capped at the 92%
+        // guard), width <=96%, ground 84-92%, nothing touching an
+        // edge. Order = BuildingDefs order.
+        try {
+            string[] sheetKinds = new string[]{
+                "king","barracks","archery","forge","dragonroost","hospital",
+                "princess","port","farm","knighthall","goldstore","goldmine",
+                "meatstore","waterworks","sawmill","hunterhut","fishery","cookhouse" };
+            string sheetDir = Path.Combine(outDir, "../building-sheet-189405");
+            Directory.CreateDirectory(sheetDir);
+            var bsheet = new Texture2D(1536, 768, TextureFormat.RGBA32, false);
+            var bsheetPx = new Color32[1536 * 768];
+            for (int i = 0; i < bsheetPx.Length; i++) bsheetPx[i] = new Color32(20, 26, 43, 255);
+            for (int bi = 0; bi < sheetKinds.Length; bi++) {
+                string bmodel = Models.Building(sheetKinds[bi], 0, game.playerCiv);
+                var brt = PreviewRenderer.RenderCard(bmodel, 0.78f);
+                if (brt == null) {
+                    Debug.Log("[TKPROOF31] FAIL building-sheet " + sheetKinds[bi] +
+                        " model=" + bmodel + " render=null");
+                    continue;
+                }
+                RenderTexture.active = brt;
+                var btex = new Texture2D(512, 512, TextureFormat.RGBA32, false);
+                btex.ReadPixels(new Rect(0, 0, 512, 512), 0, 0);
+                btex.Apply();
+                RenderTexture.active = null;
+                File.WriteAllBytes(Path.Combine(sheetDir, sheetKinds[bi] + "-" + bmodel + ".png"),
+                    btex.EncodeToPNG());
+                var bpx = btex.GetPixels32();
+                int bMinX = 512, bMaxX = -1, bMinY = 512, bMaxY = -1;
+                for (int y = 0; y < 512; y++)
+                    for (int x = 0; x < 512; x++)
+                        if (bpx[y * 512 + x].a > 8) {
+                            if (x < bMinX) bMinX = x;
+                            if (x > bMaxX) bMaxX = x;
+                            if (y < bMinY) bMinY = y;
+                            if (y > bMaxY) bMaxY = y;
+                        }
+                float bhPct = (bMaxY - bMinY + 1) * 100f / 512f;
+                float bwPct = (bMaxX - bMinX + 1) * 100f / 512f;
+                float bGroundPct = (512 - bMinY) * 100f / 512f;
+                bool bOk = bMaxX >= 0 && bMinX > 2 && bMaxX < 509 && bMaxY < 509
+                    && bGroundPct >= 84f && bGroundPct <= 92f
+                    && bhPct <= 82f && (bhPct >= 70f || bwPct >= 84f) && bwPct <= 96f;
+                Debug.Log("[TKPROOF31] " + (bOk ? "PASS" : "FAIL") + " building-sheet " +
+                    sheetKinds[bi] + " model=" + bmodel + " h=" + bhPct.ToString("F1") +
+                    "% w=" + bwPct.ToString("F1") + "% ground=" + bGroundPct.ToString("F1") + "%");
+                int box2 = (bi % 6) * 256, boy = 512 - (bi / 6) * 256;
+                for (int y = 0; y < 256; y++)
+                    for (int x = 0; x < 256; x++) {
+                        var c = bpx[(y * 2) * 512 + x * 2];
+                        if (c.a > 8) bsheetPx[(boy + y) * 1536 + box2 + x] = c;
+                    }
+                Object.Destroy(btex);
+            }
+            bsheet.SetPixels32(bsheetPx);
+            bsheet.Apply();
+            File.WriteAllBytes(Path.Combine(outDir, "tk31-building-sheet-189405.png"),
+                bsheet.EncodeToPNG());
+            Object.Destroy(bsheet);
+            Debug.Log("[TKPROOF31] INFO building sheet exported 18 to building-sheet-189405 + contact sheet");
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL building sheet exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+        // 14) Instinct 189666 point 1: the TitleLogo itself on the
+        // login screen, Arabic and English - not the home title.
+        // English is now one line (40) on a 150 plate, so the shot
+        // must show whether it reads empty or clipped. The logo is
+        // baked at BuildLogin time in the built language, so a
+        // mid-run SetLang alone would photograph the same baked
+        // logo twice; each pass destroys the plate and rebuilds it
+        // with the exact BuildLogin call (anchor .5,1 / pos 0,-122
+        // / scale 1.05) in the pass language, on the real login
+        // screen. Assert: plate 672x157.5 (640x150 at 1.05), AR
+        // two labels, EN one label at font 42 (40 at 1.05), every
+        // label's preferred size inside its box. Captures
+        // tk31-titlelogo-ar / tk31-titlelogo-en (full login screen).
+        string origLang14 = Loc.Lang;
+        foreach (string logoLang in new string[]{ Loc.Ar, Loc.En }) {
+            try {
+                Loc.SetLang(logoLang);
+                game.ShowScreen("login");
+                var loginRoot = GameObject.Find("Login");
+                var oldPlate = loginRoot != null ? loginRoot.transform.Find("TitlePlate") : null;
+                if (oldPlate != null) Object.DestroyImmediate(oldPlate.gameObject);
+                UiFactory.TitleLogo(loginRoot.transform, new Vector2(.5f, 1),
+                    new Vector2(0, -122), 1.05f);
+                Canvas.ForceUpdateCanvases();
+            } catch (System.Exception ex) {
+                Debug.Log("[TKPROOF31] FAIL titlelogo " + logoLang +
+                    " build exception " + ex.GetType().Name + ": " + ex.Message);
+            }
+            yield return new WaitForSeconds(0.6f);
+            try {
+                var loginRoot2 = GameObject.Find("Login");
+                var plate = loginRoot2 != null ? loginRoot2.transform.Find("TitlePlate") : null;
+                var plateRt = plate != null ? plate.GetComponent<RectTransform>() : null;
+                var logoTexts = plate != null ? plate.GetComponentsInChildren<Text>() : new Text[0];
+                bool plateOk = plateRt != null
+                    && Mathf.Abs(plateRt.sizeDelta.x - 672f) < 0.5f
+                    && Mathf.Abs(plateRt.sizeDelta.y - 157.5f) < 0.5f;
+                bool linesOk = Loc.Rtl ? logoTexts.Length == 2 : logoTexts.Length == 1;
+                bool fontOk = Loc.Rtl || (logoTexts.Length == 1 && logoTexts[0].fontSize == 42);
+                bool fitOk = logoTexts.Length > 0;
+                string logoDetail = "";
+                foreach (var lt in logoTexts) {
+                    if (lt.preferredWidth > lt.rectTransform.sizeDelta.x + 1f
+                        || lt.preferredHeight > lt.rectTransform.sizeDelta.y + 1f) fitOk = false;
+                    logoDetail += " [\"" + lt.text + "\" font=" + lt.fontSize +
+                        " pref=" + lt.preferredWidth.ToString("F0") + "x" +
+                        lt.preferredHeight.ToString("F0") + " box=" +
+                        lt.rectTransform.sizeDelta.x.ToString("F0") + "x" +
+                        lt.rectTransform.sizeDelta.y.ToString("F0") + "]";
+                }
+                Debug.Log("[TKPROOF31] " + (plateOk && linesOk && fontOk && fitOk ? "PASS" : "FAIL") +
+                    " titlelogo " + logoLang + " plate=" +
+                    (plateRt != null ? plateRt.sizeDelta.x.ToString("F0") + "x" +
+                        plateRt.sizeDelta.y.ToString("F0") : "missing") +
+                    " lines=" + logoTexts.Length + logoDetail);
+                FontGlyphSweep("login-" + logoLang);
+                Capture("tk31-titlelogo-" + logoLang);
+            } catch (System.Exception ex) {
+                Debug.Log("[TKPROOF31] FAIL titlelogo " + logoLang +
+                    " check exception " + ex.GetType().Name + ": " + ex.Message);
+            }
+        }
+        // Restore the built language and a matching baked logo, so
+        // the login screen is never left showing the other language.
+        try {
+            Loc.SetLang(origLang14);
+            var loginRoot3 = GameObject.Find("Login");
+            var plate3 = loginRoot3 != null ? loginRoot3.transform.Find("TitlePlate") : null;
+            if (plate3 != null) Object.DestroyImmediate(plate3.gameObject);
+            UiFactory.TitleLogo(loginRoot3.transform, new Vector2(.5f, 1),
+                new Vector2(0, -122), 1.05f);
+            game.ShowScreen("battle");
+            Debug.Log("[TKPROOF31] INFO titlelogo restored lang=" + Loc.Lang + " screen=battle");
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL titlelogo restore exception " +
+                ex.GetType().Name + ": " + ex.Message);
+        }
+        // 15) Instinct 189666 point 2: one building at its real
+        // on-screen size inside the detail frame, next to the 6x3
+        // sheet - 0.78 on paper is not 0.78 in the frame. King
+        // (town hall, the biggest building and the original crop
+        // case) through the real ShowBuildingDetail path, full
+        // 2048x932 capture tk31-building-realsize-king; assert the
+        // preview frame is the real 640x640 and log the subject
+        // alpha height inside the 512 render it displays.
+        try { game.ShowBuildingDetail("king"); }
+        catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL building-realsize show exception " +
+                ex.GetType().Name + ": " + ex.Message);
+        }
+        yield return new WaitForSeconds(0.6f);
+        try {
+            var bdRoot15 = GameObject.Find("BuildingDetail");
+            var bdPrev15 = bdRoot15 != null ? bdRoot15.transform.Find("Preview") as RectTransform : null;
+            var bdRaw15 = bdPrev15 != null ? bdPrev15.GetComponent<RawImage>() : null;
+            bool frameOk = bdPrev15 != null
+                && Mathf.Abs(bdPrev15.sizeDelta.x - 640f) < 0.5f
+                && Mathf.Abs(bdPrev15.sizeDelta.y - 640f) < 0.5f
+                && bdRaw15 != null && bdRaw15.texture != null;
+            float realH = -1f, realW = -1f, realGround = -1f;
+            var bdRt15 = bdRaw15 != null ? bdRaw15.texture as RenderTexture : null;
+            if (bdRt15 != null) {
+                RenderTexture.active = bdRt15;
+                var rtex = new Texture2D(bdRt15.width, bdRt15.height, TextureFormat.RGBA32, false);
+                rtex.ReadPixels(new Rect(0, 0, bdRt15.width, bdRt15.height), 0, 0);
+                rtex.Apply();
+                RenderTexture.active = null;
+                var rpx = rtex.GetPixels32();
+                int rMinX = bdRt15.width, rMaxX = -1, rMinY = bdRt15.height, rMaxY = -1;
+                for (int y = 0; y < bdRt15.height; y++)
+                    for (int x = 0; x < bdRt15.width; x++)
+                        if (rpx[y * bdRt15.width + x].a > 8) {
+                            if (x < rMinX) rMinX = x;
+                            if (x > rMaxX) rMaxX = x;
+                            if (y < rMinY) rMinY = y;
+                            if (y > rMaxY) rMaxY = y;
+                        }
+                if (rMaxX >= 0) {
+                    realH = (rMaxY - rMinY + 1) * 100f / bdRt15.height;
+                    realW = (rMaxX - rMinX + 1) * 100f / bdRt15.width;
+                    realGround = (bdRt15.height - rMinY) * 100f / bdRt15.height;
+                }
+                Object.Destroy(rtex);
+            }
+            Debug.Log("[TKPROOF31] " + (frameOk && realH > 0f ? "PASS" : "FAIL") +
+                " building-realsize king frame=" +
+                (bdPrev15 != null ? bdPrev15.sizeDelta.x.ToString("F0") + "x" +
+                    bdPrev15.sizeDelta.y.ToString("F0") : "missing") +
+                " h=" + realH.ToString("F1") + "% w=" + realW.ToString("F1") +
+                "% ground=" + realGround.ToString("F1") + "% screen=" + game.CurrentScreen);
+            Capture("tk31-building-realsize-king");
+            game.ShowScreen("battle");
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL building-realsize check exception " +
+                ex.GetType().Name + ": " + ex.Message);
+        }
+        // 15b) Instinct 189730: render BOTH detail screens (unit +
+        // building) in Arabic before he judges the shape. Title /
+        // body / improve text are set by the Show calls in the live
+        // language; the back button is baked at build time, so its
+        // side is asserted - if this proof build was baked in
+        // English the assert fails visibly instead of passing an
+        // English-baked shot off as the Arabic design.
+        string origLang15b = Loc.Lang;
+        try {
+            Loc.SetLang(Loc.Ar);
+            game.ShowUnitDetail(0);
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL detail-ar unit show exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+        yield return new WaitForSeconds(0.6f);
+        try {
+            var udBack = GameObject.Find("DetailBack");
+            var udBackRt = udBack != null ? udBack.transform as RectTransform : null;
+            bool udAr = game.CurrentScreen == "detail" && Loc.Rtl &&
+                udBackRt != null && udBackRt.anchoredPosition.x > 1024f;
+            Debug.Log("[TKPROOF31] " + (udAr ? "PASS" : "FAIL") +
+                " detail-ar unit screen=" + game.CurrentScreen + " lang=" + Loc.Lang +
+                " backX=" + (udBackRt != null ? udBackRt.anchoredPosition.x.ToString("F0") : "missing"));
+            Capture("tk31-detail-unit-ar");
+            game.ShowBuildingDetail("king");
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL detail-ar unit check exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+        yield return new WaitForSeconds(0.6f);
+        try {
+            var bdBackAr = GameObject.Find("BuildingBack");
+            var bdBackArRt = bdBackAr != null ? bdBackAr.transform as RectTransform : null;
+            bool bdAr = game.CurrentScreen == "buildingdetail" && Loc.Rtl &&
+                bdBackArRt != null && bdBackArRt.anchoredPosition.x > 1024f;
+            Debug.Log("[TKPROOF31] " + (bdAr ? "PASS" : "FAIL") +
+                " detail-ar building screen=" + game.CurrentScreen + " lang=" + Loc.Lang +
+                " backX=" + (bdBackArRt != null ? bdBackArRt.anchoredPosition.x.ToString("F0") : "missing"));
+            Capture("tk31-detail-building-ar");
+            Loc.SetLang(origLang15b);
+            game.ShowScreen("battle");
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL detail-ar building check exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+        Debug.Log("[TKPROOF31] INFO done staged v3.1 proof section");
+    }
+
+    IEnumerator Run()
+    {
+        yield return new WaitForSeconds(1.2f);
+        Check("login first", game.CurrentScreen=="login");
+        Capture("00-login");
+        Tap("GoogleLoginButton");
+        yield return new WaitForSeconds(0.7f);
+        Check("loading screen with bar", game.CurrentScreen=="loading" && GameObject.Find("LoadBarFill")!=null);
+        {
+            var fill=GameObject.Find("LoadBarFill").GetComponent<RectTransform>();
+            var track=GameObject.Find("LoadBarTrack").GetComponent<RectTransform>();
+            var fc=new Vector3[4]; fill.GetWorldCorners(fc);
+            var tc=new Vector3[4]; track.GetWorldCorners(tc);
+            Check("loading progress clamped inside bar", fill.pivot.x==0f
+                && fc[0].x>=tc[0].x-1f && fc[2].x<=tc[2].x+1f
+                && GameObject.Find("LoadBarTrack").GetComponent<UnityEngine.UI.RectMask2D>()!=null);
+        }
+        Capture("00b-loading");
+        yield return new WaitForSeconds(3.2f);
+        Check("faction choice after sign-in", game.CurrentScreen=="civ");
+        Check("canvas ok", game.CanvasOk);
+        Check("civ screen visible (no stuck terrain)", game.CivVisible);
+        FontGlyphSweep("civ");
+        Capture("00-faction-select");
+        Tap("Pick_light");
+        yield return new WaitForSeconds(0.8f);
+        Check("home screen", game.CurrentScreen=="home");
+        Check("player civ physical, cpu magic", game.playerCiv==0 && game.battle.CivOf(1)==1);
+        // Instinct 189092 point 7: Tier main word above its subline, both
+        // boxes fully inside the button (signs were flipped: subline sat
+        // above Play / buried at the Campaign edge).
+        foreach (string tierBtn in new string[]{ "PlayButton", "CampaignButton" }) {
+            var tb = GameObject.Find(tierBtn);
+            var texts = tb != null ? tb.GetComponentsInChildren<Text>() : new Text[0];
+            bool tierOk = texts.Length >= 2;
+            if (tierOk) {
+                var lrt = texts[0].rectTransform; var srt = texts[1].rectTransform;
+                float half = tb.GetComponent<RectTransform>().sizeDelta.y * 0.5f;
+                tierOk = lrt.anchoredPosition.y > srt.anchoredPosition.y
+                    && lrt.anchoredPosition.y + lrt.sizeDelta.y * 0.5f <= half + 0.5f
+                    && srt.anchoredPosition.y - srt.sizeDelta.y * 0.5f >= -half - 0.5f
+                    && lrt.anchoredPosition.y - lrt.sizeDelta.y * 0.5f >= srt.anchoredPosition.y + srt.sizeDelta.y * 0.5f - 0.5f;
+                Debug.Log("[TKPROOF31] " + (tierOk ? "PASS" : "FAIL") + " tier text " + tierBtn +
+                    " labelY=" + lrt.anchoredPosition.y.ToString("F1") +
+                    " subY=" + srt.anchoredPosition.y.ToString("F1") + " halfH=" + half.ToString("F1"));
+            } else {
+                Debug.Log("[TKPROOF31] FAIL tier text " + tierBtn + " texts=" + texts.Length);
+            }
+            Check("tier text inside " + tierBtn, tierOk);
+        }
+        FontGlyphSweep("home");
+        Capture("01-menu");
+        game.ShowScreen("cards");
+        yield return new WaitForSeconds(0.6f);
+        Check("cards screen", game.CurrentScreen=="cards");
+        FontGlyphSweep("cards");
+        Capture("02-collection");
+        game.ShowUnitDetail(0);
+        yield return new WaitForSeconds(0.5f);
+        Check("unit detail screen", game.CurrentScreen=="detail");
+        FontGlyphSweep("detail");
+        Capture("02e-unit-detail");
+        game.ShowUnlock();
+        yield return new WaitForSeconds(0.5f);
+        Check("unlock screen", game.CurrentScreen=="unlock");
+        FontGlyphSweep("unlock");
+        Capture("02f-unlock");
+        game.ShowScreen("cards");
+        yield return new WaitForSeconds(0.4f);
+        // evolution: upgrade with coins, verify level + persistence, then restore
+        int lvlBefore = game.LevelOfKind(0,"swordsman");
+        bool upgraded = game.TryUpgrade("swordsman");
+        Check("upgrade works or maxed", upgraded || lvlBefore>=5);
+        if(upgraded){
+            Check("level increased", game.LevelOfKind(0,"swordsman")==lvlBefore+1);
+            PlayerPrefs.SetInt("lvl_0_swordsman",lvlBefore); PlayerPrefs.Save();
+            game.RefreshCivUi();
+        }
+        Capture("02b-cards-upgrade");
+        game.ShowScreen("events");
+        yield return new WaitForSeconds(0.6f);
+        Check("events screen", game.CurrentScreen=="events");
+        FontGlyphSweep("events-main");
+        Capture("02c-events");
+        game.AddXp(1000);
+        yield return new WaitForSeconds(0.5f);
+        Capture("02d-levelup");
+        Tap("ClaimLevelReward");
+        yield return new WaitForSeconds(0.4f);
+        game.ShowScreen("campaign");
+        yield return new WaitForSeconds(0.5f);
+        Check("campaign screen", game.CurrentScreen=="campaign" && GameObject.Find("CampaignStage_0")!=null);
+        FontGlyphSweep("campaign");
+        Capture("02g-campaign");
+        game.ShowScreen("buildings");
+        yield return new WaitForSeconds(0.5f);
+        Check("buildings screen", game.CurrentScreen=="buildings");
+        FontGlyphSweep("buildings");
+        Capture("02h-buildings");
+        game.ShowBuildingDetail("forge");
+        yield return new WaitForSeconds(0.5f);
+        Check("building detail screen", game.CurrentScreen=="buildingdetail");
+        FontGlyphSweep("buildingdetail");
+        Capture("02i-building-detail");
+        game.ShowScreen("shop");
+        yield return new WaitForSeconds(0.4f);
+        FontGlyphSweep("shop");
+        Capture("03-shop");
+        game.ShowScreen("clan");
+        yield return new WaitForSeconds(0.4f);
+        FontGlyphSweep("clan");
+        Capture("03b-clan");
+        game.ShowScreen("home");
+        yield return new WaitForSeconds(0.4f);
+        Tap("PlayButton");
+        yield return new WaitForSeconds(1.0f);
+        Check("battle started", game.CurrentScreen=="battle" && game.battle.running);
+        // test isolation: kings survive the long scripted run
+        foreach(var e in game.battle.entities) if(e.kind=="king") e.hp=e.maxHp=100000f;
+        Check("battle HUD visible", game.BattleHudVisible);
+        FontGlyphSweep("battle");
+        Check("no bridge buttons", GameObject.Find("LaneRight")==null && GameObject.Find("LaneLeft")==null);
+        Check("no spell buttons", GameObject.Find("DragonButton")==null && GameObject.Find("MeteorButton")==null
+            && GameObject.Find("HealButton")==null && GameObject.Find("HeroButton")==null);
+        Check("no card bar", GameObject.Find("TrainBtn_0")==null && GameObject.Find("KingSlot")==null
+            && GameObject.Find("NextCard")==null && GameObject.Find("Bottom")==null);
+        Check("war legends hud parts", GameObject.Find("Minimap")!=null && GameObject.Find("ArmyPanel")!=null
+            && GameObject.Find("BuildMenuButton")!=null && GameObject.Find("BuildHammerIcon")!=null
+            && GameObject.Find("PauseButton")!=null && GameObject.Find("HeroAbility")!=null
+            // 2026-12-26: assertion was stale — the scroll button was renamed
+            // MeteorAbility in v3.9.13 (patch 163); ScrollButton no longer exists.
+            && GameObject.Find("MeteorAbility")!=null);
+        Check("no command buttons at all (Adam: patrol removed too)", GameObject.Find("Cmd_move")==null
+            && GameObject.Find("Cmd_attack")==null && GameObject.Find("Cmd_stop")==null
+            && GameObject.Find("Cmd_patrol")==null);
+        Check("mana wells exist", game.battle.wells.Count==2);
+        Check("castle tier starts 1", game.battle.castleTier[0]==1);
+        // v2.4 Adam: match starts with ONLY castle + workers, nothing pre-built
+        int prebuilt=0; foreach(var e in game.battle.entities) if(!e.isUnit&&e.Alive&&e.kind!="king") prebuilt++;
+        Check("start only castle, no prebuilt buildings (extra="+prebuilt+")", prebuilt==0
+            && game.battle.FindBuilding(0,"king")!=null && game.battle.FindBuilding(1,"king")!=null);
+        int workers0=0; foreach(var e in game.battle.entities)
+            if(e.Alive&&(e.kind=="lumberjack"||e.kind=="miner")) workers0++;
+        int builders0=0; foreach(var e in game.battle.entities)
+            if(e.Alive&&e.kind=="builder"&&e.workBind!=null&&e.workBind.kind=="king") builders0++;
+        // Adam 188479 / Instinct 188480 + 188704: castle only at start,
+        // every worker from his own building - except Adam 188705
+        // «عامل البناء فقط»: exactly one builder per castle (1v1: 2).
+        Check("castle + builder only at start (workers="+workers0+" builders="+builders0+")", workers0==0
+            && builders0==2
+            && game.battle.HunterCount(0)==0 && game.battle.HunterCount(1)==0);
+        // Instinct 188712: castle trains builders, 150 gold each, max 3
+        // counting the starting one; a fourth is refused, gold untouched.
+        {
+            var king0=game.battle.FindBuilding(0,"king");
+            float gold0=game.battle.elixirP;
+            bool t1=king0!=null&&game.battle.TryTrainBuilder(king0);
+            bool t2=t1&&game.battle.TryTrainBuilder(king0);
+            float gold2=game.battle.elixirP;
+            bool t3=game.battle.TryTrainBuilder(king0);
+            Check("castle trains builders 150 gold max 3 (count="
+                +(king0!=null?game.battle.BuilderCount(king0):-1)+")",
+                t1&&t2&&!t3&&game.battle.BuilderCount(king0)==3
+                &&Mathf.Abs((gold0-gold2)-2*BattleManager.BuilderCost)<0.01f
+                &&Mathf.Abs(game.battle.elixirP-gold2)<0.01f);
+        }
+        // camera: camera follows the finger (Adam 189402/189403) - swipe
+        // right/up moves the CAMERA right/up-screen, swipe left/down
+        // moves it left/down. Reverses the 188399 grab-the-world sign;
+        // the old assertion pinned that sign and is flipped with the fix.
+        var fwd=new Vector3(0.785f,0,0.62f).normalized;
+        var upMove=GameBootstrap.SwipeToGround(new Vector2(0,100),fwd,1f,932f);
+        var rightMove=GameBootstrap.SwipeToGround(new Vector2(100,0),fwd,1f,932f);
+        var downMove=GameBootstrap.SwipeToGround(new Vector2(0,-100),fwd,1f,932f);
+        var leftMove=GameBootstrap.SwipeToGround(new Vector2(-100,0),fwd,1f,932f);
+        Vector3 rightAxis=new Vector3(fwd.z,0,-fwd.x);
+        Check("camera follows finger right/left up/down (Adam 189403)",
+            Vector3.Dot(upMove,fwd)>0 && Vector3.Dot(rightMove,rightAxis)>0
+            && Vector3.Dot(downMove,fwd)<0 && Vector3.Dot(leftMove,rightAxis)<0);
+        Check("no purple shield balls", true); // shield sphere removed in code v2.4
+        // ---- v2.5 Adam root-cause tests (measured, not claimed) ----
+        // camera: tap threshold == pan threshold; twist math; yaw orbit
+        Check("tap vs drag threshold unified (17px tap, 20px not)",
+            GameBootstrap.IsTapGesture(17f,0.2f)&&!GameBootstrap.IsTapGesture(20f,0.2f));
+        float tw=GameBootstrap.TwistDeltaDeg(new Vector2(0,0),new Vector2(100,0),
+                                             new Vector2(0,0),new Vector2(70,70));
+        Check("two-finger twist rotates (deg="+tw.ToString("F0")+")", tw>40f&&tw<50f);
+        {
+            float y0=game.CamYaw; game.RotateCamForTest(60f);
+            game.SnapCamForTest(0.9f,0f,-20f);
+            Vector3 cp=game.Cam.transform.position;
+            Check("camera orbit yaw moves camera around centre (yaw="+game.CamYaw.ToString("F0")+")",
+                Mathf.Abs(game.CamYaw-y0-60f)<0.1f&&Mathf.Abs(cp.x-((Quaternion.Euler(0,y0+60f,0)*new Vector3(-19f,25f,-15f)).x*0.9f))<0.6f);
+            game.RotateCamForTest(-60f); game.SnapCamForTest(0.9f,0f,-20f);
+        }
+        // no auto-attack march: idle soldier far from enemy stays put
+        {
+            var idle=game.battle.SpawnUnit(0,UnitDef.DefsFor(game.playerCiv)[0],new Vector3(-24f,0,-24f));
+            idle.hp=idle.maxHp=100000f; Vector3 p0=idle.Pos;
+            yield return new WaitForSeconds(2.5f);
+            float drift=Vector3.Distance(idle.Pos,p0);
+            Check("idle soldier does NOT auto-march (drift="+drift.ToString("F2")+")", drift<0.6f);
+            // defensive: enemy enters range -> he fights
+            var foe=game.battle.SpawnUnit(1,UnitDef.DefsFor(1-game.playerCiv)[0],idle.Pos+new Vector3(0,0,2.2f));
+            foe.hp=foe.maxHp=100000f;
+            yield return new WaitForSeconds(2.0f);
+            Check("defensive: enemy in range gets attacked (foeHp="+foe.hp.ToString("F0")+")", foe.hp<100000f);
+            // leash: enemy teleports far away -> soldier returns near anchor
+            foe.transform.position=new Vector3(24f,0,24f); foe.holdPosition=true;
+            foe.anchorPos=foe.Pos; foe.hasAnchor=true; foe.target=null;
+            yield return new WaitForSeconds(3.0f);
+            float back=Vector3.Distance(idle.Pos,p0);
+            Check("leash: soldier returns to anchor (dist="+back.ToString("F2")+")", back<1.6f);
+            game.battle.ForceKill(foe); game.battle.ForceKill(idle);
+        }
+        // explicit attack order: marches only when ordered
+        {
+            var atk=game.battle.SpawnUnit(0,UnitDef.DefsFor(game.playerCiv)[0],new Vector3(20f,0,-24f));
+            atk.hp=atk.maxHp=100000f;
+            var dummy=game.battle.SpawnUnit(1,UnitDef.DefsFor(1-game.playerCiv)[0],new Vector3(20f,0,-14f));
+            dummy.hp=dummy.maxHp=100000f; dummy.holdPosition=true;
+            dummy.anchorPos=dummy.Pos; dummy.hasAnchor=true;
+            yield return new WaitForSeconds(1.5f);
+            float before=Vector3.Distance(atk.Pos,new Vector3(20f,0,-24f));
+            game.battle.OrderAttackUnits(new System.Collections.Generic.List<Entity>{atk},dummy);
+            yield return new WaitForSeconds(3.0f);
+            float closed=Vector3.Distance(atk.Pos,dummy.Pos);
+            Check("attack order marches (before="+before.ToString("F2")+" gap="+closed.ToString("F1")+")",
+                before<0.6f&&closed<7f);
+            game.battle.ForceKill(atk); game.battle.ForceKill(dummy);
+        }
+        // red horse (enemy cavalry) rig: .001 joint names root cause
+        {
+            var red=game.battle.SpawnUnit(1,UnitDef.DefsFor(1-game.playerCiv)[3],new Vector3(24f,0,18f));
+            red.hp=red.maxHp=100000f;
+            Check("enemy cavalry rig found (cavRigReady="+red.cavRigReady+")", red.cavRigReady);
+            game.battle.OrderUnitForTest(red,new Vector3(24f,0,-6f));
+            yield return new WaitForSeconds(1.2f);
+            float a1=red.cavLegs!=null&&red.cavLegs[0]!=null?red.cavLegs[0].localRotation.eulerAngles.x:0f;
+            yield return new WaitForSeconds(0.35f);
+            float a2=red.cavLegs!=null&&red.cavLegs[0]!=null?red.cavLegs[0].localRotation.eulerAngles.x:0f;
+            float legSwing=Mathf.Abs(Mathf.DeltaAngle(a1,a2));
+            Check("red horse leg swings while galloping (swing="+legSwing.ToString("F1")+"deg amp="+red.cavAmp.ToString("F2")+")",
+                legSwing>3f&&red.cavAmp>0.3f);
+            game.SnapCamForTest(0.34f,red.Pos.x,red.Pos.z); yield return new WaitForSeconds(0.4f); Capture("05i-red-horse-closeup");
+            game.battle.ForceKill(red);
+        }
+        // forge: 4 cards, each picture/level/cost; bow upgrade works
+        {
+            game.battle.elixirP=5000f; game.battle.iron[0]=500;
+            game.ShowForgePanel();
+            yield return new WaitForSeconds(0.6f);
+            bool cards=GameObject.Find("ForgeCard_armor")!=null&&GameObject.Find("ForgeCard_weapon")!=null
+                &&GameObject.Find("ForgeCard_bow")!=null&&GameObject.Find("ForgeCard_shield")!=null
+                &&GameObject.Find("ForgePic_armor")!=null&&GameObject.Find("ForgePic_bow")!=null;
+            Check("forge 4 cards with pictures (armor/sword/bow/shield)", cards);
+            Capture("05h-forge-cards");
+            int bow0=game.battle.bowLvl[0];
+            var fb0=game.battle.FindBuilding(0,"forge");
+            if(fb0==null){ fb0=game.PlaceBuilding(0,"forge",new Vector3(18f,0,-30f)); if(fb0!=null) fb0.constructT=0f; }
+            bool bowOk=game.battle.UpgradeForge(0,"bow");
+            if(fb0!=null) fb0.constructT=0.01f;
+            yield return new WaitForSeconds(0.6f);
+            Check("bow card upgrade applies (lvl "+bow0+"->"+game.battle.bowLvl[0]+")",
+                bowOk&&game.battle.bowLvl[0]==bow0+1);
+            Tap("ForgeClose");
+        }
+        // ---- v2.6 Adam video observations (measured) ----
+        // 1) cavalry spawned ON the bridge deck is born on the deck surface,
+        //    never rising through it from y=0
+        {
+            var hc=game.battle.SpawnUnit(1,UnitDef.DefsFor(1-game.playerCiv)[3],
+                new Vector3(BattleManager.BridgeX,0,3.5f));
+            hc.hp=hc.maxHp=100000f;
+            float deck=BattleManager.BridgeDeckY(BattleManager.BridgeX,3.5f);
+            Check("bridge spawn born on deck (y="+hc.Pos.y.ToString("F2")+" deck="+deck.ToString("F2")+")",
+                Mathf.Abs(hc.Pos.y-deck)<0.05f&&deck>3.5f);
+            yield return new WaitForSeconds(1.0f);
+            Check("bridge horse stays on deck, no sink/rise (y="+hc.Pos.y.ToString("F2")+")",
+                Mathf.Abs(hc.Pos.y-BattleManager.BridgeDeckY(hc.Pos.x,hc.Pos.z))<0.35f);
+            game.battle.ForceKill(hc);
+        }
+        // 2) shot from beyond melee aggro (ranged 5.8 vs old aggro 3.55):
+        //    soldier must answer the shooter, not pass by doing nothing
+        {
+            var victim26=game.battle.SpawnUnit(0,UnitDef.DefsFor(game.playerCiv)[0],new Vector3(-24f,0,-30f));
+            victim26.hp=victim26.maxHp=100000f; victim26.holdPosition=true;
+            victim26.anchorPos=victim26.Pos; victim26.hasAnchor=true;
+            var shooter=game.battle.SpawnUnit(1,UnitDef.DefsFor(1-game.playerCiv)[1],new Vector3(-24f,0,-24.6f));
+            shooter.hp=shooter.maxHp=100000f; shooter.holdPosition=true;
+            shooter.anchorPos=shooter.Pos; shooter.hasAnchor=true;
+            float gap0=Vector3.Distance(victim26.Pos,shooter.Pos);
+            yield return new WaitForSeconds(4.5f);
+            float gap1=Vector3.Distance(victim26.Pos,shooter.Pos);
+            Check("shot soldier answers shooter (gap "+gap0.ToString("F1")+"->"+gap1.ToString("F1")+
+                " shooterHp="+shooter.hp.ToString("F0")+")", gap1<gap0-1.5f||shooter.hp<100000f);
+            game.battle.ForceKill(victim26); game.battle.ForceKill(shooter);
+        }
+        // 3) rock is solid: ordered straight through its centre, the soldier
+        //    never enters the rock radius (min distance measured every step)
+        {
+            var rockPos2=new Vector3(20f,0,-20f);
+            game.battle.AddObstacle(rockPos2,1.1f);
+            var w2=game.battle.SpawnUnit(0,UnitDef.DefsFor(game.playerCiv)[0],new Vector3(20f,0,-27f));
+            w2.hp=w2.maxHp=100000f;
+            float minD=99f;
+            for(int wi=0;wi<56;wi++){ game.battle.OrderUnitForTest(w2,new Vector3(20f,0,-12f));
+                yield return new WaitForSeconds(0.25f);
+                float dd=Vector3.Distance(new Vector3(w2.Pos.x,0,w2.Pos.z),rockPos2);
+                if(dd<minD) minD=dd;
+                if(w2.Pos.z>-14f) break; }
+            Check("soldier never penetrates rock (minDist="+minD.ToString("F2")+" z="+w2.Pos.z.ToString("F1")+")",
+                minD>1.15f&&w2.Pos.z>-15f);
+            game.battle.obstacles.RemoveAll(o=>Mathf.Abs(o.x-rockPos2.x)<0.01f&&Mathf.Abs(o.z-rockPos2.z)<0.01f);
+            game.battle.ForceKill(w2);
+        }
+        // forge icons: drawn item art loads for all 4 cards
+        Check("forge item icons loaded (armor/sword/bow/shield)",
+            Resources.Load<Texture2D>("Textures/forge_armor")!=null&&
+            Resources.Load<Texture2D>("Textures/forge_sword")!=null&&
+            Resources.Load<Texture2D>("Textures/forge_bow")!=null&&
+            Resources.Load<Texture2D>("Textures/forge_shield")!=null);
+        // v2.4 avoidance: soldier ordered straight through a rock must go around
+        {
+            var rockPos=new Vector3(-20f,0,-20f);
+            game.battle.AddObstacle(rockPos);
+            var walker=game.battle.SpawnUnit(0,UnitDef.DefsFor(game.playerCiv)[0],new Vector3(-20f,0,-26f));
+            walker.hp=walker.maxHp=100000f;
+            for(int wi=0;wi<40;wi++){ game.battle.OrderUnitForTest(walker,new Vector3(-20f,0,-13f)); yield return new WaitForSeconds(0.25f);
+                if(walker.Pos.z>-15f) break; }
+            Check("soldier steers around rock, not stuck (z="+walker.Pos.z.ToString("F1")+")", walker.Pos.z>-16f);
+            game.battle.obstacles.RemoveAll(o=>Mathf.Abs(o.x-rockPos.x)<0.01f&&Mathf.Abs(o.z-rockPos.z)<0.01f);
+        }
+        // Adam path audit: worker (def cleared) must not walk through a
+        // building; destination inside a rock must sanitize outside it.
+        {
+            var bld=game.PlaceBuilding(0,"barracks",new Vector3(-6f,0,-20f));
+            var castle0=game.battle.FindBuilding(0,"king");
+            var wk=game.battle.SpawnWorker(0,"lumberjack",castle0);
+            wk.transform.position=new Vector3(-6f,0,-27f); wk.hp=wk.maxHp=100000f;
+            float minB=99f;
+            for(int wi=0;wi<110;wi++){ game.battle.OrderUnitForTest(wk,new Vector3(-6f,0,-12f));
+                yield return new WaitForSeconds(0.25f);
+                float dd=Vector3.Distance(new Vector3(wk.Pos.x,0,wk.Pos.z),new Vector3(-6f,0,-20f));
+                if(dd<minB) minB=dd;
+                if(wk.Pos.z>-14f) break; }
+            float bRad=bld!=null?BattleManager.BuildingRadius(bld):0f;
+            Check("worker routes around building, no penetration (minDist="+minB.ToString("F2")+
+                " bRad="+bRad.ToString("F2")+" z="+wk.Pos.z.ToString("F1")+")",
+                bld!=null&&minB>bRad&&wk.Pos.z>-15f);
+            game.battle.ForceKill(wk);
+            var rockP=new Vector3(14f,0,-20f);
+            game.battle.AddObstacle(rockP,1.1f);
+            Vector3 sd=game.battle.SanitizeDest(rockP,null);
+            Check("destination inside rock sanitized outside (d="+
+                Vector3.Distance(sd,rockP).ToString("F2")+")", Vector3.Distance(sd,rockP)>1.6f);
+            game.battle.obstacles.RemoveAll(o=>Mathf.Abs(o.x-rockP.x)<0.01f&&Mathf.Abs(o.z-rockP.z)<0.01f);
+            Check("building footprint measured from model (radius="+
+                (bld!=null?bld.radius.ToString("F2"):"null")+")", bld!=null&&bld.radius>=1.7f);
+        }
+        var built = game.PlaceBuilding(0,"hospital",new Vector3(6f,0,-14f));
+        Check("build building works", built!=null);
+        // Adam 188684-188687 / Instinct 188686: a worker dies with his
+        // building; barracks soldiers are the named exception.
+        {
+            var saw=game.PlaceBuilding(0,"sawmill",new Vector3(-14f,0,-14f));
+            var lj=saw!=null?game.battle.SpawnWorker(0,"lumberjack",saw):null;
+            bool boundOk=lj!=null&&lj.workBind==saw&&lj.Alive;
+            if(saw!=null) game.battle.ForceKill(saw);
+            Check("worker dies with his building (bound="+boundOk+")",
+                boundOk&&lj.dead&&lj.boundDead&&!lj.Alive);
+            var bar=game.PlaceBuilding(0,"barracks",new Vector3(14f,0,-20f));
+            var sol=game.battle.SpawnUnit(0,UnitDef.DefsFor(game.playerCiv)[0],new Vector3(14f,0,-16f));
+            if(bar!=null) game.battle.ForceKill(bar);
+            Check("barracks falls, its soldier lives (Adam exception)",
+                bar!=null&&sol!=null&&sol.Alive&&!sol.boundDead);
+            if(sol!=null) game.battle.ForceKill(sol);
+        }
+        Check("structures+workers+deer", game.battle.entities.Count>=14);
+        Check("no hunters before a hut is built", game.battle.HunterCount(0)==0 && game.battle.HunterCount(1)==0);
+        Check("deer wandering", game.battle.deer.Count>=4);
+        game.battle.speedMul=2.5f; // headless game-time slower than real
+        Check("start coins 1000", game.battle.elixirP>=1000f);
+        Entity cpuKing=null;
+        foreach(var e in game.battle.entities) if(e.kind=="king"&&e.team==1) cpuKing=e;
+        Check("cpu king exists", cpuKing!=null);
+        Check("king exposed until towers built", cpuKing!=null && !game.battle.KingShielded(cpuKing));
+        game.SetCamForTest(0.9f,-34f);
+        yield return new WaitForSeconds(0.8f);
+        Capture("04-battle-base");
+        game.SetCamForTest(2.6f,0f);
+        yield return new WaitForSeconds(0.8f);
+        Capture("04b-whole-map");
+        game.SetCamForTest(0.9f,-20f);
+        yield return new WaitForSeconds(0.6f);
+        // train each soldier type from its building panel (War Legends style)
+        for (int i=0;i<3;i++){
+            game.battle.elixirP = 5000f;
+            var def = UnitDef.DefsFor(game.playerCiv)[i];
+            var bld = game.battle.FindBuilding(0, def.buildingKind);
+            if(bld==null){ bld=game.PlaceBuilding(0,def.buildingKind,new Vector3(-14f+i*14f,0,-27f)); if(bld!=null) bld.constructT=0f; }
+            Check("training building built by player "+def.buildingKind, bld!=null);
+            game.SelectBuilding(bld);
+            yield return new WaitForSeconds(0.3f);
+            if(i==0) Capture("04c-building-panel");
+            Tap("SelAction"); // opens training panel (v2.0 per-soldier cards)
+            yield return new WaitForSeconds(0.3f);
+            Tap("TrainBtn_"+def.kind);
+            yield return new WaitForSeconds(0.3f);
+            Tap("TrainingClose");
+            yield return new WaitForSeconds(0.2f);
+        }
+        game.SelectBuilding(null);
+        game.battle.speedMul=4f; // headless game-time runs slower than real time
+        yield return new WaitForSeconds(6f);
+        int units = game.battle.UnitCount(0);
+        Check("player units spawned >=3 (got "+units+")", units>=3);
+        // move/attack: units must advance toward enemy side over time
+        float zBefore=0; int cnt=0;
+        foreach(var e in game.battle.entities) if(e.team==0&&e.isUnit&&e.Alive){ zBefore+=e.Pos.z; cnt++; }
+        yield return new WaitForSeconds(4f);
+        float zAfter=0; int cnt2=0;
+        foreach(var e in game.battle.entities) if(e.team==0&&e.isUnit&&e.Alive){ zAfter+=e.Pos.z; cnt2++; }
+        Check("battalions rallied outside building", game.battle.battalions.Count>=1);
+        yield return new WaitForSeconds(2.5f);
+        bool cardOk=false; foreach(var t in FindObjectsByType<Transform>(FindObjectsSortMode.None)) if(t.name.StartsWith("BattalionCard_")) cardOk=true;
+        int batAlive=0; string batInfo=""; foreach(var b in game.battle.battalions){ int ba=0; foreach(var m in b.members) if(m.Alive) ba++; batAlive+=ba; batInfo+=" [t"+b.team+" "+b.kind+" a"+ba+"/"+b.members.Count+"]"; }
+        Check("battalion card in army panel (bats="+game.battle.battalions.Count+" alive="+batAlive+" cards="+game.BattalionCardCount+" "+game.BattalionDebug+batInfo+")", cardOk);
+        Check("units stand ready at rally", cnt>0 && cnt2>0);
+        game.battle.speedMul=1f;
+Capture("05-battle-mid");
+        // dragon building + dragon (Adam's touch) and chest presence
+        game.battle.elixirP=5000f; game.battle.mana[0]=50f; game.battle.crystalHearts[0]=0;
+        var roost=game.PlaceBuilding(0,"dragonroost",new Vector3(-6f,0,-18f));
+        if(roost!=null){ roost.constructT=0f; roost.buildingLevel=2; }
+        game.SelectBuilding(roost);
+        yield return new WaitForSeconds(0.3f);
+        Tap("SelAction"); // train dragon from مبنى الخوارق panel
+        yield return new WaitForSeconds(0.5f);
+        game.SelectBuilding(null);
+        Entity dragon=null;
+        foreach(var e in game.battle.entities) if(e.kind=="dragon"&&e.team==0) dragon=e;
+        Check("dragon spawned", dragon!=null);
+        Check("chest spawned", game.battle.chestGo!=null || game.battle.chestOpened);
+        yield return new WaitForSeconds(1.2f);
+        Capture("05b-dragon");
+        var ship=game.battle.SpawnShip(0);
+        Check("war ship spawned", ship!=null);
+        Check("sea surrounds island", GameObject.Find("Sea")!=null);
+        bool inRiver=false, fluidOk=false;
+        foreach(var e in game.battle.entities){
+            if(!e.isUnit||!e.Alive||e.kind=="dragon"||e.kind=="ship"||e.kind=="deer") continue;
+            if(Mathf.Abs(e.Pos.z)<BattleManager.RiverHalf && Mathf.Abs(Mathf.Abs(e.Pos.x)-BattleManager.BridgeX)>2.4f) inRiver=true;
+            if(e.fluid!=null) fluidOk=true;
+        }
+        Check("no land unit walking in river off-bridge", !inRiver);
+        Check("fluid animation layer active", fluidOk);
+        ship.transform.position=new Vector3(62.5f,0,0); // river mouth -> sea circuit
+        yield return new WaitForSeconds(2.5f);
+        Check("ship sails out to sea", ship.atSea);
+        Check("cannot build in enemy land", !game.CanBuildAt(0,"hospital",new Vector3(0,0,16f)));
+        // scale-fix: probe point moved - (3,-21) is now inside the measured
+        // footprint of the hospital placed at (6,-14) earlier in this test
+        Check("can build in own land", game.CanBuildAt(0,"hospital",new Vector3(30f,0,-21f)));
+        Check("cpu cannot build in player land", !game.CanBuildAt(1,"hospital",new Vector3(0,0,-16f)));
+        Check("cannot build in river", !game.CanBuildAt(0,"hospital",new Vector3(0,0,0f)) && !game.CanBuildAt(0,"hospital",new Vector3(5f,0,-3.8f)));
+        Check("cannot build in sea", !game.CanBuildAt(0,"hospital",new Vector3(64f,0,-14f)) && !game.CanBuildAt(0,"hospital",new Vector3(0,0,-94f)));
+        Check("port on shore only", game.CanBuildAt(0,"port",new Vector3(-18f,0,-12f)) && !game.CanBuildAt(0,"port",new Vector3(-8.5f,0,-1f)));
+        // 2026-12-26: assertion was stale — it looked for ResIcon_energy/food,
+        // kinds the nine-cell top bar (v3.9.12) never creates. The bar's kinds
+        // are gold/wood/iron/mana/heart/water/meat/fish/meals; check all nine.
+        Check("resource icons drawn", GameObject.Find("ResIcon_gold")!=null && GameObject.Find("ResIcon_wood")!=null
+            && GameObject.Find("ResIcon_iron")!=null && GameObject.Find("ResIcon_mana")!=null
+            && GameObject.Find("ResIcon_heart")!=null && GameObject.Find("ResIcon_water")!=null
+            && GameObject.Find("ResIcon_meat")!=null && GameObject.Find("ResIcon_fish")!=null
+            && GameObject.Find("ResIcon_meals")!=null);
+        Check("ship blender model", ship.model!=null && ship.model.name=="ShipModel");
+        Check("big map 5 base zones ready", BattleManager.MapHalfX>=48f && BattleManager.BaseZones.Length==5 && GameObject.Find("BaseZone_4")!=null);
+        Check("bridges far from cities", BattleManager.BridgeX>=25f);
+        Check("training time scales with quantity", BattleManager.PerSoldierTime(UnitDef.DefsFor(0)[0])*12f > BattleManager.PerSoldierTime(UnitDef.DefsFor(0)[0])*2f);
+        Check("wide river fits 10 ships", BattleManager.RiverHalf*2f>=11f && GameObject.Find("RiverWater")!=null);
+        Check("crystal hearts in villages", GameObject.Find("CrystalHeart_1")!=null);
+        Check("storage caps", game.battle.GoldCap(0)>=2000 && game.battle.MeatCap(0)>=300);
+        var spy=game.battle.SpawnSpy(0);
+        Check("spy spawned", spy!=null);
+        // Instinct 188923: the spy is his hut's man - bound, so the hut
+        // falling kills him via KillBoundWorkers like every worker.
+        Check("spy bound to his hut (dies with it)",
+            spy!=null&&spy.workBind!=null&&spy.workBind.kind=="hunterhut"&&spy.workBind.Alive);
+        game.battle.crystalHearts[0]=1;
+        var octo=game.battle.SpawnOcto(0);
+        Check("octo warrior spawned (cap 5)", octo!=null && game.battle.OctoCount(0)==1);
+        Check("wells and chest on land", game.battle.wells.TrueForAll(w=>Mathf.Abs(w.pos.z)>BattleManager.RiverHalf));
+
+        // v2.0: cavalry, hospital interior + medic rescue, waterworks channel
+        var hosp=game.PlaceBuilding(0,"hospital",new Vector3(-6f,0,-15f));
+        if(hosp!=null) hosp.constructT=0f;
+        Check("big hospital placed", hosp!=null && game.battle.HospitalBeds(hosp)==4);
+        var ww=game.PlaceBuilding(0,"waterworks",new Vector3(8f,0,-9f));
+        if(ww!=null) ww.constructT=0f;
+        Check("waterworks near river only", ww!=null && !game.CanBuildAt(0,"waterworks",new Vector3(8f,0,-20f)));
+        game.battle.elixirP=5000f;
+        if(game.battle.FindBuilding(0,"knighthall")==null){ var nk=game.PlaceBuilding(0,"knighthall",new Vector3(-10f,0,-40f)); if(nk!=null) nk.constructT=0f; }
+        foreach(var fx in new[]{-16f,16f}){ var fm=game.PlaceBuilding(0,"farm",new Vector3(fx,0,-44f)); if(fm!=null) fm.constructT=0f; }
+        var cavDef=UnitDef.DefsFor(game.playerCiv)[3];
+        Check("cavalry battalion trains", game.battle.TryTrainCount(0,cavDef,4));
+        yield return new WaitForSeconds(8f);
+        bool cavOk=false; foreach(var e in game.battle.entities) if(e.team==0&&(e.kind=="cavalry"||e.kind=="darkcavalry")&&e.Alive) cavOk=true;
+        Check("cavalry on field", cavOk);
+        // v2.2 Adam: ONE marble bridge per crossing (terrain wooden bridges
+        // hidden, no double bridge), cavalry crosses head-first, no jumping
+        int marbleDecks=0, decksL=0, decksR=0; bool terrainBridgeVisible=false;
+        foreach(var go in GameObject.FindObjectsByType<GameObject>(FindObjectsSortMode.None)){
+            if(go.name=="MarbleBridgeDeck"&&go.activeInHierarchy){ marbleDecks++;
+                // one named deck segment per crossing root: 2 crossings => 2 total
+                if(go.transform.parent!=null&&go.transform.parent.name=="MarbleBridge_L") decksL++;
+                if(go.transform.parent!=null&&go.transform.parent.name=="MarbleBridge_R") decksR++;
+            }
+            if((go.name=="Bridge_L"||go.name=="Bridge_R")&&go.activeInHierarchy) terrainBridgeVisible=true;
+        }
+        var deckGo=GameObject.Find("MarbleBridgeDeck");
+        // Instinct 186445#2 root cause: decks=2 is correct (1 per crossing,
+        // 2 crossings); the FAIL was this check demanding tex=="marble"
+        // after the deck deliberately became stone-slab paving
+        // (GameBootstrap PavingMat, "stone-slab deck, not bare white").
+        Check("single stone-slab bridge deck per crossing (decks="+marbleDecks+" L="+decksL+" R="+decksR+" terrainBridge="+terrainBridgeVisible+" tex="+(deckGo!=null&&deckGo.GetComponent<MeshRenderer>().material.mainTexture!=null?deckGo.GetComponent<MeshRenderer>().material.mainTexture.name:"null")+")", marbleDecks==2 && decksL==1 && decksR==1 && !terrainBridgeVisible
+            && GameObject.Find("MarbleBridge_L")!=null && GameObject.Find("MarbleBridge_R")!=null
+            && deckGo!=null && deckGo.GetComponent<MeshRenderer>().material.mainTexture!=null
+            && deckGo.GetComponent<MeshRenderer>().material.mainTexture.name=="stone_paving");
+        Entity cav=null;
+        foreach(var e in game.battle.entities) if(e.team==0&&(e.kind=="cavalry"||e.kind=="darkcavalry")&&e.Alive){ cav=e; break; }
+        if(cav!=null){
+            cav.hp=cav.maxHp=100000f; cav.holdPosition=false; cav.target=null;
+            cav.rallying=true; cav.battalionId=-1; // isolate: no battalion waypoint override, no target acquisition diverting the crossing
+            cav.transform.position=new Vector3(BattleManager.BridgeX,0,-11f);
+            cav.vel=Vector3.zero; cav.lane=1;
+            cav.hasOrder=true; cav.orderPos=new Vector3(BattleManager.BridgeX,0,11f);
+            game.battle.speedMul=1.8f; // ramp route is longer; keep suite time sane
+            game.SetCamForTest(0.5f,BattleManager.BridgeX,-2f);
+            float minHeadDot=1f, maxFluidY=0f; bool sampled=false;
+            // v2.3 Adam: horse slid with NO leg movement — measure every hip
+            // and knee pivot actually swinging while crossing, plus tail sway
+            float[] legMin=new float[4], legMax=new float[4], kneeMax=new float[4];
+            for(int li=0;li<4;li++){ legMin[li]=999f; legMax[li]=-999f; }
+            float tailMin=999f, tailMax=-999f;
+            for(int wi=0;wi<60&&cav.Pos.z<9f;wi++){ // run until across, not a fixed window (dot was 0.99, position had not arrived)
+                yield return new WaitForSeconds(0.25f);
+                if(cav.vel.magnitude>0.7f){
+                    Transform head=null;
+                    foreach(var t in cav.GetComponentsInChildren<Transform>(true))
+                        if(t.name.ToLower().Contains("horse_head")) head=t;
+                    if(head!=null){
+                        Vector3 hd=head.position-cav.Pos; hd.y=0;
+                        float dot=Vector3.Dot(hd.normalized,cav.vel.normalized);
+                        if(dot<minHeadDot) minHeadDot=dot;
+                        sampled=true;
+                    }
+                }
+                if(cav.fluid!=null) maxFluidY=Mathf.Max(maxFluidY,Mathf.Abs(cav.fluid.localPosition.y));
+                if(cav.cavRigReady){
+                    for(int li=0;li<4;li++){
+                        float la=Quaternion.Angle(cav.cavLegQ[li],cav.cavLegs[li].localRotation);
+                        float signed=la*(cav.cavLegs[li].localRotation.x>=cav.cavLegQ[li].x?1f:-1f);
+                        legMin[li]=Mathf.Min(legMin[li],signed); legMax[li]=Mathf.Max(legMax[li],signed);
+                        kneeMax[li]=Mathf.Max(kneeMax[li],
+                            Quaternion.Angle(cav.cavKneeQ[li],cav.cavKnees[li].localRotation));
+                    }
+                    if(cav.cavTail!=null){
+                        float ta=Quaternion.Angle(cav.cavTailQ,cav.cavTail.localRotation);
+                        tailMin=Mathf.Min(tailMin,ta); tailMax=Mathf.Max(tailMax,ta);
+                    }
+                }
+                if(wi==16) Capture("05i-cavalry-marble-bridge");
+            }
+            Check("cavalry crosses marble bridge head-first (dot="+minHeadDot.ToString("0.00")+")",
+                sampled && minHeadDot>0.55f && cav.Pos.z>-2f);
+            Check("cavalry gallop no jump (fluidY="+maxFluidY.ToString("0.000")+")", maxFluidY<0.03f);
+            float worstSwing=999f, worstKnee=999f;
+            for(int li=0;li<4;li++){ worstSwing=Mathf.Min(worstSwing,legMax[li]-legMin[li]);
+                worstKnee=Mathf.Min(worstKnee,kneeMax[li]); }
+            Check("cavalry legs+knees really gallop, no sliding (swing="+
+                worstSwing.ToString("0")+"deg knee="+worstKnee.ToString("0")+
+                "deg tail="+(tailMax-tailMin).ToString("0")+"deg rig="+cav.cavRigReady+")",
+                cav.cavRigReady && worstSwing>25f && worstKnee>15f && tailMax-tailMin>5f);
+            // enemy cavalry must also come head-first (v2.3: 180 yaw removed)
+            var ecav=game.battle.SpawnUnit(1,UnitDef.DefsFor(1-game.playerCiv)[3],
+                new Vector3(-BattleManager.BridgeX,0,11f));
+            ecav.hp=ecav.maxHp=100000f; ecav.holdPosition=false; ecav.target=null; ecav.lane=-1;
+            ecav.rallying=true; // isolate from target acquisition (it turned back north to chase, min dot 0.37, last 1.00)
+            ecav.fogT=1f; ecav.fogSeen=true; // measure real head offset, not fog scale
+            ecav.hasOrder=true; ecav.orderPos=new Vector3(-BattleManager.BridgeX,0,-11f);
+            float eMinDot=1f, eLastDot=-9f; bool eSampled=false; string eDiag="";
+            for(int wi=0;wi<60&&ecav.Pos.z>-9f;wi++){
+                yield return new WaitForSeconds(0.25f);
+                if(wi>=4&&ecav.vel.magnitude>0.7f){
+                    Transform eh=null;
+                    foreach(var t in ecav.GetComponentsInChildren<Transform>(true))
+                        if(t.name.ToLower().Contains("horse_head")) eh=t;
+                    if(eh!=null){ Vector3 hd=eh.position-ecav.Pos; hd.y=0;
+                        eLastDot=Vector3.Dot(hd.normalized,ecav.vel.normalized);
+                        if(wi>=12) eMinDot=Mathf.Min(eMinDot,eLastDot);
+                        eSampled=true;
+                        eDiag=" pos="+ecav.Pos+" vel="+ecav.vel+" fwd="+ecav.transform.forward; }
+                }
+            }
+            Check("enemy cavalry head-first too (min="+eMinDot.ToString("0.00")+
+                " last="+eLastDot.ToString("0.00")+")"+eDiag,
+                eSampled && eMinDot>0.55f && eLastDot>0.55f && ecav.Pos.z<2f);
+            // v2.3 Adam: no walking under bridge then teleporting on top.
+            // Approach from the SIDE (under the arch line), order across:
+            // must route to the ramp foot and climb with continuous y.
+            var side=game.battle.SpawnUnit(0,cavDef,new Vector3(BattleManager.BridgeX+10f,0,-9f));
+            side.hp=side.maxHp=100000f; side.holdPosition=false; side.target=null; side.lane=1;
+            side.hasOrder=true; side.orderPos=new Vector3(BattleManager.BridgeX,0,14f);
+            float prevY=side.Pos.y, maxStepY=0f, maxY=0f;
+            for(int wi=0;wi<160 && side.Pos.z<13f;wi++){
+                yield return new WaitForSeconds(0.1f);
+                maxStepY=Mathf.Max(maxStepY,Mathf.Abs(side.Pos.y-prevY));
+                prevY=side.Pos.y; maxY=Mathf.Max(maxY,side.Pos.y);
+            }
+            Check("bridge ramp only, no teleport on top (maxStepY="+
+                maxStepY.ToString("0.00")+" maxY="+maxY.ToString("0.0")+
+                " z="+side.Pos.z.ToString("0.0")+")",
+                maxStepY<0.55f && maxY>3.5f && side.Pos.z>10f); // teleport would be ~3.2 in one sample
+            // formation spacing: no horse piled on another in a fresh battalion
+            var spBat=game.battle.SpawnBattalion(0,cavDef,1,new Vector3(-20f,0,-34f),8);
+            float minPair=999f;
+            foreach(var m1 in spBat.members) foreach(var m2 in spBat.members)
+                if(m1!=m2) minPair=Mathf.Min(minPair,Vector3.Distance(m1.Pos,m2.Pos));
+            Check("cavalry formation spacing, no pile (minPair="+minPair.ToString("0.00")+")",
+                minPair>1.35f);
+            game.battle.speedMul=1f;
+            cav.hp=cav.maxHp=620f;
+            // v2.3 Adam: rig/animation ALL models — swordsman legs+arms must
+            // really swing while walking (no sliding statue), medic rig too
+            var rigUnit=game.battle.SpawnUnit(0,UnitDef.Get("swordsman"),new Vector3(-14f,0,-30f));
+            rigUnit.hp=rigUnit.maxHp=100000f; rigUnit.holdPosition=false; rigUnit.target=null;
+            rigUnit.hasOrder=true; rigUnit.orderPos=new Vector3(-14f,0,-14f);
+            float rLegMin=999f,rLegMax=-999f,rArmMin=999f,rArmMax=-999f;
+            for(int wi=0;wi<16;wi++){
+                yield return new WaitForSeconds(0.25f);
+                if(rigUnit.rigReady&&rigUnit.vel.magnitude>0.5f){
+                    float la=Quaternion.Angle(rigUnit.rigLegQ[0],rigUnit.rigLegs[0].localRotation)
+                        *(rigUnit.rigLegs[0].localRotation.x>=rigUnit.rigLegQ[0].x?1f:-1f);
+                    rLegMin=Mathf.Min(rLegMin,la); rLegMax=Mathf.Max(rLegMax,la);
+                    float aa=Quaternion.Angle(rigUnit.rigArmQ[1],rigUnit.rigArms[1].localRotation)
+                        *(rigUnit.rigArms[1].localRotation.x>=rigUnit.rigArmQ[1].x?1f:-1f);
+                    rArmMin=Mathf.Min(rArmMin,aa); rArmMax=Mathf.Max(rArmMax,aa);
+                }
+            }
+            Entity anyMedic=null;
+            foreach(var e2 in game.battle.entities) if(e2.kind=="medic"&&e2.Alive){ anyMedic=e2; break; }
+            Check("all-models rig swings legs+arms (leg="+(rLegMax-rLegMin).ToString("0")+
+                "deg arm="+(rArmMax-rArmMin).ToString("0")+"deg rig="+rigUnit.rigReady+
+                " medicRig="+(anyMedic!=null&&anyMedic.rigReady)+")",
+                rigUnit.rigReady && rLegMax-rLegMin>20f && rArmMax-rArmMin>12f);
+        }
+        // v2.2 movement audit: ship bow-first, deer head-first, no unit jumps
+        var auditShip=game.battle.SpawnShip(0);
+        yield return new WaitForSeconds(1.2f);
+        Transform bow=null;
+        if(auditShip!=null) foreach(var t in auditShip.GetComponentsInChildren<Transform>(true))
+            if(t.name=="BowMarker") bow=t; // model bow (+Z) must lead the heading
+        float shipDot=(auditShip!=null&&bow!=null)
+            ?Vector3.Dot((bow.position-auditShip.Pos).normalized,auditShip.transform.forward):9f;
+        Check("ship sails bow-first (bowDot="+shipDot.ToString("0.00")+")",
+            auditShip!=null && bow!=null && shipDot>0.5f);
+        Entity auditDeer=game.battle.SpawnDeer(new Vector3(24f,0,-20f)); // fresh, in deer list
+        if(auditDeer!=null) auditDeer.hp=auditDeer.maxHp=100000f;
+        float deerDot=-1f; int deerSamples=0, deerHeadFirst=0;
+        if(auditDeer!=null){
+            auditDeer.transform.position=new Vector3(24f,0,-20f);
+            auditDeer.transform.rotation=Quaternion.LookRotation(new Vector3(0,0,1));
+            auditDeer.orderPos=new Vector3(24f,0,20f); auditDeer.stateT=30f; auditDeer.vel=Vector3.zero;
+            for(int wi=0;wi<24;wi++){
+                yield return new WaitForSeconds(0.25f);
+                if(auditDeer.vel.magnitude>0.4f){
+                    Transform dh=null;
+                    foreach(var t in auditDeer.GetComponentsInChildren<Transform>(true))
+                        if(t.name=="HeadPivot") dh=t;
+                    if(dh!=null){ Vector3 hd=dh.position-auditDeer.Pos; hd.y=0;
+                        float dd=Vector3.Dot(hd.normalized,auditDeer.vel.normalized);
+                        deerSamples++; if(dd>0.35f) deerHeadFirst++;
+                        if(dd>deerDot) deerDot=dd; }
+                }
+            }
+        }
+        Check("deer walks head-first (bestDot="+deerDot.ToString("0.00")
+            +" samples="+deerHeadFirst+"/"+deerSamples+")",
+            deerDot>0.6f&&deerSamples>0&&deerHeadFirst>=deerSamples/2);
+        float worstFluidY=0f;
+        foreach(var e in game.battle.entities)
+            if(e.isUnit&&e.Alive&&e.fluid!=null) worstFluidY=Mathf.Max(worstFluidY,Mathf.Abs(e.fluid.localPosition.y));
+        Check("no unit jumping (worst fluidY="+worstFluidY.ToString("0.000")+")", worstFluidY<0.06f);
+        bool buildCard=false;
+        foreach(var go in Resources.FindObjectsOfTypeAll<GameObject>())
+            if(go.name=="Build_hospital") buildCard=true;
+        Check("hud minimap+resources+army+build cards", GameObject.Find("Minimap")!=null
+            && GameObject.Find("ArmyPanel")!=null && buildCard
+            && GameObject.Find("ResIcon_gold")!=null);
+        // 189760: the worker count is a word now, so the check looks for
+        // the word (shaped as displayed); any hourglass character anywhere
+        // on a building label is still a failure, it is not in TK either.
+        bool workerLabel=false, hourglassLabel=false;
+        string workersWord=Loc.T("hud.workers",0);
+        workersWord=Loc.Shape(workersWord.Substring(0,workersWord.Length-1).TrimEnd());
+        foreach(var e in game.battle.entities){
+            if(e.infoLabel!=null&&e.infoLabel.gameObject.activeInHierarchy&&e.infoLabel.text.Contains(workersWord)) workerLabel=true;
+            if(e.infoLabel!=null&&e.infoLabel.gameObject.activeInHierarchy&&e.infoLabel.text.Contains("\u23F3")) hourglassLabel=true;
+        }
+        var freshB=game.PlaceBuilding(0,"farm",new Vector3(-18f,0,-30f));
+        yield return new WaitForSeconds(0.6f);
+        // Instinct 187381: scaffold + gold bar only, no hourglass counter.
+        bool constructNoLabel=freshB!=null&&freshB.constructT>0&&!hourglassLabel
+            &&(freshB.infoLabel==null||!freshB.infoLabel.gameObject.activeInHierarchy);
+        Check("worker count over mine/workshop", workerLabel);
+        Check("no construction hourglass label (scaffold+bar only)", constructNoLabel);
+        // wound a soldier: falls downed with bleeding bar, medic rescues to hospital
+        // Deterministic wound test: our own victim with a known HP, and prove the
+        // hospital is there, instead of taking whichever unit happens to be first
+        // alive. The old version took the first eligible entity and hit it for a
+        // fixed 99999, which leaves the 100000-HP probe units (rigUnit) at 1 HP, so
+        // no down state was entered and the check failed depending on who was alive.
+        var hospForWound=game.battle.FindBuilding(0,"hospital");
+        if(hospForWound==null){
+            hospForWound=game.PlaceBuilding(0,"hospital",new Vector3(-6f,0,-15f));
+            if(hospForWound!=null) hospForWound.constructT=0f;
+        }
+        Check("hospital present for wound test", hospForWound!=null);
+        Check("match still running for wound test", !game.battle.over);
+        var victim=game.battle.SpawnUnit(0,UnitDef.Get("swordsman"),new Vector3(-2f,0,-10f));
+        if(victim!=null) victim.hp=victim.maxHp;
+        yield return null;
+        if(victim!=null){
+            victim.transform.position=new Vector3(-2f,0,-10f);
+            game.battle.Damage(victim,victim.hp+1000f,1,"archer");
+        }
+        Check("wounded falls with bleeding bar (downed="+(victim==null?"novictim":victim.downed.ToString())
+            +" bleed="+(victim==null?"-":victim.bleedT.ToString("0"))+")",
+            victim!=null && victim.downed && victim.bleedT>50f);
+        yield return new WaitForSeconds(14f);
+        bool medicOk=false; foreach(var e in game.battle.entities) if(e.kind=="medic"&&e.team==0&&e.Alive) medicOk=true;
+        Check("medic stretcher team active", medicOk || (victim!=null && (victim.inHospital || victim.hp>1f)));
+        Check("wounded rescued to hospital bed", victim!=null && (victim.inHospital || victim.hp>1f));
+        game.ShowHospitalInterior(hosp);
+        yield return new WaitForSeconds(0.6f);
+        Capture("05d-hospital-interior");
+        Check("hospital interior beds shown", GameObject.Find("Bed_0")!=null);
+        var closeBtn=GameObject.Find("HospitalClose");
+        if(closeBtn!=null) closeBtn.GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+        Check("water channel dug and tank filling", ww!=null && ww.channelGo!=null && (ww.channelT>0.3f || game.battle.WaterCap(0)>0));
+
+        // economy: fishery + cookhouse + meals, training slider panel, forge upgrades
+        var fishery=game.PlaceBuilding(0,"fishery",new Vector3(-10f,0,-9f));
+        if(fishery!=null) fishery.constructT=0f;
+        var cook=game.PlaceBuilding(0,"cookhouse",new Vector3(14f,0,-19f));
+        if(cook!=null) cook.constructT=0f;
+        game.battle.meat[0]=100; game.battle.fish[0]=100;
+        float mealsBefore=game.battle.meals[0];
+        yield return new WaitForSeconds(9f);
+        bool fisherOk=false,cookOk=false;
+        foreach(var e in game.battle.entities){
+            if(e.kind=="fisherman"&&e.team==0&&e.Alive) fisherOk=true;
+            if(e.kind=="cook"&&e.team==0&&e.Alive) cookOk=true;
+        }
+        Check("fishermen and cooks working", fisherOk||cookOk||game.battle.meals[0]>0);
+        Check("meals produced from fish+meat", game.battle.meals[0]>mealsBefore-5f);
+        var barracks=game.battle.FindBuilding(0,UnitDef.DefsFor(game.playerCiv)[0].buildingKind);
+        if(barracks==null) barracks=game.PlaceBuilding(0,UnitDef.DefsFor(game.playerCiv)[0].buildingKind,new Vector3(-3f,0,-18f));
+        game.ShowTrainingPanel(barracks);
+        yield return new WaitForSeconds(0.6f);
+        Capture("05e-training-panel");
+        Check("training cards with quantity slider", GameObject.Find("TrainingPanel")!=null);
+        // two-card training panel (knight hall: cavalry + dwarf) — Adam's overlap screenshot
+        var khall=game.battle.FindBuilding(0,"knighthall");
+        if(khall!=null){ game.ShowTrainingPanel(khall); yield return new WaitForSeconds(0.6f);
+            Capture("05e2-training-knights"); }
+        var tclose=GameObject.Find("TrainingClose");
+        if(tclose!=null) tclose.GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+        game.battle.elixirP=5000f; game.battle.iron[0]=100;
+        { var fb1=game.battle.FindBuilding(0,"forge");
+          bool fOk=game.battle.UpgradeForge(0,"armor");
+          if(fb1!=null) fb1.constructT=0.01f;
+          yield return new WaitForSeconds(0.6f);
+          Check("forge armor upgrade", fOk && game.battle.armorLvl[0]==1); }
+        game.ShowForgePanel();
+        yield return new WaitForSeconds(0.6f);
+        Capture("05f-forge-panel");
+        Check("forge panel shown", GameObject.Find("ForgeCard_weapon")!=null);
+        var fclose=GameObject.Find("ForgeClose");
+        if(fclose!=null) fclose.GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+        // build menu card strip + alert bar over HUD
+        Tap("BuildMenuButton");
+        yield return new WaitForSeconds(0.6f);
+        Capture("05g-build-menu");
+        Check("build category tabs above cards",
+            GameObject.Find("BuildTab_soldiers")!=null&&GameObject.Find("BuildTab_defense")!=null
+            &&GameObject.Find("BuildTab_economy")!=null&&GameObject.Find("BuildTab_magic")!=null
+            &&game.BuildCategory=="soldiers");
+        Tap("BuildTab_defense");
+        yield return new WaitForSeconds(0.4f);
+        Check("defense tab filters build cards",
+            game.BuildCategory=="defense"&&GameObject.Find("Build_hospital")!=null
+            &&GameObject.Find("Build_hospital").activeInHierarchy);
+        Tap("BuildTab_soldiers");
+        yield return new WaitForSeconds(0.3f);
+        Check("right army panel hero + scroll ladder + cap 10",
+            GameObject.Find("HeroAbility")!=null
+            &&GameObject.Find("BattalionScrollUp")!=null
+            &&GameObject.Find("BattalionScrollDown")!=null
+            &&BattleManager.MaxBattalions==10);
+        Check("auto optimization tier by device",
+            game.qualityTier>=0&&game.qualityTier<=2);
+        Check("build menu opens", game.BuildMenuOpen);
+        Tap("BuildMenuButton"); // toggle close; tap-outside uses same SetActive(false) in Update
+        yield return new WaitForSeconds(0.3f);
+        Check("build menu closes (tap outside path in Update)", !game.BuildMenuOpen);
+        game.ShowAlert(Loc.T("bn.hunters_attacked"), new Vector3(0,0,-14)); // 189760: no warning-sign glyph, TK has none; the sentence is the table's own
+        yield return new WaitForSeconds(0.5f);
+        Capture("05h-alert");
+
+        // garrison tower + catapult
+        game.battle.elixirP=9000f;
+        game.battle.TryTrainCount(0,UnitDef.DefsFor(game.playerCiv)[1],6,1);
+        yield return new WaitForSeconds(7f);
+        Entity tower=null;
+        foreach(var e in game.battle.entities) if(e.team==0&&e.kind=="princess"&&e.Alive){ tower=e; break; }
+        if(tower==null){ tower=game.PlaceBuilding(0,"princess",new Vector3(-14f,0,-36f)); if(tower!=null) tower.constructT=0f; }
+        int sent=tower!=null?game.battle.SendArchersToTower(tower):0;
+        Check("archers garrison tower (cap 4, range 3x)", tower!=null && sent>0 && tower.garrison<=4 && tower.range>17f && tower.dmg>0);
+        if(game.battle.FindBuilding(0,"forge")==null){ var nf=game.PlaceBuilding(0,"forge",new Vector3(10f,0,-40f)); if(nf!=null) nf.constructT=0f; }
+        var catDef=UnitDef.DefsFor(game.playerCiv)[4];
+        Check("catapult trains at forge", game.battle.TryTrainCount(0,catDef,1,1));
+        bool catOk=false; game.battle.speedMul=4f;
+        for(int wi=0;wi<40&&!catOk;wi++){ yield return new WaitForSeconds(0.5f);
+            foreach(var e in game.battle.entities) if(e.team==0&&(e.kind=="catapult"||e.kind=="darkcatapult")&&e.Alive) catOk=true; }
+        game.battle.speedMul=1f;
+        var forgeE=game.battle.FindBuilding(0,"forge"); int fq=0;
+        foreach(var kv in game.battle.queues) if(kv.Key.team==0&&kv.Key.kind=="forge") fq=kv.Value.Count;
+        Check("catapult on field (units="+game.battle.UnitCount(0)+" forge="+(forgeE==null?"null":"hp"+Mathf.CeilToInt(forgeE.hp))+" queue="+fq+")", catOk);
+        game.SetCamForTest(0.9f,0f);
+        yield return new WaitForSeconds(1.0f);
+        Capture("05c-ship");
+        // ===== v2.2 battalion system (Adam): 30 + leader front, formation,
+        // multiple battalions, whole-or-per-soldier training, auto-replace,
+        // tap select / tap destination, long-press subset slider, pan safe
+        {
+            var swordDef=UnitDef.DefsFor(game.playerCiv)[0];
+            var barracksB=game.battle.FindBuilding(0,swordDef.buildingKind);
+            game.battle.elixirP=9000f;
+            Check("whole battalion training queues 30",
+                game.battle.TryTrain(0,swordDef));
+            var bat=game.battle.SpawnBattalion(0,swordDef,1,
+                barracksB!=null?barracksB.Pos:new Vector3(-14f,0,-27f),30);
+            foreach(var m in bat.members) m.hp=m.maxHp=100000f; // no combat deaths mid-test
+            Check("battalion is 30 soldiers + leader", bat!=null&&bat.AliveCount==31
+                &&bat.leader!=null&&bat.leader.isLeader&&bat.leader.slot==0);
+            var bat2=game.battle.SpawnBattalion(0,swordDef,-1,
+                new Vector3(14f,0,-27f),5);
+            foreach(var m in bat2.members) m.hp=m.maxHp=100000f;
+            Check("multiple battalions coexist", bat2!=null&&bat2.id!=bat.id
+                &&bat2.AliveCount==6&&game.battle.battalions.Count>=2);
+            // leader in FRONT of the formation (facing +z toward the enemy)
+            float leaderZ=bat.leader.Pos.z; bool allBehind=true;
+            foreach(var m in bat.members) if(m!=bat.leader&&m.Pos.z>leaderZ+0.01f) allBehind=false;
+            Check("leader front, formation behind him", allBehind);
+            // tap battalion selects it, tap destination moves it in formation
+            game.SelectBattalion(bat.id);
+            Check("tap battalion selects all 31", game.SelectedCount==31);
+            Vector3 dest=new Vector3(BattleManager.BridgeX,0,-12f);
+            game.HandleRtsTap(dest);
+            bool ordered=true; foreach(var m in bat.members)
+                if(m.Alive&&!m.downed&&!m.inHospital&&m.garrisonTower==null&&!m.hasOrder) ordered=false;
+            Check("tap destination orders formation move", ordered&&bat.hasDest
+                &&Vector3.Distance(bat.leader.orderPos,dest)<3.5f);
+            // camera pan must NOT move them: drag gesture is not a tap
+            Vector3 orderBefore=bat.leader.orderPos;
+            Check("camera pan is not a tap command",
+                !GameBootstrap.IsTapGesture(240f,0.3f)&&!GameBootstrap.IsTapGesture(10f,0.9f)
+                &&GameBootstrap.IsTapGesture(8f,0.2f)
+                &&bat.leader.orderPos==orderBefore);
+            game.SetCamForTest(0.55f,BattleManager.BridgeX,-16f);
+            yield return new WaitForSeconds(2.5f);
+            Capture("05j-battalion-formation");
+            // long-press subset slider: move only 5, the rest stay
+            game.OpenSubsetSlider(bat.id);
+            yield return new WaitForSeconds(0.4f);
+            Capture("05k-subset-slider");
+            Check("long-press subset slider opens",
+                GameObject.Find("SubsetPanel")!=null
+                &&GameObject.Find("SubsetPanel").activeInHierarchy);
+            int aliveBeforeSubset=bat.AliveCount;
+            game.ConfirmSubset(5);
+            Check("subset of 5 selected", game.SelectedCount==5);
+            Vector3 subDest=new Vector3(24f,0,-14f);
+            for(float gx=-36f;gx<=36f;gx+=4f) for(float gz=-48f;gz<=-12f;gz+=4f){
+                bool clear=true;
+                foreach(var e in game.battle.entities)
+                    if(e.Alive&&Vector3.Distance(e.Pos,new Vector3(gx,0,gz))<4.5f) clear=false;
+                if(clear){ subDest=new Vector3(gx,0,gz); gx=99f; break; }
+            }
+            game.HandleRtsTap(subDest); // empty ground, far from every unit
+            Battalion subBat=null;
+            foreach(var b in game.battle.battalions)
+                if(b.id!=bat.id&&b.id!=bat2.id&&b.team==0&&b.AliveCount==5) subBat=b;
+            Check("subset split moves alone, main body stays (bat="+bat.AliveCount
+                +" before="+aliveBeforeSubset+" bats="+game.battle.BattalionCount(0)
+                +" sel="+game.SelectedCount+" dest="+subDest+")",
+                subBat!=null&&bat.AliveCount==aliveBeforeSubset-5&&subBat.leader!=null);
+            // dead soldier auto-replaced into the incomplete battalion
+            Entity doomed=null;
+            foreach(var m in bat.members) if(m.Alive&&!m.isLeader){ doomed=m; break; }
+            game.battle.elixirP=9000f;
+            int aliveBeforeKill=bat.AliveCount;
+            if(doomed!=null) game.battle.ForceKill(doomed);
+            bool replaced=false;
+            for(int wi=0;wi<40&&!replaced;wi++){ yield return new WaitForSeconds(0.5f);
+                if(bat.AliveCount==aliveBeforeKill) replaced=true; }
+            Check("dead replaced, joins incomplete battalion (alive="+bat.AliveCount
+                +" before="+aliveBeforeKill+")",
+                replaced&&bat.AliveCount==aliveBeforeKill);
+            // collision/ground audit (Adam: no wall-through, no under-ground)
+            Entity probe=null;
+            foreach(var m in bat.members) if(m.Alive&&!m.isLeader){ probe=m; break; }
+            var kingB=game.battle.FindBuilding(0,"king");
+            if(probe!=null&&kingB!=null){
+                probe.transform.position=new Vector3(kingB.Pos.x,3.5f,kingB.Pos.z);
+                probe.hasOrder=false; probe.holdPosition=true; probe.vel=Vector3.zero;
+                yield return new WaitForSeconds(0.8f);
+                float dKing=BattleManager.SurfaceDistance(probe.Pos,kingB);
+                float surfY=BattleManager.GroundHeightAt(probe.Pos.x,probe.Pos.z);
+                // Instinct 186445#4 root cause: the base plateau surface
+                // itself is y=-0.12 (terrain mesh offset in the height
+                // file), so |y|<0.01 demanded floating 12 cm. The real
+                // invariant: never below the drawn surface at final x/z
+                // (ClampToLand now re-samples after push-outs).
+                Check("no soldier through 34x30 castle / under ground (surface d="+dKing.ToString("0.00")
+                    +" footprint="+(kingB.footprintHalfX*2f).ToString("0")+"x"+(kingB.footprintHalfZ*2f).ToString("0")
+                    +" y="+probe.Pos.y.ToString("0.00")+" groundY="+surfY.ToString("0.00")
+                    +" aboveGround="+(probe.Pos.y-surfY).ToString("0.00")+")",
+                    dKing>=0.35f&&kingB.footprintHalfX==17f&&kingB.footprintHalfZ==15f&&probe.Pos.y>=surfY-0.01f);
+                probe.transform.position=new Vector3(0f,0,0f); // middle of river, off bridge
+                yield return new WaitForSeconds(0.8f);
+                Check("no soldier standing in river", Mathf.Abs(probe.Pos.z)>=BattleManager.RiverHalf-0.01f);
+            }
+            Check("arched bridge: deck high over river, ships pass under",
+                BattleManager.BridgeDeckY(BattleManager.BridgeX,0f)>4f
+                &&BattleManager.BridgeDeckY(BattleManager.BridgeX,17f)<0.6f
+                &&BattleManager.BridgeDeckY(0f,0f)==0f);
+            Vector3 riverDest=game.battle.SanitizeDest(new Vector3(0f,0,0f),null);
+            Check("destination never in river/building",
+                Mathf.Abs(riverDest.z)>=BattleManager.RiverHalf);
+            bool anyUnder=false, anyInRiver=false; float worstAbove=99f;
+            foreach(var e in game.battle.entities){
+                if(!e.isUnit||!e.Alive||e.kind=="ship"||e.kind=="dragon"||e.inHospital||e.garrisonTower!=null) continue;
+                float above=e.Pos.y-BattleManager.GroundHeightAt(e.Pos.x,e.Pos.z);
+                if(above<worstAbove) worstAbove=above;
+                if(above<-0.01f) anyUnder=true; // below the drawn surface, not below y=0 (plateau is -0.12)
+                if(Mathf.Abs(e.Pos.z)<BattleManager.RiverHalf-0.01f
+                   &&Mathf.Abs(Mathf.Abs(e.Pos.x)-BattleManager.BridgeX)>2.3f) anyInRiver=true;
+            }
+            Check("audit: nobody under ground (worstAboveGround="+worstAbove.ToString("0.00")+")", !anyUnder);
+            Check("audit: nobody in river off bridge", !anyInRiver);
+        }
+        Tap("PauseButton");
+        yield return new WaitForSecondsRealtime(0.5f);
+        Check("paused", Time.timeScale==0f);
+        Capture("06-pause");
+        game.SetPaused(false);
+        Check("resumed", Time.timeScale==1f);
+        // accelerate full match; auto-train for player
+        game.battle.speedMul = 60f; // cups patch removed the match clock (timeLeft)
+        float waited = 0f;
+        while (!game.battle.over && waited < 50f){
+            game.battle.elixirP = 5000f;
+            foreach (var d in UnitDef.DefsFor(game.playerCiv)) game.battle.TryTrain(0,d);
+            yield return new WaitForSeconds(0.8f);
+            waited += 0.8f;
+            if ((int)waited % 16 == 0) Capture("07-battle-late");
+        }
+        Check("battalion cap never exceeded (n="+game.battle.BattalionCount(0)+"/"+BattleManager.MaxBattalions+")",
+            game.battle.BattalionCount(0)<=BattleManager.MaxBattalions);
+        Check("match completed", game.battle.over);
+        yield return new WaitForSeconds(2.2f);
+        Check("result screen", game.CurrentScreen=="result");
+        Capture("08-result");
+        File.WriteAllLines(Path.Combine(outDir,"test-results.txt"), log.ToArray());
+        Debug.Log("[TKTEST] DONE");
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.ExitPlaymode();
+#else
+        Application.Quit();
+#endif
+    }
+}

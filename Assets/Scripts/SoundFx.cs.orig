@@ -1,0 +1,163 @@
+using UnityEngine;
+using System.Collections.Generic;
+
+// Synthesized sound effects (no external audio files needed).
+public static class SoundFx
+{
+    static AudioSource src;
+    // Adam: a fixed pool of sources, never one per unit. Eight is enough for
+    // the hit rate of a 30-unit fight; the ninth hit steals the oldest source.
+    static AudioSource[] pool = new AudioSource[8];
+    static int poolIx;
+    static System.Random jitter = new System.Random(20261224);
+    static Dictionary<string,AudioClip> clips = new Dictionary<string,AudioClip>();
+    public static void Init(GameObject host)
+    {
+        for(int i=0;i<pool.Length;i++){
+            pool[i]=host.AddComponent<AudioSource>();
+            pool[i].playOnAwake=false;
+            pool[i].spatialBlend=0f;
+        }
+        src = pool[0];
+        // v3.5: a dedicated music source, so music can duck under combat and
+        // voice. No mixer asset is needed for that: ducking is just easing the
+        // music source volume down while something louder is playing.
+        musicSrc = host.AddComponent<AudioSource>();
+        musicSrc.playOnAwake = false;
+        musicSrc.loop = true;
+        musicSrc.volume = 0f;
+        var duck = host.AddComponent<MusicDuck>();
+        duck.src = musicSrc;
+    }
+    public static AudioSource musicSrc;
+    public static float musicLevel = 0.45f;
+    public static void PlayMusic(AudioClip clip)
+    {
+        if(musicSrc == null || clip == null) return;
+        musicSrc.clip = clip; musicSrc.loop = true; musicSrc.Play();
+    }
+    // called by combat and by voice; music eases down and comes back
+    public static void DuckMusic(float seconds)
+    {
+        MusicDuck.duckUntil = Mathf.Max(MusicDuck.duckUntil, Time.unscaledTime + seconds);
+    }
+    // one impact sound per weapon class, pitch jittered so repeats do not sound
+    // mechanical. Clips are synthesised here at runtime - there are no audio
+    // files in the project, so these are placeholders until real ones exist.
+    public static void PlayHit(string weapon)
+    {
+        if(pool[0]==null) return;
+        // combat priority: at most three hit sounds per frame, and when more than
+        // that land together the heavy weapons win. Without this, thirty units
+        // trading blows turn every frame into one loud smear.
+        if(Time.frameCount!=frameCount){ frameCount=Time.frameCount; hitSoundsThisFrame=0; }
+        if(hitSoundsThisFrame>=MaxHitSoundsPerFrame) return;
+        int prio=weapon=="siege"?0:weapon=="claw"?1:weapon=="blade"?2:weapon=="arrow"?3:4;
+        if(hitSoundsThisFrame>0&&prio>2) return; // light hits give way to heavy ones
+        hitSoundsThisFrame++;
+        float now=Time.unscaledTime; float duck;
+        if(!Allowed("hit_"+weapon,now,out duck)) return;
+        string n; float f0,f1,dur,vol; bool noise;
+        switch(weapon){
+            case "arrow": n="hit_arrow"; f0=1500f; f1=900f;  dur=0.07f; vol=0.16f; noise=true;  break;
+            case "siege": n="hit_siege"; f0=140f;  f1=48f;   dur=0.34f; vol=0.42f; noise=true;  break;
+            case "magic": n="hit_magic"; f0=1700f; f1=2400f; dur=0.16f; vol=0.22f; noise=false; break;
+            case "claw":  n="hit_claw";  f0=620f;  f1=190f;  dur=0.12f; vol=0.26f; noise=true;  break;
+            default:      n="hit_blade"; f0=330f;  f1=150f;  dur=0.09f; vol=0.26f; noise=true;  break;
+        }
+        var c=Tone(n,f0,f1,dur,vol,noise);
+        var s=pool[poolIx]; poolIx=(poolIx+1)%pool.Length;
+        if(s==null) return;
+        s.pitch=0.92f+(float)jitter.NextDouble()*0.16f;
+        s.PlayOneShot(c,vol*duck*volSfx*volMaster);
+        DuckMusic(0.45f); // combat pushes the music down
+    }
+    static AudioClip Tone(string name,float f0,float f1,float dur,float vol,bool noise=false)
+    {
+        AudioClip c;
+        if(clips.TryGetValue(name,out c)) return c;
+        int rate=22050, n=(int)(rate*dur);
+        var data=new float[n];
+        var rng=new System.Random(name.GetHashCode());
+        for(int i=0;i<n;i++){
+            float t=(float)i/n;
+            float f=Mathf.Lerp(f0,f1,t);
+            float env=Mathf.Sin(t*Mathf.PI);
+            float v = noise ? (float)(rng.NextDouble()*2-1) : Mathf.Sin(2*Mathf.PI*f*i/rate);
+            data[i]=v*env*vol;
+        }
+        c=AudioClip.Create(name,n,1,rate,false);
+        c.SetData(data,0);
+        clips[name]=c;
+        return c;
+    }
+    // ---- v3.4 audio system ----
+    // Three logical buses. There is no mixer asset in the project and one cannot
+    // be created at runtime, so a bus is a volume multiplier applied to the
+    // source. Master scales everything, SFX is world sound, UI is interface.
+    public static float volMaster=1f, volSfx=0.85f, volUi=0.7f;
+    static System.Collections.Generic.Dictionary<string,float> lastPlay=new System.Collections.Generic.Dictionary<string,float>();
+    static int frameCount=-1, hitSoundsThisFrame=0;
+    const int MaxHitSoundsPerFrame=3;
+    const float RepeatWindow=0.055f;
+
+    static bool UiSound(string n){
+        return n=="click"||n=="train"||n=="error"||n=="win"||n=="lose"||n=="spawn";
+    }
+    // repetition control: the same clip inside the window is dropped, and rapid
+    // repeats of the same clip are ducked instead of stacked
+    static bool Allowed(string n,float now,out float duck)
+    {
+        duck=1f;
+        float last;
+        if(lastPlay.TryGetValue(n,out last)){
+            float dt=now-last;
+            if(dt<RepeatWindow) return false;
+            if(dt<0.18f) duck=0.55f;
+        }
+        lastPlay[n]=now;
+        return true;
+    }
+
+    public static void Play(string name)
+    {
+        if(src==null) return;
+        float now=Time.unscaledTime;
+        float duck;
+        if(!Allowed(name,now,out duck)) return;
+        float bus=UiSound(name)?volUi:volSfx;
+        AudioClip c=null; float vol=1f;
+        switch(name){
+            case "click": c=Tone(name,700,500,0.08f,0.35f); break;
+            case "train": c=Tone(name,500,900,0.16f,0.4f); break;
+            case "spawn": c=Tone(name,600,1100,0.18f,0.4f); break;
+            case "hit":   c=Tone(name,220,120,0.09f,0.30f,true); break;
+            case "shoot": c=Tone(name,1400,700,0.10f,0.22f); break;
+            case "tower": c=Tone(name,900,500,0.12f,0.20f); break;
+            case "die":   c=Tone(name,400,90,0.35f,0.4f); break;
+            case "boom":  c=Tone(name,120,40,0.6f,0.7f,true); break;
+            case "win":   c=Tone(name,523,1046,0.7f,0.45f); break;
+            case "lose":  c=Tone(name,392,147,0.8f,0.45f); break;
+            case "error": c=Tone(name,200,160,0.15f,0.35f); break;
+            case "magic": c=Tone(name,1600,2400,0.22f,0.30f); break;
+            default: return;
+        }
+        src.PlayOneShot(c,vol*duck*bus*volMaster);
+    }
+}
+
+// v3.5: one small component drives the music fade. Ducking while a hit or a
+// voice line is playing, easing back afterwards, both per second so the fade
+// does not depend on frame rate.
+public class MusicDuck : MonoBehaviour
+{
+    public AudioSource src;
+    public static float duckUntil = -1f;
+    const float DuckFactor = 0.35f;
+    void Update()
+    {
+        if(src == null) return;
+        float target = SoundFx.musicLevel * (Time.unscaledTime < duckUntil ? DuckFactor : 1f) * SoundFx.volMaster;
+        src.volume = Mathf.Lerp(src.volume, target, 1f - Mathf.Exp(-8f * Time.deltaTime));
+    }
+}

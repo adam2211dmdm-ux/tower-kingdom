@@ -1,0 +1,873 @@
+using UnityEngine;
+using System.Collections.Generic;
+
+// Real KayKit models (CC0) loaded from Resources/Models. FBX prefabs imported by Unity.
+public static class Models
+{
+    // Adam/Muse: the scene has no reflection source at all - no probe, no skybox, only the
+    // three-colour Trilight ambient - so anything with metallic above zero has nothing to
+    // reflect and reads as plastic. This assigns the art agent's environment cubemap as the
+    // custom reflection for the scene. The families that should read as metal, per the
+    // material spec, are the gold family (gold trim, coins, crowns, buttons that are metal)
+    // and the iron/steel family (blades, armour plate, the iron pile). Stone, wood, cloth and
+    // grass are not on that list and must not reflect.
+    // The built-in Standard shader has no per-material reflection slot: the reflection it
+    // samples is the scene's, and how much of it a surface shows is weighted by its own
+    // metallic value. So the family list is enforced by metallic, which this patch does NOT
+    // set - the material pass does. What this patch guarantees is that when that pass lands,
+    // there is a real environment to reflect instead of a flat colour.
+    public static class Reflections
+    {
+        public const string EnvPath="Cubemaps/TK-Env";
+        static bool done;
+        public static void Init()
+        {
+            if(done) return; done=true;
+            var cube=Resources.Load<Cubemap>(EnvPath);
+            if(cube==null){
+                // A missing asset must not blacken every metal surface: with no custom
+                // reflection the scene keeps the default one, which is exactly today's look.
+                Debug.LogError("REFLECTION: no cubemap at Resources/"+EnvPath+" - keeping the default reflection, metals are unchanged");
+                return;
+            }
+            RenderSettings.defaultReflectionMode=UnityEngine.Rendering.DefaultReflectionMode.Custom;
+            RenderSettings.customReflectionTexture=cube;
+            Debug.Log("REFLECTION: environment cubemap in use, "+cube.width+" px faces");
+        }
+    }
+
+
+    // Shader.Find returns null in player for stripped shaders (e.g. Particles/Standard Unlit);
+    // new Material(null) throws and killed Awake before UI built on device. Always fall back.
+    public static Material SafeMaterial(string shaderName)
+    {
+        var sh = Shader.Find(shaderName);
+        if (sh == null){ Debug.LogError("SHADER FALLBACK: wanted '"+shaderName+"' got 'Standard' (shader stripped or missing)"); sh = Shader.Find("Standard"); }
+        if (sh == null) sh = Shader.Find("Unlit/Color");
+        if (sh == null) sh = Shader.Find("Sprites/Default");
+        if (sh == null) sh = Shader.Find("UI/Default");
+        return new Material(sh);
+    }
+    public static Material SafeMaterial(string shaderName, Color color)
+    {
+        var m = SafeMaterial(shaderName); m.color = color; return m;
+    }
+    static Dictionary<string,GameObject> cache = new Dictionary<string,GameObject>();
+    public static GameObject Load(string name)
+    {
+        GameObject go;
+        if (cache.TryGetValue(name,out go)) return go;
+        go = Resources.Load<GameObject>("Models/"+name);
+        // v2.8 Adam: no silent substitution. A name that cannot be resolved is
+        // printed with what was wanted and what it got, every time, so a cliff
+        // can never quietly become a boulder again. The fallback still runs, but
+        // it is never quiet.
+        if (go == null){
+            string fb=FallbackFor(name);
+            if(fb!=null){
+                go=Resources.Load<GameObject>("Models/"+fb);
+                if(go!=null) Debug.LogError("MODEL FALLBACK: wanted '"+name+"' got '"+fb+"' (real model missing from Resources/Models)");
+            }
+        }
+        if (go == null) Debug.LogError("MODEL MISSING: "+name);
+        cache[name] = go;
+        return go;
+    }
+    // the substitution table, in one place so the boot audit and the loader agree
+    public static string FallbackFor(string name)
+    {
+        if(name.StartsWith("bow_workshop")||name.StartsWith("sawmill")||name.StartsWith("forge")||name.StartsWith("hospital_"))
+            return "building_blacksmith_"+(name.EndsWith("red")?"red":"blue");
+        if(name.StartsWith("hunter_hut"))
+            return "building_home_A_"+(name.EndsWith("red")?"red":"blue");
+        if(name=="pine_tree") return "tree_pine";
+        if(name=="oak_tree") return "tree_oak";
+        if(name=="bush_detailed") return "bush";
+        if(name.StartsWith("rock_detailed")||name=="cliff_wall") return "rock_a";
+        return null;
+    }
+
+    // v2.8: the boot audit. Every name the game can ask for, resolved once at
+    // startup, so the log says what is missing before anything reaches a phone.
+    // Returns the number of names that did not resolve exactly.
+    public static int AuditAll()
+    {
+        var names=new System.Collections.Generic.List<string>();
+        // scenery and props
+        names.AddRange(new[]{"terrain","ground","cliff_wall","rock_detailed_a","rock_detailed_b","rock_a",
+            "pine_tree","oak_tree","tree_pine","tree_oak","bush","bush_detailed","stone_wall",
+            "crystal_heart","iron_pile","deer","arrow","sword_2handed","building_destroyed",
+            "building_windmill_blue","building_windmill_red","building_home_A_blue","building_home_A_red",
+            "building_home_B_blue","building_home_B_red","dark_castle","dark_tower","dark_barracks",
+            "king_blue","king_red","dragon_blue","dragon_skeletal"});
+        // every building, both sides, both civilisations
+        string[] bkinds={"king","princess","barracks","church","archery","knighthall","hunterhut","hospital",
+            "wall","bowworkshop","sawmill","forge","farm","waterworks","fishery","cookhouse","port",
+            "goldstore","meatstore","dragonroost","goldmine"};
+        foreach(var k in bkinds){
+            names.Add(Building(k,0,0)); names.Add(Building(k,1,0));
+            names.Add(Building(k,0,1)); names.Add(Building(k,1,1));
+        }
+        // every unit, both civilisations
+        string[] ukinds={"swordsman","archer","knight","firemage","magicarcher","shadowknight","hero",
+            "worker","octo","spy","cavalry","medic","catapult","darkcatapult","darkcavalry","dragon"};
+        foreach(var k in ukinds){ names.Add(UnitModel(k,0)); names.Add(UnitModel(k,1)); }
+        int bad=0;
+        foreach(var n in names){
+            if(string.IsNullOrEmpty(n)) continue;
+            if(Resources.Load<GameObject>("Models/"+n)!=null) continue;
+            bad++;
+            string fb=FallbackFor(n);
+            bool ok=fb!=null&&Resources.Load<GameObject>("Models/"+fb)!=null;
+            Debug.LogError("MODEL AUDIT: '"+n+"' missing"+(ok?(" -> falls back to '"+fb+"'"):" -> NOTHING, it will be invisible"));
+        }
+        Debug.Log("MODEL AUDIT DONE: "+names.Count+" names checked, "+bad+" missing");
+        return bad;
+    }
+
+    public static GameObject Spawn(string name, Transform parent, Vector3 pos, float rotY, float scale)
+    {
+        var prefab = Load(name);
+        if (prefab == null) return null;
+        var go = Object.Instantiate(prefab, parent);
+        go.transform.localPosition = pos; // local: previews/units attach correctly
+        // Blender pivot models import lying on their backs in Unity: stand them up
+        // LOCAL rotation: setting world rotation here flipped the model
+        // against a pre-rotated parent (enemy spawned facing -Z came
+        // backwards, v2.3). rotY is relative to the parent, always.
+        // v3.8 Muse: a Blender pivot model imports lying on its back and needs the -90 about X.
+        // Not every asset does, and a horse tipped onto its back reads as a flat red shape on
+        // the path, which is exactly what the close-up showed. For the cavalry only, the tip is
+        // decided by MEASURING the model instead of assuming it: a standing figure is taller
+        // than it is wide, a model lying on its back is as wide as it is tall with its length
+        // along z. Every other model keeps the old behaviour untouched.
+        bool tip = true;
+        if(name.StartsWith("cavalry_")) tip = LooksTipped(go);
+        // Adam 34x30 castle: dark_castle is now authored upright in metres like
+        // building_castle_blue/red; the old dark pivot tip would lay it on its back.
+        if((IsPivotModel(name)||name.StartsWith("dark_")||name.StartsWith("dragon_roost"))&&name!="dark_castle")
+            go.transform.localRotation = Quaternion.Euler(0,rotY,0)*(tip?Quaternion.Euler(-90f,0,0):Quaternion.identity);
+        else
+            go.transform.localRotation = Quaternion.Euler(0,rotY,0);
+        go.transform.localScale = Vector3.one*scale;
+        return go;
+    }
+    // True when the model is lying on its back: its height is no greater than its width, and
+    // its length runs along z. Measured from the renderers, so it holds for any asset.
+    static bool LooksTipped(GameObject go)
+    {
+        var rs = go.GetComponentsInChildren<Renderer>(true);
+        if(rs.Length==0) return true;                 // nothing to measure: keep the old tip
+        Bounds b = rs[0].bounds;
+        for(int i=1;i<rs.Length;i++) b.Encapsulate(rs[i].bounds);
+        return b.size.y <= b.size.x*1.15f;
+    }
+    // building model name for team: 0=blue(player) 1=red(cpu)
+    public static string Building(string kind, int team, int civ=0)
+    {
+        string c = team==0 ? "blue" : "red";
+        if(civ==1){ // Dark faction buildings
+            if(kind=="king") return "dark_castle";
+            if(kind=="princess") return "dark_tower";
+            if(kind=="barracks"||kind=="church") return "dark_barracks";
+        }
+        switch(kind){
+            case "dragonroost": return "dragon_roost_"+c;
+            case "church":   return "building_church_"+c;
+            case "barracks": return "building_barracks_"+c;
+            case "archery":  return "building_archeryrange_"+c;
+            case "knighthall": return "building_blacksmith_"+c; // forge hall trains knights
+            case "princess": return "building_tower_A_"+c;
+            case "king":     return "building_castle_"+c;
+            case "hunterhut": return "hunter_hut_"+c;
+            case "hospital": return "hospital_"+c;
+            case "wall": return "stone_wall";
+            case "bowworkshop": return "bow_workshop_"+c;
+            case "sawmill": return "sawmill_"+c;
+            case "forge": return "forge_"+c;
+            case "hospital2": return "hospital_"+c;
+            case "farm": return "building_home_A_"+c;
+            case "waterworks": return "building_windmill_"+c;
+            case "fishery": return "building_home_B_"+c;
+            case "cookhouse": return "forge_"+c;
+            case "port": return "port_"+c;
+            case "goldstore": return "gold_store_"+c;
+            // the mine has no art of its own: a rock face is the hill, and
+            // BuildingArt builds the timber frame, carts, headframe and tower
+            // on top of it per level (procedural, no new models).
+            case "goldmine": return "rock_detailed_a";
+            case "meatstore": return "meat_store_"+c; // v1.9 harbor model
+            default: return "building_home_A_"+c;
+        }
+    }
+    // Adam: the wall is stone_wall for both sides, so the side has to be told
+    // apart by a mark, not by swapping in a house model. A pole and cloth in the
+    // team colour sit above the wall; procedural, no new assets.
+    public static void TeamMark(GameObject host, int team, float height)
+    {
+        if (host == null) return;
+        Color c = team == 0 ? new Color(0.20f,0.55f,1f) : new Color(1f,0.24f,0.20f);
+        var mat = SafeMaterial("Unlit/Color", c);
+        var pole = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        pole.name = "TeamPole";
+        var pc = pole.GetComponent<Collider>(); if (pc != null) Object.Destroy(pc);
+        pole.transform.SetParent(host.transform, false);
+        pole.transform.localPosition = new Vector3(0f, height, 0f);
+        pole.transform.localScale = new Vector3(0.07f, 1.1f, 0.07f);
+        pole.GetComponent<Renderer>().sharedMaterial = mat;
+        var cloth = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        cloth.name = "TeamCloth";
+        var cc = cloth.GetComponent<Collider>(); if (cc != null) Object.Destroy(cc);
+        cloth.transform.SetParent(host.transform, false);
+        cloth.transform.localPosition = new Vector3(0.30f, height + 0.34f, 0f);
+        cloth.transform.localScale = new Vector3(0.52f, 0.34f, 0.03f);
+        cloth.GetComponent<Renderer>().sharedMaterial = mat;
+    }
+    // KayKit character FBX embed EVERY weapon variant as visible meshes.
+    // Hide all of them except the one weapon this unit actually carries.
+    static readonly string[] WeaponMeshes = {
+        "1H_Sword","1H_Sword_Offhand","2H_Sword","Badge_Shield","Rectangle_Shield",
+        "Round_Shield","Spike_Shield","1H_Axe","1H_Axe_Offhand","2H_Axe",
+        "Barbarian_Round_Shield","Mug","1H_Crossbow","2H_Crossbow","Knife",
+        "Knife_Offhand","Throwable","1H_Wand","2H_Staff","Spellbook","Spellbook_open"
+    };
+    public static void ConfigureWeapons(GameObject model, string kind)
+    {
+        if (model == null) return;
+        string[] show;
+        switch(kind){
+            case "knight":    show = new[]{"1H_Sword","Round_Shield"}; break;
+            case "shadowknight": show = new[]{"1H_Sword","Spike_Shield"}; break;
+            case "archer":    show = new[]{"2H_Crossbow"}; break;
+            case "magicarcher": show = new[]{"2H_Crossbow"}; break;
+            case "firemage":  show = new[]{"2H_Staff"}; break;
+            default:          show = new string[0]; break; // swordsman: external 2H sword attached to hand
+        }
+        foreach (var t in model.GetComponentsInChildren<Transform>(true))
+        {
+            bool isWeapon = false;
+            foreach (var w in WeaponMeshes) if (t.name == w) isWeapon = true;
+            if (!isWeapon) continue;
+            bool keep = false;
+            foreach (var s in show) if (t.name == s) keep = true;
+            t.gameObject.SetActive(keep);
+        }
+    }
+    public static string KindForModel(string modelName)
+    {
+        switch(modelName){
+            case "Barbarian": return "swordsman";
+            case "RogueHooded": return "archer";
+            case "Rogue": return "magicarcher";
+            case "Mage": return "firemage";
+            default: return "knight";
+        }
+    }
+    // original king seated on his throne, built in Blender for this game
+    public static string King(int team){ return team==0 ? "king_blue" : "king_red"; }
+    public static string UnitModel(string kind, int civ=0)
+    {
+        // Light (civ 0) detailed units / Dark (civ 1) orc-goblin-undead-mage
+        switch(kind){
+            case "swordsman": return "light_swordsman";
+            case "archer":    return "light_archer";
+            case "knight":    return "dwarf_warsmith";
+            case "firemage":  return "dark_mage";
+            case "magicarcher": return "goblin_archer";
+            case "shadowknight": return "orc_warrior";
+            case "hero": return civ==1 ? "orc_hero" : "hero_king";
+            case "worker": case "lumberjack": case "miner": case "hunter":
+                return civ==1 ? "dark_worker" : "worker"; // v1.9 goblin worker
+            case "octo": return "octo_warrior";
+            case "spy": return "spy";
+            case "cavalry": return "cavalry_blue";
+            case "medic": return civ==1?"medic_team_dark":"medic_team";
+            case "catapult": return "catapult_blue";
+            case "darkcatapult": return "catapult_dark";
+            case "darkcavalry": return "cavalry_dark";
+            case "dragon": return civ==1 ? "dragon_skeletal" : "dragon_blue";
+            default: return "light_swordsman";
+        }
+    }
+    // Adam: draw calls must not grow with the building count. Identical buildings
+    // share their materials, so switching instancing on turns N copies into one
+    // instanced draw per submesh. Idempotent and cheap.
+    public static void EnableInstancing(GameObject go)
+    {
+        if(go==null) return;
+        foreach(var r in go.GetComponentsInChildren<MeshRenderer>(true)){
+            if(r==null) continue;
+            var mats=r.sharedMaterials;
+            for(int i=0;i<mats.Length;i++)
+                if(mats[i]!=null) mats[i].enableInstancing=true;
+        }
+    }
+    public static bool IsPivotModel(string name){
+        return name.StartsWith("light_")||name.StartsWith("dark_")||name.StartsWith("dragon_")
+            ||name=="dwarf_warsmith"||name=="hero_king"||name=="worker"
+            ||name=="orc_warrior"||name=="orc_hero"||name=="goblin_archer"||name=="undead_swordsman"
+            ||name.StartsWith("cavalry_")||name.StartsWith("medic_team")||name.StartsWith("catapult_")||name=="octo_warrior"||name=="soul_reaper"||name=="spy";
+    }
+}
+
+
+// ==================== localization core (v3.7) ====================
+// One table, two languages, every player-facing string addressed by key.
+//
+// Rules this enforces, from Muse:
+//  - A key with no value in the ACTIVE language never falls back to the other
+//    language. It returns the key itself, so it is visible on screen, and it
+//    logs once with the key and the language. A mixed screen cannot ship quietly.
+//  - Concatenated text becomes a template with slots, never joined words, because
+//    word order differs between Arabic and English.
+//  - Direction and alignment flip with the language; layout does not.
+//  - Numbers, costs and timers are formatted by the caller and passed in as
+//    slots, so they never flip.
+public static class Loc
+{
+    public const string Ar="ar", En="en";
+    static string lang=Ar;
+    static readonly System.Collections.Generic.Dictionary<string,string[]> table=
+        new System.Collections.Generic.Dictionary<string,string[]>();
+    static readonly System.Collections.Generic.HashSet<string> logged=
+        new System.Collections.Generic.HashSet<string>();
+    static bool ready;
+
+    public static string Lang{ get{ Ensure(); return lang; } }
+    public static bool Rtl{ get{ return Lang==Ar; } }
+    public static int MissingCount{ get{ return logged.Count; } }
+
+    static void Ensure(){
+        if(ready) return;
+        ready=true;
+        string saved=PlayerPrefs.GetString("lang","");
+        if(saved==Ar||saved==En) lang=saved;
+        else lang=Application.systemLanguage==SystemLanguage.Arabic?Ar:En; // device default
+        Add("ui.build","بناء","Build");
+        Add("ui.upgrade","تطوير","Upgrade");
+        Add("ui.cancel","إلغاء","Cancel");
+        Add("ui.close","اقفل","Close");
+        Add("ui.max_level","أقصى مستوى","Max level");
+        Add("ui.under_construction","تحت الإنشاء","Under construction");
+        Add("ui.seconds","{0} ثانية","{0}s");
+        Add("ui.gold","{0} ذهب","{0} gold");
+        Add("ui.water_cap","سعة الماء {0} • التدفق {1}/ث","Water {0} • Flow {1}/s");
+        Add("ui.language","اللغة","Language");
+        Add("tab.soldiers","جنود","Soldiers");
+        Add("tab.defense","دفاع","Defence");
+        Add("tab.economy","اقتصاد","Economy");
+        Add("tab.magic","خوارق","Magic");
+        Add("b.barracks","جنود","Barracks");
+        Add("b.archery","رماية","Archery");
+        Add("b.knighthall","فرسان","Knight Hall");
+        Add("b.forge","حدادة","Forge");
+        Add("b.princess","برج","Tower");
+        Add("b.hospital","مستشفى","Hospital");
+        Add("b.port","ميناء","Port");
+        Add("b.farm","مزرعة","Farm");
+        Add("b.goldstore","مخزن ذهب","Gold Store");
+        Add("b.goldmine","منجم ذهب","Gold Mine");
+        Add("b.meatstore","مخزن لحم","Meat Store");
+        Add("b.waterworks","ماء","Water");
+        // v3.9 result screen
+        Add("res.win","انتصار!","Victory!");
+        Add("res.lose","هزيمة","Defeat");
+        Add("res.draw","تعادل!","Draw!");
+
+        // v3.8 training and forge panels
+        Add("tr.title","تدريب الجنود","Train soldiers");
+        Add("tr.title_for","تدريب الجنود — {0}","Train soldiers: {0}");
+        Add("tr.hint","اختر الجندي وحرّك السلايدر لعدد الجنود — التكلفة والوقت بيتحسبوا على طول","Pick a soldier and move the slider for the count: cost and time update as you go");
+        Add("tr.stats","صحة {0} • ضرر {1} • سرعة {2}","HP {0} • damage {1} • speed {2}");
+        Add("tr.info.battalion","العدد: {0} جندي + قائد قدامهم\nالتكلفة: {1} ذهب • الوقت: {2} ث","Count: {0} soldiers + a leader ahead\ncost: {1} gold • time: {2}s");
+        Add("tr.info.single","منجنيق واحد\nالتكلفة: {0} ذهب • الوقت: {1} ث","One catapult\ncost: {0} gold • time: {1}s");
+        Add("tr.train_n","درّب العدد ده","Train this many");
+        Add("tr.queued","بيتدرب {0} {1} — في الطابور","Training {0} {1}. In the queue.");
+        Add("tr.no_res","ذهب أو إمداد مش كفاية","Not enough gold or supply");
+        Add("tr.whole","كتيبة كاملة ٣٠+قائد","Full battalion 30+leader");
+        Add("tr.whole_queued","كتيبة كاملة بتتدرب — ٣٠ جندي وقائد","A full battalion is training: 30 soldiers and a leader");
+        Add("tr.whole_no_res","ذهب أو إمداد مش كفاية للكتيبة الكاملة","Not enough gold or supply for a full battalion");
+        Add("fg.title","الحدادة — تطويرات الجيش","Forge: army upgrades");
+        Add("fg.armor","الدروع","Armour");
+        Add("fg.armor.d","صحة الجنود +12% كل مستوى","Soldier HP +12% per level");
+        Add("fg.sword","السيوف","Swords");
+        Add("fg.sword.d","ضرر المشاة +12% كل مستوى","Infantry damage +12% per level");
+        Add("fg.bow","الأقواس","Bows");
+        Add("fg.bow.d","ضرر الرماة +12% كل مستوى","Archer damage +12% per level");
+        Add("fg.shield","الدروع الواقية","Shields");
+        Add("fg.shield.d","صحة إضافية +8% كل مستوى","Extra HP +8% per level");
+        Add("fg.level","المستوى {0} من 3","Level {0} of 3");
+        Add("fg.up","طوّر • {0} ذهب + 30 حديد","Upgrade • {0} gold + 30 iron");
+        Add("fg.need","محتاج ذهب وحديد أكتر","Needs more gold and iron");
+
+        // v3.8 selection panel + building full names
+        Add("bn.king","قاعة المدينة","Town Hall");
+        Add("bn.barracks","الثكنة","Barracks");
+        Add("bn.archery","ميدان الرماية","Archery Range");
+        Add("bn.knighthall","قاعة الفرسان","Knight Hall");
+        Add("bn.church","برج الظلام","Dark Tower");
+        Add("bn.hospital","المستشفى","Hospital");
+        Add("bn.farm","مزرعة الإمداد","Supply Farm");
+        Add("bn.princess","برج الرماية","Archer Tower");
+        Add("bn.dragonroost","مبنى الخوارق","Magic Roost");
+        Add("bn.port","الميناء الحربي","War Port");
+        Add("bn.goldstore","مخزن الذهب","Gold Store");
+        Add("bn.goldmine","منجم الذهب","Gold Mine");
+        Add("bn.meatstore","مخزن اللحمة","Meat Store");
+        Add("bn.hunterhut","كوخ الصيادين","Hunters' Hut");
+        Add("bn.sawmill","منشرة الخشب","Sawmill");
+        Add("bn.waterworks","محطة الماء","Water Works");
+        Add("bn.fishery","مبنى صيادين السمك","Fishery");
+        Add("bn.cookhouse","المطبخ","Cookhouse");
+        Add("bn.forge","الحدادة","Forge");
+        Add("bn.wall","سور حجري","Stone Wall");
+Add("bn.ship_launch","سفينة حربية أبحرت!","A warship has set sail!");
+Add("bn.dragon","التنين وصل!","The dragon has arrived!");
+Add("bn.octo","المحارب الأخطبوطي وصل!","The octopus warrior has arrived!");
+Add("bn.reaper","حاصد الأرواح وصل!","The soul reaper has arrived!");
+Add("bn.spy_killed_ours","لقد قتلنا جاسوساً داخل أسوار المدينة","We killed a spy inside the city walls");
+Add("bn.spy_killed_theirs","انكشف جاسوسك وقتلوه داخل أسوار المدينة!","Your spy was found and killed inside the city walls!");
+Add("bn.spy_stole","الجاسوس سرق قلب الكريستال! ارجع بيه","The spy stole the crystal heart! Bring it back");
+Add("bn.heart_home","وصل قلب الكريستال! درّب المحارب الأخطبوطي من مبنى الخوارق","The crystal heart is home! Train the octopus warrior from the dragon roost");
+Add("bn.chest_ours","فتحت الصندوق! +{0} ذهب +{1} خشب","You opened the chest! +{0} gold +{1} wood");
+Add("bn.chest_theirs","العدو فتح صندوق الكنز!","The enemy opened the treasure chest!");
+Add("bn.middle_pile","الصراع على كومة الوسط العملاقة!","The fight for the giant middle pile!");
+Add("bn.wood_tick","+{0} خشب","+{0} wood");
+Add("bn.iron_tick","+{0} حديد +{1} ذهب","+{0} iron +{1} gold");
+Add("bn.bow_tier","أقواس معدنية! رماتك أقوى","Metal bows! Your archers are stronger");
+Add("bn.armor_tier","درع حديدي مستوى {0}! فرسانك أصلب","Iron armour level {0}! Your knights are tougher");
+Add("bn.castle_tier","القلعة بقت مستوى {0}! طعام وإنتاج أكبر","The castle is level {0}! More food and more output");
+Add("bn.phase2","المرحلة الثانية: حرب شاملة! إنتاج أكبر وكتيبات أكبر","Phase two: total war! More output and bigger battalions");
+Add("bn.phase3","المرحلة الأخيرة: الملحمة! غضب الملك!","The final phase: the saga! The king's wrath!");
+Add("bn.well_ours","استوليت على بئر مانا! +مانا","You took the mana well! +mana");
+Add("bn.well_theirs","العدو استولى على بئر مانا!","The enemy took the mana well!");
+Add("bn.golden_deer","غزال ذهبي ظهر! اللي يصيده يكسب {0} أضعاف","A golden deer appeared! Whoever hunts it earns {0} times as much.");
+Add("bn.magic_storm","عاصفة سحرية! ضرر حضارة السحر زاد","A magic storm! The magic civilization's damage is up");
+Add("bn.king_exposed_ours","انكشف الملك! اقضي عليه واكسب","The king is exposed! Finish him and win");
+Add("bn.king_exposed_theirs","انكشف ملكك! احميه","Your king is exposed! Protect him");
+Add("bn.battalion_cap","الكتيبات كملت {0} — دي السعة القصوى","Battalions are at {0}. That is the maximum.");
+Add("bn.supply_full","الإمداد ممتلئ! ابن مزرعة","Supply is full! Build a farm");
+Add("bn.overtime","وقت إضافي! أول برج يكسب","Overtime! The first tower wins");
+Add("bn.battalion_ready","{0} جاهزة — كتيبة {1} بالقائد قدام","{0} ready. Battalion {1} with the leader in front.");
+Add("bn.army_hungry","جيشك جعان! ابنِ مطبخ واصطاد سمك ولحمة عشان الوجبات","Your army is hungry! Build a cookhouse and hunt fish and meat for meals");
+Add("bn.armor_up","الدروع اتطورت لمستوى {0}! جنودك أصلب","Armour upgraded to level {0}! Your soldiers are tougher");
+Add("bn.sword_up","السيوف اتطورت لمستوى {0}! ضرر أعلى","Swords upgraded to level {0}! More damage");
+Add("bn.bow_up","الأقواس اتطورت لمستوى {0}! رماة أقوى","Bows upgraded to level {0}! Stronger archers");
+Add("bn.shield_up","الدروع الواقية اتطورت لمستوى {0}","Shields upgraded to level {0}");
+Add("bn.garrison_up","الرماة طلعوا البرج! الحامية {0} — مدى البرج {1} أضعاف الرامي","The archers climbed the tower! Garrison {0}. The tower reaches {1} times as far as an archer.");
+Add("bn.garrison_out","الرماة نزلوا من البرج ({0})","The archers came down from the tower ({0})");
+Add("bn.wounded_down","جندي جريح وقع! النقالة في الطريق — {0} ثانية قبل ما يموت","A soldier is down! A stretcher is on the way. {0} seconds before he dies.");
+Add("bn.king_fell_ours","سقطت قاعة العدو! انتصار!","The enemy hall has fallen! Victory!");
+Add("bn.king_fell_theirs","سقطت قاعتك! هزيمة","Your hall has fallen! Defeat");
+Add("bn.tower_down_ours","دمرت برج! +تاج","You destroyed a tower! +crown");
+Add("bn.tower_down_theirs","سقط برجك!","Your tower has fallen!");
+Add("bn.train_bldg_ours","دمرت مبنى تدريب العدو!","You destroyed an enemy training building!");
+Add("bn.train_bldg_theirs","خسرت مبنى تدريب!","You lost a training building!");
+Add("bn.wave","موجة عدو جاية!","An enemy wave is coming!");
+Add("bn.flank","فرسان العدو بيلفوا من الكوبري التاني!","Enemy cavalry are swinging round the other bridge!");
+Add("bn.bleed_out","جندي مات من النزيف قبل ما النقالة توصله","A soldier bled out before the stretcher reached him");
+Add("bn.healed","جندي اتعالج وخرج من المستشفى ورجع لكتيبته","A soldier was healed, left the hospital and rejoined his battalion");
+Add("bn.in_bed","الجريح وصل المستشفى وبيتعالج على السرير","The wounded man reached the hospital and is being treated in a bed");
+Add("bn.beds_full","أسِرّة المستشفى مليانة! طوّر المستشفى","The hospital beds are full! Upgrade the hospital");
+Add("bn.stretcher","النقالة شالت الجريح وفي الطريق للمستشفى","The stretcher picked up the wounded man and is on its way to the hospital");
+Add("bn.channel_done","القناة وصلت للنهر! الماء بيتملى في الخزان","The channel reached the river! The tank is filling");
+Add("bn.fish_tick","+{0} سمك","+{0} fish");
+Add("bn.meal_tick","+{0} وجبة","+{0} meals");
+Add("bn.hunters_attacked","بيهجموا على الصيادين بتوعك!","They are attacking your hunters!");
+Add("bn.king_attacked","الملك تحت الهجوم!","The king is under attack!");
+Add("bn.bldg_attacked","مبنى تحت الهجوم!","A building is under attack!");
+        Add("ui.army_total","الكل: {0}","All: {0}");
+        Add("ui.hero","البطل","Hero");
+        Add("ui.hero_cd","البطل {0}","Hero {0}");
+        Add("ui.hero_ready","قدرة البطل!","Hero power!");
+        // HUD and the army bar
+        Add("hud.map","الخريطة","Map");
+        Add("hud.army","الجيش","Army");
+        Add("hud.trophy","كأس","Cup");
+        Add("hud.battalions","الكتيبات {0}/{1}","Battalions {0}/{1}");
+        Add("hud.subset_title","حرّك جزء من الكتيبة","Move part of the battalion");
+        Add("hud.subset_hint","اختر دول — بعدين المس مكان التحرك","Pick these, then tap where they should move");
+        // civilization select screen
+        Add("civ.how1","دمر قاعة مدينة العدو!","Destroy the enemy town hall!");
+        Add("civ.mode_short","الوضع: ماتش سريع","Mode: fast match");
+        Add("civ.mode_long","الوضع: حرب ملحمية","Mode: epic war");
+        Add("civ.xp","خبرة {0} / {1}","XP {0} of {1}");
+        Add("civ.xp_cards","خبرة {0} / {1}  •  بطاقات فارس: {2}","XP {0} of {1} • knight cards: {2}");
+        Add("civ.card_stats","HP {0} • ضرر {1}\nقوي ضد: {2} • ضعيف ضد: {3}","HP {0} • damage {1}\nStrong vs {2} • Weak vs {3}");
+        Add("civ.level","مستوى {0}","Level {0}");
+        Add("civ.max_level","أقصى مستوى","Max level");
+        Add("civ.upgrade_cost","طور: {0}","Upgrade: {0}");
+        Add("civ.king_stats","الهدف الأخير: محمي لحد ما أبراجك تقع\nHP {0} • ضربة النادي {1}\nقوي ضد: {2} • ضعيف ضد: {3}","The final target: protected until your towers fall\nHP {0} • mace strike {1}\nStrong vs {2} • Weak vs {3}");
+        Add("civ.upgrade_king","طور الملك: {0}","Upgrade the king: {0}");
+        // group 2: login, loading, pause, unlock, placeholders
+        Add("login.hint","سجل دخولك عشان تحفظ تقدمك وفصيلك","Sign in to keep your progress and your faction");
+        Add("login.name_label","اسم القائد","Commander name");
+        Add("login.name_ph","اكتب اسمك","Type your name");
+        Add("login.google","تسجيل الدخول بجوجل","Sign in with Google");
+        Add("login.guest","العب كضيف","Play as a guest");
+        Add("login.saved_local","حسابك وفصيلك بيتحفظوا على جهازك","Your account and faction are saved on this device");
+        Add("load.tagline","النور ضد الظلام .. ابنِ قلعتك ودمّر قاعة مدينة العدو","Light against dark. Build your castle and destroy the enemy town hall.");
+        Add("load.dark","الظلام","Dark");
+        Add("load.light","النور","Light");
+        Add("load.preparing","بنجهز المملكة","Preparing the kingdom");
+        Add("load.tip2","بنبني القلاع والأسوار","Building the castles and walls");
+        Add("load.tip3","بنجهز السفن الحربية","Getting the warships ready");
+        Add("load.tip4","التنانين بتستعد","The dragons are getting ready");
+        Add("load.tip5","جاهز للمعركة","Ready for battle");
+        Add("civ.title","اختر فصيلك","Pick your faction");
+        Add("civ.subtitle","ابنِ قاعدتك، اجمع الذهب والخشب، ودمّر قاعدة العدو","Build your base, gather gold and wood, and destroy the enemy base");
+        Add("unlock.title","جندي جديد!","New soldier!");
+        Add("unlock.body","{0}\n{1}\nقوي ضد: {2}\nضعيف ضد: {3}","{0}\n{1}\nstrong vs: {2}\nweak vs: {3}");
+        Add("ui.back_home","ارجع للرئيسية","Back to home");
+        Add("ui.pause","إيقاف مؤقت","Paused");
+        Add("ui.resume","استئناف","Resume");
+        Add("ui.restart","إعادة المعركة","Restart the battle");
+        Add("ui.home","الرئيسية","Home");
+        Add("shop.title","المتجر","Shop");
+        Add("shop.body","صناديق وعملات وجواهر قريباً!\nالعب واكسب الكؤوس دلوقتي","Chests, coins and gems soon!\nPlay and win cups now");
+        Add("shop.scroll","لفافة","Scroll");
+        Add("shop.owned","عندك: {0}","You own: {0}");
+        Add("shop.split","منهم {0} مجانية النهاردة • {1} في المخزون","{0} free today • {1} in stock");
+        Add("shop.coins","معاك: {0} عملة","You have: {0} coins");
+        Add("shop.price","{0} عملة","{0} coins");
+        Add("shop.buy","اشتري","Buy");
+        Add("shop.bought","لفافة اتضافت، عندك {0}","Scroll bought. You now own {0}");
+        Add("shop.no_coins","عملات مش كفاية، محتاج {0}","Not enough coins. You need {0}");
+        Add("clan.title","الكلان","Clan");
+        Add("clan.body","انضم لكلان واتبرع بالبطاقات\nقريباً في التحديث الجاي","Join a clan and donate cards\nComing in the next update");
+        // group 1a: campaign screen, buildings list, building detail
+        Add("campaign.title","الحملة: حرب النور والظلام","The campaign: the war of light and dark");
+        Add("campaign.done","تمت","Done");
+        Add("campaign.play","العب الآن","Play now");
+        Add("campaign.locked","مقفلة","Locked");
+        Add("ui.back","رجوع","Back");
+        Add("ui.details","التفاصيل","Details");
+        Add("ui.improve","تحسين","Improve");
+        Add("bld.title","المباني","Buildings");
+        Add("bld.body","{0}\n\nالندرة: {1}    العرق: {2}\nالتكلفة: {3}    وقت البناء: {4}\nيحتاج قلعة مستوى: {5}    المستوى: {6}/3","{0}\n\nRarity: {1}    Race: {2}\nCost: {3}    Build time: {4}\nNeeds castle level: {5}    Level: {6}/3");
+        Add("bld.improve_cost","تحسين مقابل {0} عملة","Improve for {0} coins");
+        // building catalogue: names and descriptions, rarity and race vocabulary, and the
+        // cost and time formats. The cost and time are NUMBERS in the table now, formatted
+        // here, because they used to be baked into Arabic strings ("300 ذهب", "8 ث").
+        Add("bld.king.name","قاعة المدينة","Town hall");
+        Add("bld.king.desc","قلب مملكتك. لو وقعت خسرت الحرب. طورها لقلعة أكبر وطعام أكثر.","The heart of your kingdom. If it falls you lose the war. Upgrade it for a bigger castle and more food.");
+        Add("bld.barracks.name","الثكنة","Barracks");
+        Add("bld.barracks.desc","تدرب حامل السيف وكتيبات المشاة.","Trains the swordsman and the infantry battalions.");
+        Add("bld.archery.name","ميدان الرماية","Archery range");
+        Add("bld.archery.desc","يدرب رماة السهام من بعيد.","Trains archers who strike from a distance.");
+        Add("bld.forge.name","حدادة الأقزام","Dwarven forge");
+        Add("bld.forge.desc","فرن متوهج ومدخنة حجرية. تصنع دروع الفرسان من الحديد.","A glowing furnace with a stone chimney. Makes the knights' iron armour.");
+        Add("bld.dragonroost.name","مبنى الخوارق","Dragon roost");
+        Add("bld.dragonroost.desc","عش التنين. لمستنا الخاصة: درّب تنيناً يطير وينفث النار.","The dragon's nest. Train a dragon that flies and breathes fire.");
+        Add("bld.hospital.name","المستشفى","Hospital");
+        Add("bld.hospital.desc","يعالج جنودك القريبين أثناء المعركة.","Heals your nearby soldiers during the battle.");
+        Add("bld.princess.name","برج الرماية","Archery tower");
+        Add("bld.princess.desc","برج دفاعي يرمي السهام على الأعداء.","A defensive tower that shoots arrows at the enemy.");
+        Add("bld.port.name","الميناء الحربي","War port");
+        Add("bld.port.desc","حوض سفن على ضفة النهر. يبني سفناً حربية ترمي من بعيد.","A ship basin on the river bank. Builds warships that fire from a distance.");
+        Add("bld.farm.name","مزرعة الإمداد","Supply farm");
+        Add("bld.farm.desc","تزود طعام الجيش عشان تدرب جنود أكتر.","Feeds the army so you can train more soldiers.");
+        Add("bld.rarity.common","عادي","Common");
+        Add("bld.rarity.rare","نادر","Rare");
+        Add("bld.rarity.legendary","أسطوري","Legendary");
+        Add("bld.race.all","الكل","All");
+        Add("bld.race.light","النور","Light");
+        Add("bld.race.dwarves","الأقزام","Dwarves");
+        Add("bld.cost","{0} ذهب","{0} gold");
+        Add("bld.time","{0} ث","{0}s");
+        Add("bld.none","—","None");
+        Add("ui.scrolls","لفافة ×{0}","Scroll ×{0}");
+        Add("ui.scrolls_out","اللفائف خلصت","No scrolls left");
+        Add("ui.scroll_place","المس مكان اللفافة على الخريطة","Tap where the scroll goes on the map");
+        Add("sel.hp","صحة {0}","HP {0}");
+        Add("sel.construct","بيتبني... {0} ث","Building... {0}s");
+        Add("sel.training","في التدريب ×{0}","Training ×{0}");
+        Add("sel.act.hospital","ادخل المستشفى — شوف الأسِرّة والجرحى","Enter the hospital to see the beds and the wounded");
+        Add("sel.act.waterworks","كبّر خزان الماء • {0} ذهب","Enlarge the water tank • {0} gold");
+        Add("sel.act.port","ابنِ سفينة حربية • {0} ذهب","Build a warship • {0} gold");
+        Add("sel.act.octo","درّب المحارب الأخطبوطي • قلب كريستال","Train the octopus warrior • crystal heart");
+        Add("sel.act.dragon","درّب تنين • {0} ذهب + {1} مانا","Train a dragon • {0} gold + {1} mana");
+        Add("sel.act.dragon_level","التنين بيفتح عند مستوى 2","Dragon opens at roost level 2");
+        Add("sel.act.dragon_one","عندك تنين بالفعل","You already have a dragon");
+        Add("sel.act.hero","استدعِ البطل • {0} ذهب","Summon the hero • {0} gold");
+        Add("sel.act.hutmax","الكوخ أقصى مستوى","The hut is at max level");
+        Add("sel.act.hutup","طور الكوخ • {0} ذهب","Upgrade the hut • {0} gold");
+        Add("sel.act.princess","ابعت رماة للبرج — الحامية {0}/{1}","Send archers to the tower: garrison {0}/{1}");
+        Add("sel.act.release","أنزل الرماة","Bring out");
+        Add("sel.act.forge","طوّر الدروع والأسلحة + درّب منجنيق","Upgrade armour and weapons + train a catapult");
+        Add("sel.act.fishery","الصيادين بيصطادوا سمك من المية","Fishermen catch fish from the water");
+        Add("sel.act.cookhouse","الطباخين بيعملوا وجبات من السمك واللحمة","Cooks make meals from fish and meat");
+        Add("sel.act.goldmine","دخل {0} ذهب/ثانية • عمال {1} • السقف {2}","Income {0} gold/s • workers {1} • cap {2}");
+        Add("sel.act.goldstore","سقف الذهب {0} • المستوى {1}","Gold cap {0} • level {1}");
+        Add("sel.act.train","درّب جنود — اختر النوع والكمية","Train soldiers: pick the type and amount");
+        Add("sel.max","{0} أقصى مستوى","{0} max level");
+        Add("sel.under","تحت الإنشاء • {0} ثانية","Under construction • {0}s");
+        // selection panel: the action messages (OnSelAction). Numbers arrive as slots,
+        // never glued into the sentence, so the word order belongs to each language.
+        Add("sel.msg.water","سعة الماء {0} • التدفق {1}/ث • طوّر من زرار التطوير","Water capacity {0} • flow {1}/s • upgrade it from the upgrade button");
+        Add("sel.msg.port_building","الميناء لسه بيتبني","The port is still under construction");
+        Add("sel.msg.port_gold","محتاج {0} ذهب للسفينة الحربية","You need {0} gold for a warship");
+        Add("sel.msg.roost_building","مبنى الخوارق لسه بيتبني","The dragon roost is still under construction");
+        Add("sel.msg.dragon_cost","محتاج {0} ذهب و{1} مانا للتنين","You need {0} gold and {1} mana for a dragon");
+        Add("sel.msg.dragon_level","مبنى الخوارق لازم يوصل المستوى 2 قبل ما التنين يطلع","The magic roost must reach level 2 before a dragon can be summoned");
+        Add("sel.msg.dragon_one","عندك تنين بالفعل، وواحد بس في المرة","You already have a dragon, one at a time");
+        Add("sel.msg.hero_cost","محتاج {0} ذهب للبطل","You need {0} gold for the hero");
+        Add("sel.msg.hut_gold","ذهب مش كفاية لتطوير الكوخ!","Not enough gold to upgrade the hut!");
+        Add("sel.msg.tower_full","البرج مليان رماة ({0}) — طوّره لزيادة السعة","The tower is full of archers ({0}). Upgrade it to hold more.");
+        Add("sel.msg.no_archers","مفيش رماة فاضيين — درّب رماة الأول وبعتهم البرج","No spare archers: train archers first, then send them to the tower");
+        Add("sel.upgrade","طوّر {0} لمستوى {1} • {2} ذهب • {3} ثانية","Upgrade {0} to level {1} • {2} gold • {3}s");
+        Add("sel.hut_spy","ابعت جاسوس يسرق قلب الكريستال • {0} ذهب","Send a spy to steal the crystal heart • {0} gold");
+        Add("sel.hearts","قلوب كريستال: {0} • أخطبوطي: {1}/{2}","Crystal hearts: {0} • octopus: {1}/{2}");
+        Add("sel.castle_max","القلعة مستوى {0} (الأقصى)","Castle level {0} (max)");
+        Add("sel.castle_up","طور القلعة لمستوى {0} • {1}","Upgrade the castle to level {0} • {1}");
+        Add("cost.castle1","{0} ذهب + {1} خشب","{0} gold + {1} wood");
+        Add("cost.castle2","{0} ذهب + {1} خشب","{0} gold + {1} wood");
+
+        Add("b.sawmill","منشرة","Sawmill");
+        Add("b.hunterhut","صيادين","Hunters");
+        Add("b.fishery","مزرعة سمك","Fishery");
+        Add("b.cookhouse","مطبخ","Kitchen");
+        Add("b.dragonroost","خوارق","Magic Roost");
+        // group 3b: the unit table. Names, buildings, roles and the strong/weak line for all
+        // ten units. These used to live as Arabic inside UnitDef, which meant the training card,
+        // the unlock screen and every banner that names a unit could not be translated.
+        Add("unit.swordsman.name","حامل السيف","Swordsman");
+        Add("unit.swordsman.bldg","الثكنة","Barracks");
+        Add("unit.swordsman.role","كتيبة سريعة","Fast battalion");
+        Add("unit.swordsman.strong","المباني والأبراج","Buildings and towers");
+        Add("unit.swordsman.weak","السحر الجماعي","Area magic");
+        Add("unit.archer.name","رامي سهام","Archer");
+        Add("unit.archer.bldg","ميدان الرماية","Archery range");
+        Add("unit.archer.role","قناصة من بعيد","Long-range sniper");
+        Add("unit.archer.strong","الوحدات والأبراج","Units and towers");
+        Add("unit.archer.weak","الهجوم القريب","Close attacks");
+        Add("unit.knight.name","القزم الحداد","Dwarf smith");
+        Add("unit.knight.bldg","ورشة الأقزام","Dwarven workshop");
+        Add("unit.knight.role","دبابة مدرعة","Armoured tank");
+        Add("unit.knight.strong","أبراج الرماية والسحر","Archery and magic towers");
+        Add("unit.knight.weak","الكتيبة السريعة","The fast battalion");
+        Add("unit.cavalry.name","فارس الخيل","Horseman");
+        Add("unit.cavalry.bldg","قاعة الفرسان","Knights' hall");
+        Add("unit.cavalry.role","هجوم خاطف بالرمح","Lightning lance charge");
+        Add("unit.cavalry.strong","الرماة والسحرة","Archers and mages");
+        Add("unit.cavalry.weak","الأقزام المدرعون","Armoured dwarves");
+        Add("unit.catapult.name","المنجنيق","Catapult");
+        Add("unit.catapult.bldg","الحدادة","Forge");
+        Add("unit.catapult.role","حصار بعيد المدى","Long-range siege");
+        Add("unit.catapult.strong","المباني والأبراج","Buildings and towers");
+        Add("unit.catapult.weak","الفرسان","Cavalry");
+        Add("unit.firemage.name","ساحر الظلام","Dark mage");
+        Add("unit.firemage.bldg","كنيسة الظلام","Church of Darkness");
+        Add("unit.firemage.role","انفجار جماعي","Area blast");
+        Add("unit.firemage.strong","الكتيبات المتجمعة","Clustered battalions");
+        Add("unit.firemage.weak","الفرسان","Cavalry");
+        Add("unit.magicarcher.name","رامي الجوبلن","Goblin archer");
+        Add("unit.magicarcher.bldg","ميدان الجوبلن","Goblin range");
+        Add("unit.magicarcher.role","سهام سحرية","Magic arrows");
+        Add("unit.magicarcher.strong","الوحدات والأبراج","Units and towers");
+        Add("unit.magicarcher.weak","الهجوم القريب","Close attacks");
+        Add("unit.shadowknight.name","محارب الأورك","Orc warrior");
+        Add("unit.shadowknight.bldg","ثكنة الأورك","Orc barracks");
+        Add("unit.shadowknight.role","دبابة بدرع طاقة","Energy-shield tank");
+        Add("unit.shadowknight.strong","أبراج الرماية","Archery towers");
+        Add("unit.shadowknight.weak","الكتيبة السريعة","The fast battalion");
+        Add("unit.darkcavalry.name","فارس الظلام","Dark horseman");
+        Add("unit.darkcavalry.bldg","ثكنة الأورك","Orc barracks");
+        Add("unit.darkcavalry.role","حصان أسود بقرون","Horned black horse");
+        Add("unit.darkcavalry.strong","الرماة والسحرة","Archers and mages");
+        Add("unit.darkcavalry.weak","الأقزام المدرعون","Armoured dwarves");
+        Add("unit.darkcatapult.name","منجنيق الظلام","Dark catapult");
+        Add("unit.darkcatapult.bldg","الحدادة","Forge");
+        Add("unit.darkcatapult.role","حصار بعيد المدى","Long-range siege");
+        Add("unit.darkcatapult.strong","المباني والأبراج","Buildings and towers");
+        Add("unit.darkcatapult.weak","الفرسان","Cavalry");
+        Add("hud.subset_of","حرّك جزء من كتيبة {0} ({1})","Move part of the {0} battalion ({1})");
+        // group 4a: result screen, cards, civ picker, hero, hospital interior, level up, events
+        Add("res.title","النتيجة","Result");
+        Add("res.again","العب تاني","Play again");
+        Add("cards.title","جنودك","Your soldiers");
+        Add("cards.hero","البطل","Hero");
+        Add("civ.pick","اختر","Pick");
+        Add("civ.light_title","النور","Light");
+        Add("civ.light_desc","حامل السيف • رامية إلف • قزم حداد. بطل ملك وتنين أزرق. قوة ودرع وصحة عالية.","Swordsman • elf archer • dwarf smith. A king hero and a blue dragon. Strength, armour and high health.");
+        Add("civ.dark_title","الظلام","Dark");
+        Add("civ.dark_desc","محارب أورك • رامي جوبلن • ساحر ظلام. بطل أورك وتنين عظمي. ضرر ناري ووحشية.","Orc warrior • goblin archer • dark mage. An orc hero and a skeletal dragon. Fire damage and savagery.");
+        Add("civ.computer_note","الكمبيوتر هيلعب بالفصيل التاني — واختيارك بيتحفظ","The computer plays the other faction. Your choice is saved.");
+        // v3.9 Muse: Adam's spec makes the faction permanent. Both notes stay on screen: one says
+        // who plays the other side, the other says the choice cannot be changed. The two strings
+        // are Muse's, verbatim; nothing here was translated or reworded.
+        Add("civ.permanent_note","اختيار الفصيل نهائي ومش هيتغير بعد كده","Your faction choice is permanent");
+        Add("unlock.continue","متابعة","Continue");
+        Add("hero.no_hall","استدعِ البطل من قاعة المدينة الأول","Summon the hero from the town hall first");
+        Add("hero.charging","قدرة البطل لسه بتشحن","The hero's power is still charging");
+        Add("hero.cast","قدرة البطل: نور الشفاء والغضب!","Hero power: light of healing and wrath!");
+        Add("hosp.title","داخل المستشفى","Inside the hospital");
+        Add("hosp.sub","الجرحى على الأسِرّة بيتعالجوا — اللي يخف بيخرج ويرجع لكتيبته","The wounded are treated in the beds. Whoever heals leaves and rejoins his battalion.");
+        Add("hosp.close","اقفل وارجع للمعركة","Close and return to the battle");
+        Add("hosp.bed_free","سرير فاضي","Empty bed");
+        Add("lvl.title","مستوى جديد!","New level!");
+        Add("lvl.card","بطاقة تطوير الفارس الخاص\nطور فارسك مجاناً من صفحة البطاقات","A knight upgrade card. Upgrade your knight for free from the cards page.");
+        Add("lvl.coin","عملة ذهبية","Gold coin");
+        Add("lvl.claim","استلم الجائزة","Claim the reward");
+        Add("ev.title","الفعاليات","Events");
+        Add("ev.reward_card","الجائزة: بطاقة تطوير الفارس الخاص","Reward: a knight upgrade card");
+        Add("ev.reward_coin","الجائزة: {0} عملة","Reward: {0} coins");
+        Add("ev.claimed","تم الاستلام","Claimed");
+        Add("ev.ready","استلم!","Claim!");
+        Add("ev.early","لسه بدري","Not yet");
+        Add("lvl.title_n","مستوى جديد! {0}","New level! {0}");
+        Add("up.busy","المبنى تحت الإنشاء — استنى لما يخلص","The building is still going up. Wait for it to finish.");
+        Add("up.max","{0} أقصى مستوى","{0} is at its top level.");
+        Add("up.nogold","محتاج {0} ذهب لتطوير {1}","You need {0} gold to upgrade {1}");
+        Add("up.start","{0} بيتطور لمستوى {1} • {2} ثانية","{0} is upgrading to level {1} • {2} seconds");
+        Add("spy.sent","الجاسوس في طريقه لقلب كريستال العدو... خلي بالك لا ينكشف","The spy is on his way to the enemy's crystal... Keep him from being seen.");
+        Add("spy.nogold","محتاج {0} ذهب للجاسوس","The spy needs {0} gold");
+        Add("castle.max","القلعة أقصى مستوى","The castle is at its top level.");
+        Add("castle.cost","محتاج {0} ذهب و{1} خشب","You need {0} gold and {1} wood");
+        Add("castle.none","مفيش قلعة","No castle");
+        Add("castle.busy","القلعة تحت الإنشاء","The castle is still going up");
+        Add("castle.start","القلعة بتتطور لمستوى {0} • {1} ثانية","The castle is upgrading to level {0} • {1} seconds");
+        Add("hosp.head","داخل المستشفى — مستوى {0} • أسِرّة مشغولة {1}/{2}","Inside the hospital. Level {0} • beds in use {1}/{2}");
+        Add("hosp.bed","{0} — بيخف {1}%","{0} • healing {1}%");
+        Add("res.win_reward","+{0} كأس   •   +{1} عملة","+{0} cups • +{1} coins");
+        Add("res.lose_reward","-{0} كأس   •   +{1} عملة","-{0} cups • +{1} coins");
+        Add("res.flat_reward","+{0} عملة","+{0} coins");
+        Add("res.crowns","تيجانك {0} • تيجان العدو {1}","Your crowns {0} • enemy crowns {1}");
+        Add("res.cups_split","كؤوس: الأساس {0} • المدة {1}","Cups: base {0} • time {1}");
+        Add("bld.cap","وصلت للحد الأقصى {0} مبنى","You have reached the limit of {0} buildings");
+        Add("bld.cap_type","وصلت للحد الأقصى {0}: {1}","You have reached the limit of {0}: {1}");
+        Add("bld.channel","العمال بيحفروا قناة من محطة الماء للنهر...","Workers are digging a channel from the water works to the river.");
+        Add("bld.noelixir","عملات مش كفاية للبناء!","Not enough coins to build!");
+        Add("bld.tap_ground","المس أرضك عشان تبني هنا","Tap your own ground to build here");
+        Add("bld.river","محطة الماء لازم تكون قريبة من النهر عشان العمال يحفروا القناة","The water works must be near the river so the workers can dig the channel");
+        Add("bld.bad_spot","مينفعش تبني هنا! لا في أرض العدو ولا في المية — ابنِ في أرضك","You cannot build here. Not on enemy ground, not in the water. Build on your own ground.");
+        Add("bld.meteor","لفافة النار!","Fire scroll!");
+        Add("sel.units","مختار: {0} جندي — المس مكان للتحرك في تشكيل، أو عدو للهجوم","Selected: {0} soldiers. Tap a place to move in formation, or an enemy to attack.");
+        Add("sub.count","هيتحرك {0} جندي من الكتيبة — الباقي يفضل مكانه","{0} soldiers will move from the battalion. The rest stay put.");
+        Add("alert.tap","{0}  (المس للذهاب)","{0} (tap to go)");
+        Add("card.new_battalion","كتيبة جديدة","New battalion");
+        Add("lvl.coin_n","+{0} عملة ذهبية","+{0} gold coins");
+        Add("time.days","باقي {0} يوم و{1} ساعة","{0} days and {1} hours left");
+        Add("time.hours","باقي {0} ساعة و{1} دقيقة","{0} hours and {1} minutes left");
+        Add("home.tab.scrolls","اللفائف","Scrolls");
+        Add("home.tab.buildings","المباني","Buildings");
+        Add("home.tab.heroes","الأبطال","Heroes");
+        Add("home.tab.units","الجنود","Soldiers");
+        Add("home.tab.home","الرئيسية","Home");
+        Add("home.chip","الساحة 1 : قرية التدريب","Arena 1: training village");
+        Add("home.play","العب","Play");
+        Add("home.vs_computer","ضد الكمبيوتر","Against the computer");
+        Add("home.campaign","الحملة","Campaign");
+        Add("home.campaign_sub","10 مراحل ضد الظلام","10 stages against the Dark");
+        Add("home.change_civ","غير الفصيل","Change faction");
+        Add("home.chest","صندوق","Chest");
+        Add("home.chest_ready","جاهز!","Ready!");
+        Add("home.chest_empty","فارغ","Empty");
+        Add("start.banner","ابدأ بالقلعة والعمال — ابنِ مبانيك ودمر قاعة العدو!","Start with the castle and the workers. Build your buildings and destroy the enemy hall.");
+        Add("err.prefix","خطأ: {0}","Error: {0}");
+        Add("detail.body","{0}\n\nقوي ضد: {1}\nضعيف ضد: {2}\n\nصحة {3}   ضرر {4}   مدى {5}\nتكلفة {6} ذهب   وقت تدريب {7} ث\nيُنتج في: {8}   كتيبة ×{9}","{0}\n\nStrong vs: {1}\nWeak vs: {2}\n\nHP {3} • damage {4} • range {5}\nCost {6} gold • training time {7} s\nProduced in: {8} • battalion of {9}");
+        Add("ev.wins.title","تحدي الانتصارات","Win streak challenge");
+        Add("ev.wins.desc","اكسب {0} ماتشات","Win {0} matches");
+        Add("ev.towers.title","محطم الأبراج","Tower breaker");
+        Add("ev.towers.desc","دمّر {0} أبراج أميرات","Destroy {0} princess towers");
+        Add("ev.king.title","قاتل الملوك","King slayer");
+        Add("ev.king.desc","اقضي على ملك العدو مرة","Kill the enemy king once");
+        Add("ev.train.title","جيش عظيم","Great army");
+        Add("ev.train.desc","درب {0} جندي","Train {0} soldiers");
+        Add("arena.green","مملكة الخضرة","Green kingdom");
+        Add("arena.desert","الصحراء الذهبية","Golden desert");
+        Add("arena.snow","قمة الثلج","Snow peak");
+        Add("arena.magic","أرض السحر","Land of magic");
+        Add("stage.1","بوابة الفجر","Dawn gate");
+        Add("stage.2","غابة الهمس","Whispering forest");
+        Add("stage.3","جسر النهرين","Bridge of two rivers");
+        Add("stage.4","مناجم الحديد","Iron mines");
+        Add("stage.5","برج الرماد","Tower of ash");
+        Add("stage.6","وادي الظلال","Valley of shadows");
+        Add("stage.7","حصن العظام","Fortress of bones");
+        Add("stage.8","بحيرة المانا","Mana lake");
+        Add("stage.9","قلعة الليل","Night castle");
+        Add("stage.10","عرش التنين","Dragon throne");
+        Add("bld.knighthall.name","ورشة الأقزام","Dwarven workshop");
+        Add("bld.knighthall.desc","المكان اللي بيتدرّب فيه القزم الحداد. المبنى الوحيد اللي بيدرّبه.","Where the dwarf smith is trained. The only building that trains him.");
+        Add("bld.goldstore.name","مخزن الذهب","Gold store");
+        Add("bld.goldstore.desc","بيرفع سقف الذهب اللي تقدر تحمله. ابنيه قبل ما المعدّنين يملاوا السقف.","Raises how much gold you can hold. Build one before your miners fill the cap.");
+        Add("bld.goldmine.name","منجم الذهب","Gold mine");
+        Add("bld.goldmine.desc","المعدّنين بيطلعوا الذهب من الصخر. الدخل بيفضل يجي من غير ما عامل يمشي ويرجع.","Miners dig gold straight from the rock. The income keeps coming without a worker walking back.");
+        Add("bld.meatstore.name","مخزن اللحمة","Meat store");
+        Add("bld.meatstore.desc","بيخزّن اللحمة اللي الصيادين بيجيبوها، فمش بتضيع.","Stores the meat your hunters bring in, so it does not go to waste.");
+        Add("bld.waterworks.name","محطة الماء","Water works");
+        Add("bld.waterworks.desc","بتحفر القناة للنهر وبتملا الخزان. الجيش بيشرب منها.","Digs the channel to the river and fills the tank. Your army drinks from it.");
+        Add("bld.sawmill.name","المنشرة","Sawmill");
+        Add("bld.sawmill.desc","الحطّابين بيقطعوا أسرع والخشب بيتكوّم هنا.","Your lumberjacks cut faster and the wood stacks here.");
+        Add("bld.hunterhut.name","كوخ الصياد","Hunter's hut");
+        Add("bld.hunterhut.desc","الصيادين بيشتغلوا من الكوخ بدل القلعة. طوّره وهيجيبوا أكتر.","The hunters work from the hut instead of the castle. Upgrade it and they bring in more.");
+        Add("bld.fishery.name","مصايد السمك","Fishery");
+        Add("bld.fishery.desc","الصيادين بيصطادوا سمك من النهر وبيوصلوه للمطبخ.","Fishermen catch fish from the river and bring it to the cookhouse.");
+        Add("bld.cookhouse.name","المطبخ","Cookhouse");
+        Add("bld.cookhouse.desc","الطبّاخين بيحوّلوا السمك واللحمة لوجبات. مفيش وجبات، مفيش جيش.","Cooks turn fish and meat into meals. No meals, no army.");
+        Add("unit.king.strong","المشاة والفرسان","Infantry and cavalry");
+        Add("unit.king.weak","أبراج الرماية والرماة","Archery towers and archers");
+        Add("sel.water_max","الخزان أقصى مستوى","The water tank is at its top level");
+        Add("stat.attack","هجوم {0}","ATK {0}");
+        Add("stat.range","مدى {0}","RNG {0}");
+        Add("stat.speed","سرعة {0}","SPD {0}");
+        Add("stat.health","صحة {0}","HP {0}");
+        Add("card.counters","قوي: {0} • ضعيف: {1}","Strong: {0} • Weak: {1}");
+        Add("cards.back","رجوع","Back");
+        Add("bld.page_prev","السابق","Previous");
+        Add("bld.page_next","التالي","Next");
+        Add("bld.page","{0}/{1}","{0}/{1}");
+    }
+    static void Add(string key,string ar,string en){ table[key]=new[]{ar,en}; }
+
+    public static void SetLang(string l)
+    {
+        Ensure();
+        if(l!=Ar&&l!=En) return;
+        lang=l;
+        PlayerPrefs.SetString("lang",l);
+        PlayerPrefs.Save();
+        logged.Clear(); // a new language starts a fresh missing-key report
+    }
+
+    public static string T(string key)
+    {
+        Ensure();
+        string[] v;
+        if(table.TryGetValue(key,out v)){
+            string s=Rtl?v[0]:v[1];
+            if(!string.IsNullOrEmpty(s)) return s;
+        }
+        if(logged.Add(key+"/"+lang))
+            Debug.LogWarning("LOC MISSING: '"+key+"' has no value in '"+lang+"'");
+        return "["+key+"]"; // visible on screen, never the other language
+    }
+
+    // templates: the value goes in the slot, the sentence structure comes from the table
+    public static string T(string key, params object[] args)
+    {
+        string pattern=T(key);
+        // Adam: Western digits 0-9 in both languages. A phone set to Arabic would
+        // otherwise format 250 as ٢٥٠ inside the template.
+        try { return string.Format(System.Globalization.CultureInfo.InvariantCulture,pattern,args); }
+        catch(System.Exception e){
+            // A template whose slot count no longer matches its arguments is a
+            // broken translation, not a broken screen: log it with the key and the
+            // pattern, once per key and language, the same way a missing key is
+            // logged. The pattern is still returned so the screen shows words.
+            if(badTemplates.Add(key+"/"+lang))
+                Debug.LogError("LOC TEMPLATE: '"+key+"' in '"+lang+"' does not match its arguments ("+e.GetType().Name+") pattern: "+pattern);
+            return pattern;
+        }
+    }
+    static readonly System.Collections.Generic.HashSet<string> badTemplates=
+        new System.Collections.Generic.HashSet<string>();
+
+    // Arabic shaping only in Arabic mode, and English text is never shaped
+    public static string Shape(string s)
+    {
+        if(string.IsNullOrEmpty(s)) return s;
+        return Rtl?ArabicShaper.Shape(s):s;
+    }
+}
