@@ -8125,10 +8125,14 @@ public static class PreviewRenderer
             }
         }
         if(cardMode&&model!=null){
+            // Instinct 189700: NO enabled filter. The preview frames the whole geometry, not the
+            // active LOD, and skipping disabled renderers left mbc null for whole model families:
+            // the fit block is inside if(mbc!=null), so it was skipped silently, no [TK] line was
+            // printed, and the model rendered at authored scale - a 10-40 m building in a 2 m
+            // frame fills every pixel (h=w=ground=100 on 27 cards and all 18 buildings).
             System.Func<Bounds?> measureC=()=>{
                 Bounds? acc=null;
                 foreach(var r in model.GetComponentsInChildren<Renderer>(true)){
-                    if(!r.enabled) continue;
                     r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
                     r.receiveShadows=false;
                     if(acc==null) acc=r.bounds; else { var b=acc.Value; b.Encapsulate(r.bounds); acc=b; }
@@ -8136,6 +8140,10 @@ public static class PreviewRenderer
                 return acc;
             };
             var mbc=measureC();
+            if(mbc==null){
+                Debug.LogWarning("[TK] card fit: no renderer on "+modelName+
+                    " - rendered at authored scale, no fit applied");
+            }
             if(mbc!=null){
                 // Projected extents under the 12-degree camera: right is
                 // world X (camera sits on -Z), up is tilted by 12 degrees.
