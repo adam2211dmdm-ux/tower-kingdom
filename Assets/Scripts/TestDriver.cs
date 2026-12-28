@@ -3572,6 +3572,15 @@ public class TestDriver : MonoBehaviour
                 inst.SetFreeze(0.5f/6f); yield return null; Capture("fx-swordhit-frame1-flash");
                 inst.SetFreeze(1.5f/6f); yield return null; Capture("fx-swordhit-frame2-peak");
                 inst.SetFreeze(5.5f/6f); yield return null; Capture("fx-swordhit-frame6-end");
+                // and the same frame from the real gameplay camera, nothing adjusted: does a player
+                // read it where the player actually sees it (Kesho, 2026-12-28)
+                game.camOverride=false;
+                game.SnapCamForTest(1.0f,p.x,p.z);
+                yield return new WaitForSeconds(0.2f);
+                inst.SetFreeze(1.5f/6f);
+                Debug.Log("[TKSFX] gameplay camera "+Vector3.Distance(game.Cam.transform.position,p).ToString("F1")+
+                          " m from the effect, span "+ScreenSpanPx(wb).ToString("F0")+" px");
+                yield return null; Capture("fx-swordhit-gameplay-camera");
                 inst.Stop();
             }
             // ===== hit flash v3 (Echo, approved 191389): the flash the sword hit plays now =====
@@ -3617,6 +3626,13 @@ public class TestDriver : MonoBehaviour
                     hf.SetFreeze(1.5f/10f); yield return null; Capture("fx-hitflash-frame2-peak");
                     hf.SetFreeze(5.5f/10f); yield return null; Capture("fx-hitflash-frame6");
                     hf.SetFreeze(9.5f/10f); yield return null; Capture("fx-hitflash-frame10-end");
+                    game.camOverride=false;
+                    game.SnapCamForTest(1.0f,p.x,p.z);
+                    yield return new WaitForSeconds(0.2f);
+                    hf.SetFreeze(1.5f/10f);
+                    Debug.Log("[TKHFX] gameplay camera "+Vector3.Distance(game.Cam.transform.position,p).ToString("F1")+
+                              " m from the effect, span "+ScreenSpanPx(hb).ToString("F0")+" px");
+                    yield return null; Capture("fx-hitflash-gameplay-camera");
                     hf.Stop();
                 }
                 var hf1=HitFlashFx.Spawn(p,10f,0.5f);            // LOD1 by distance
@@ -3728,17 +3744,31 @@ public class TestDriver : MonoBehaviour
                 // the biggest five objects, so "the extra comes from scenery inside the asset" is a
                 // list of names and sizes rather than a guess
                 if(mk[mi]=="port"||mk[mi]=="goldmine"||mk[mi]=="knighthall"){
-                    var objs=new List<System.Tuple<float,string>>();
+                    // name, size, and how far it sits from the entity: a child left near the world
+                    // origin stretches the AABB without being part of the building, and its offset
+                    // is what gives it away (Kesho's hypothesis, 2026-12-28)
+                    var objs=new List<System.Tuple<float,string,float,float>>();
                     foreach(var r in mroot.GetComponentsInChildren<Renderer>(true)){
                         if(r==null) continue;
                         var rb=r.bounds.size;
-                        objs.Add(System.Tuple.Create(Mathf.Max(rb.x,Mathf.Max(rb.y,rb.z)),r.gameObject.name));
+                        Vector3 off=r.bounds.center-me.transform.position;
+                        objs.Add(System.Tuple.Create(Mathf.Max(rb.x,Mathf.Max(rb.y,rb.z)),r.gameObject.name,
+                                                     off.y,new Vector2(off.x,off.z).magnitude));
                     }
                     objs.Sort((x,y)=>y.Item1.CompareTo(x.Item1));
                     string top="";
                     for(int k=0;k<Mathf.Min(5,objs.Count);k++)
-                        top+=(k>0?", ":"")+objs[k].Item2+" "+objs[k].Item1.ToString("F2")+"m";
+                        top+=(k>0?", ":"")+objs[k].Item2+" "+objs[k].Item1.ToString("F2")+"m"+
+                             " (dy="+objs[k].Item3.ToString("+0.0;-0.0;0.0")+", dxz="+objs[k].Item4.ToString("0.0")+")";
                     Debug.Log("[TKMODEL] "+mk[mi]+" biggest objects: "+top);
+                    // the single object that reaches highest is the one that decides the height
+                    float topY=-999f; string topName="none";
+                    foreach(var r in mroot.GetComponentsInChildren<Renderer>(true)){
+                        if(r==null) continue;
+                        if(r.bounds.max.y>topY){ topY=r.bounds.max.y; topName=r.gameObject.name; }
+                    }
+                    Debug.Log("[TKMODEL] "+mk[mi]+" highest object: "+topName+" reaches y="+topY.ToString("F2")+
+                              " ("+(topY-me.transform.position.y).ToString("F2")+" m above the entity)");
                 }
                 float mSize=Mathf.Max(mXm,Mathf.Max(mHm,mZm));
                 float mDist=Mathf.Max(6f,mSize*1.15f+2f);
