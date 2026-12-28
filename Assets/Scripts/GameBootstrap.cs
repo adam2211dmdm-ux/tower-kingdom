@@ -1365,7 +1365,11 @@ public class GameBootstrap : MonoBehaviour
             // 188979: RiverHalf is 8.7, so a draw with 7<|z|<8.7 stood in the water
             // at the bank. Push only that band out onto the bank; every other tree
             // keeps its exact position and the rng sequence is untouched.
-            if(Mathf.Abs(z)<BattleManager.RiverHalf+1.8f) z=(z>=0f?1f:-1f)*(BattleManager.RiverHalf+1.8f+(Mathf.Abs(x)%1.3f));
+            // Instinct 1897xx (rivermouth proof, 13 decor in the band): 1.8 cleared the
+            // TRUNK and left the canopy over the water - first offender pine_tree_bark_dark
+            // at z -10.7. The forest scatter already uses 4.4 for exactly this reason, so
+            // this one does too: trunk AND canopy clear of the channel, sequence untouched.
+            if(Mathf.Abs(z)<BattleManager.RiverHalf+4.4f) z=(z>=0f?1f:-1f)*(BattleManager.RiverHalf+4.4f+(Mathf.Abs(x)%1.3f));
             var decorTree=Models.Spawn(trees[rng.Next(trees.Length)],world,new Vector3(x,0,z),(float)rng.NextDouble()*360f,1.0f);
             DarkenVegetation(decorTree,z);
             RegisterTree(decorTree,1.0f);
@@ -1374,7 +1378,7 @@ public class GameBootstrap : MonoBehaviour
             float side = rng.NextDouble()<0.5?-1:1;
             float z=-(BattleManager.MapHalfZ-5f)+(float)rng.NextDouble()*(BattleManager.MapHalfZ-5f)*2f; if(Mathf.Abs(z)<7f) continue;
             float rx=side*(BattleManager.MapHalfX-7f+(float)rng.NextDouble()*4f);
-            if(Mathf.Abs(z)<BattleManager.RiverHalf+1.8f) z=(z>=0f?1f:-1f)*(BattleManager.RiverHalf+1.8f+(Mathf.Abs(rx)%1.3f)); // 188979: 7<|z|<8.7 stood in the water; push that band to the bank, sequence untouched
+            if(Mathf.Abs(z)<BattleManager.RiverHalf+4.4f) z=(z>=0f?1f:-1f)*(BattleManager.RiverHalf+4.4f+(Mathf.Abs(rx)%1.3f)); // 188979 + 1897xx: trunk AND canopy clear of the channel, same 4.4 the forest scatter uses, sequence untouched
             RegisterRock(Models.Spawn(rng.NextDouble()<0.5?"rock_detailed_a":"rock_detailed_b",world,
                 new Vector3(rx,0,z),(float)rng.NextDouble()*360f,0.9f),0.9f);
             if(battle!=null) battle.AddObstacle(new Vector3(rx,0,z),1.05f);

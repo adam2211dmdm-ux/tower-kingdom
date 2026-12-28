@@ -1165,6 +1165,25 @@ public class TestDriver : MonoBehaviour
                     if (firstOn == "-") firstOn = btn.gameObject.name;
                 }
             }
+            // Instinct 1897xx: the scan above came back buttonsTried=0 - the battle HUD's
+            // controls are not Button components on an active overlay canvas at that moment -
+            // so the check proved nothing. Probe the controls that must be there by name too.
+            foreach (var nm in new[]{"BuildMenuButton","PauseButton"}) {
+                var pgo = GameObject.Find(nm);
+                if (pgo == null || !pgo.activeInHierarchy) continue;
+                var prt = pgo.transform as RectTransform;
+                if (prt == null) continue;
+                var pcv = pgo.GetComponentInParent<Canvas>();
+                Camera puiCam = (pcv != null && pcv.renderMode != RenderMode.ScreenSpaceOverlay)
+                    ? pcv.worldCamera : null;
+                Vector2 psp = RectTransformUtility.WorldToScreenPoint(puiCam, prt.TransformPoint(prt.rect.center));
+                if (psp.x < 0f || psp.y < 0f || psp.x > Screen.width || psp.y > Screen.height) continue;
+                tried++;
+                if (game.TouchOnControlForTest(psp)) {
+                    onCtl++;
+                    if (firstOn == "-") firstOn = nm;
+                }
+            }
             bool centreFree = !game.TouchOnControlForTest(
                 new Vector2(Screen.width * 0.5f, Screen.height * 0.5f));
             Debug.Log("[TKPROOF31] " + (onCtl >= 1 && centreFree ? "PASS" : "FAIL") +
@@ -1256,13 +1275,9 @@ public class TestDriver : MonoBehaviour
                 bool bdOn = game.CurrentScreen == "buildingdetail";
                 var bdBack = GameObject.Find("BuildingBack");
                 bool bdBackOn = bdBack != null && bdBack.activeInHierarchy;
-                var bdImp = GameObject.Find("BuildingImprove");
-                var bdImpTxt = bdImp != null ? bdImp.GetComponentInChildren<Text>() : null;
-                string bdImpStr = bdImpTxt != null ? bdImpTxt.text : "";
-                // The Text holds ArabicShaper.Shape output (presentation forms), so a logical-order
-                // "ذهب" can never match it and bdCoins stayed false while every printed flag was true.
-                // Compare against the shaped form; "gold" still covers the English string.
-                bool bdCoins = bdImpStr.Contains("gold") || bdImpStr.Contains(ArabicShaper.Shape("ذهب")); // Instinct 189189: currency name ذهب/gold
+                // Instinct 1897xx (Kesho): building meta upgrades are gone - a building has no
+                // out-of-match level and no Improve button - so the checks that read
+                // "Improve for X gold" out of that button are deleted, not repaired.
                 // 189001: preview frame must not overlap the info panel,
                 // and the body text must fit its box (SetText refit).
                 var bdRoot = GameObject.Find("BuildingDetail");
@@ -1307,23 +1322,18 @@ public class TestDriver : MonoBehaviour
                 // sits at 610-(70+48)=492. Asserted from the live
                 // rects so a future move that really does overflow
                 // or cover the button fails here instead of on Adam.
-                var bdImpRt = bdImp != null ? bdImp.transform as RectTransform : null;
                 float bdBodyTop = bdBodyTxt != null
                     ? -bdBodyTxt.rectTransform.anchoredPosition.y - bdBodyTxt.rectTransform.sizeDelta.y / 2f : -1f;
                 float bdBodyBottom = bdBodyTxt != null
                     ? -bdBodyTxt.rectTransform.anchoredPosition.y + bdBodyTxt.rectTransform.sizeDelta.y / 2f : -1f;
-                float bdImpTop = (bdImpRt != null && bdInfo != null)
-                    ? bdInfo.sizeDelta.y - (bdImpRt.anchoredPosition.y + bdImpRt.sizeDelta.y / 2f) : -1f;
-                bool bdBodyInside = bdBodyTxt != null && bdInfo != null && bdImpRt != null &&
-                    bdBodyTop >= -0.5f && bdBodyBottom <= bdInfo.sizeDelta.y + 0.5f &&
-                    bdBodyBottom <= bdImpTop + 0.5f;
-                Debug.Log("[TKPROOF31] " + (bdOn && bdBackOn && bdCoins && bdNoOverlap && bdBackEnd && bdFits && bdBodyInside ? "PASS" : "FAIL") +
+                bool bdBodyInside = bdBodyTxt != null && bdInfo != null &&
+                    bdBodyTop >= -0.5f && bdBodyBottom <= bdInfo.sizeDelta.y + 0.5f;
+                Debug.Log("[TKPROOF31] " + (bdOn && bdBackOn && bdNoOverlap && bdBackEnd && bdFits && bdBodyInside ? "PASS" : "FAIL") +
                     " detail-frame " + bdKind + " noOverlap=" + bdNoOverlap + " backEnd=" + bdBackEnd + " bodyFits=" + bdFits +
                     " bodyInside=" + bdBodyInside + " body=" + bdBodyTop.ToString("F0") + ".." + bdBodyBottom.ToString("F0") +
-                    " improveTop=" + bdImpTop.ToString("F0") + " panelH=" + (bdInfo != null ? bdInfo.sizeDelta.y.ToString("F0") : "?") + " ");
-                Debug.Log("[TKPROOF31] " + (bdOn && bdBackOn && bdCoins ? "PASS" : "FAIL") +
-                    " detail " + bdKind + " screen=" + game.CurrentScreen +
-                    " back=" + bdBackOn + " improveText=\"" + bdImpStr + "\"");
+                    " panelH=" + (bdInfo != null ? bdInfo.sizeDelta.y.ToString("F0") : "?") + " ");
+                Debug.Log("[TKPROOF31] " + (bdOn && bdBackOn ? "PASS" : "FAIL") +
+                    " detail " + bdKind + " screen=" + game.CurrentScreen + " back=" + bdBackOn);
                 Capture("tk31-detail-" + bdKind);
             } catch (System.Exception ex) {
                 Debug.Log("[TKPROOF31] FAIL detail " + bdKind + " check exception " + ex.GetType().Name + ": " + ex.Message);
@@ -1495,7 +1505,9 @@ public class TestDriver : MonoBehaviour
                     && Mathf.Abs(iconRt9c.sizeDelta.x - 49f) < 0.1f
                     && Mathf.Abs(iconRt9c.sizeDelta.y - 49f) < 0.1f
                     && Mathf.Abs(-iconRt9c.anchoredPosition.y - 27.5f) < 0.1f
-                    && texts9c[0].text == Loc.T("home.tab.units")
+                    // Instinct 1897xx: the Text holds ArabicShaper.Shape output, so a logical
+                    // string can never match it in Arabic. Compare shaped to shaped.
+                    && texts9c[0].text == ArabicShaper.Shape(Loc.T("home.tab.units"))
                     && texts9c[0].fontSize >= 32;
                 Debug.Log("[TKPROOF31] " + (closeOk9c ? "PASS" : "FAIL") +
                     " bottombar-closeup " + navLang +
@@ -1877,7 +1889,7 @@ public class TestDriver : MonoBehaviour
             var evNav = GameObject.Find("NavItem_events");
             var evNavTexts = evNav != null ? evNav.GetComponentsInChildren<Text>() : new Text[0];
             bool evTabOk = evNav != null && evNav.transform.Find("Active") != null
-                && evNavTexts.Length >= 1 && evNavTexts[0].text == Loc.T("ev.title");
+                && evNavTexts.Length >= 1 && evNavTexts[0].text == ArabicShaper.Shape(Loc.T("ev.title")); // 1897xx: shaped text, shaped compare
             var evBack = GameObject.Find("EventsBack"); // Instinct 189669: proves the Events back, not any CardsBack in scene
             bool evBackOk = evBack != null && evBack.GetComponent<Button>() != null;
             Debug.Log("[TKPROOF31] " + (evTabOk && evBackOk ? "PASS" : "FAIL") +
