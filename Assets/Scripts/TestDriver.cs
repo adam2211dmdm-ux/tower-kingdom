@@ -3820,6 +3820,31 @@ public class TestDriver : MonoBehaviour
                             }
                             yield return null;
                             Capture("fx-catapult-shot-impact");
+                            // catapult impact v2 (Echo, approved 191400): 36 frames at 60 fps, the
+                            // landing effect for the shot above. Pinned at frame 1, 16 and 36.
+                            CatapultImpactFx.ResetCounters();
+                            var ci=CatapultImpactFx.Spawn(tp+Vector3.up*0.2f,3f,0.5f/36f);
+                            int ciParts=ci!=null?ci.PartCount:0;
+                            Debug.Log("[TKCI] LOD0 parts="+ciParts+" shards="+(ci!=null?ci.ShardCount:-1)+
+                                      " cloud="+(ci!=null?ci.CloudCount:-1)+
+                                      " (the asset ships 20 animated parts and 4 static)");
+                            Check("the catapult impact carries its parts (found "+ciParts+", shards "+
+                                  (ci!=null?ci.ShardCount:-1)+", cloud "+(ci!=null?ci.CloudCount:-1)+")",
+                                  ci!=null&&ci.ShardCount==13&&ci.CloudCount==6);
+                            if(ci!=null){
+                                var cib=ci.WorldBounds();
+                                float ciMax=Mathf.Max(cib.size.x,Mathf.Max(cib.size.y,cib.size.z));
+                                float ciErr=Vector3.Distance(ci.transform.position,tp+Vector3.up*0.2f);
+                                Debug.Log("[TKCI] world bounds "+cib.size.x.ToString("F2")+" x "+cib.size.y.ToString("F2")+
+                                          " x "+cib.size.z.ToString("F2")+" m, impact-point error "+ciErr.ToString("F3")+" m");
+                                Check("the catapult impact is siege scale (max dimension "+ciMax.ToString("F2")+" m)",
+                                      ciMax>1f&&ciMax<8f);
+                                Check("the catapult impact sits on the landing point (error "+ciErr.ToString("F3")+" m)",ciErr<0.01f);
+                                ci.SetFreeze(0.5f/36f); yield return null; Capture("fx-catapult-impact-frame1");
+                                ci.SetFreeze(15.5f/36f); yield return null; Capture("fx-catapult-impact-frame16");
+                                ci.SetFreeze(35.5f/36f); yield return null; Capture("fx-catapult-impact-frame36");
+                                ci.Stop();
+                            }
                             float landed=hp0-shotTgt.hp;
                             Debug.Log("[TKSHOT] flight ended lastT="+lastT.ToString("0.00")+" frames="+shots+
                                       " inFrame="+inFrame+" targetHp "+hp0.ToString("0")+" -> "+shotTgt.hp.ToString("0"));

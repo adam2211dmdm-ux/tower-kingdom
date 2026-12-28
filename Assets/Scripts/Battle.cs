@@ -6127,6 +6127,10 @@ public class BattleManager : MonoBehaviour
     // because Adam read a Burst used as dust as fire, and a catapult hit is stone on stone.
     public void CatapultImpact(Vector3 pos,float dmg)
     {
+        // catapult impact v2 (Echo, approved 191400): the approved landing effect, on the same
+        // point as the procedural dust below, which stays - the machine's behaviour is unchanged.
+        var ciCam=Camera.main;
+        CatapultImpactFx.Spawn(pos,ciCam!=null?Vector3.Distance(ciCam.transform.position,pos):20f);
         float s=Mathf.Clamp(dmg/26f,0.6f,2.4f); // 26 = a plain catapult hit on a building
         Vector3 g=new Vector3(pos.x,Mathf.Max(0.10f,pos.y-0.85f),pos.z); // the effect belongs on the ground
         // dust: sandy, out and low, settles - the same family as construction dust, not smoke
