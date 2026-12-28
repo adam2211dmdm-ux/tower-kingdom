@@ -2927,6 +2927,32 @@ public class TestDriver : MonoBehaviour
         Check("canvas ok", game.CanvasOk);
         Check("home screen", game.CurrentScreen=="home");
         Check("player civ physical, cpu magic", game.playerCiv==0 && game.battle.CivOf(1)==1);
+        // ===== wall vs building (Kesho, 2026-12-28) =====
+        // No perimeter segment may run through a building. Measured on the real renderer bounds of
+        // the objects that exist, not on a second table of positions, and it runs here because the
+        // menu backdrop is where those twelve segments live. A pair that merely touches is not a
+        // crossing, so each bound is shrunk by half a metre first.
+        {
+            int segs=0, overlaps=0; string who="none";
+            foreach(var sg in GameBootstrap.PerimSegs){
+                if(sg==null) continue;
+                segs++;
+                var sr=sg.GetComponentInChildren<Renderer>();
+                if(sr==null) continue;
+                foreach(var b in GameBootstrap.BackdropBuildings){
+                    if(b==null) continue;
+                    var br=b.GetComponentInChildren<Renderer>();
+                    if(br==null) continue;
+                    Bounds A=sr.bounds; A.Expand(-0.5f);
+                    if(A.Intersects(br.bounds)){ overlaps++; if(who=="none") who=sg.name+" through "+b.name; }
+                }
+            }
+            Debug.Log("[TKWALL] backdrop segments="+segs+" buildings="+GameBootstrap.BackdropBuildings.Count+
+                      " overlappingPairs="+overlaps+" first="+who);
+            Check("no backdrop wall segment runs through a building (segments="+segs+", buildings="+
+                  GameBootstrap.BackdropBuildings.Count+", overlapping pairs="+overlaps+", first="+who+")",
+                  segs>0&&overlaps==0);
+        }
         // Instinct 189092 point 7: Tier main word above its subline, both
         // boxes fully inside the button (signs were flipped: subline sat
         // above Play / buried at the Campaign edge).
@@ -3233,6 +3259,29 @@ public class TestDriver : MonoBehaviour
                           dsnap<8f&&dmoved>4f);
                 }
             } else Check("attack alert tap lands on the attacked building (no player building or no alert bar)",false);
+        }
+        // ===== wall vs building in a match (Kesho, 2026-12-28) =====
+        // The same rule judged on the battle entities: every wall piece against every building.
+        // Rect arithmetic on the measured footprints, the same function placement uses, so this
+        // measures the rule rather than a picture of it.
+        {
+            int pairs=0; float worst=999f; string who="no walls in this match";
+            foreach(var w in game.battle.entities){
+                if(w==null||w.isUnit||!w.Alive||w.kind!="wall") continue;
+                Vector2 wh=BattleManager.BuildingHalfExtents(w);
+                foreach(var b in game.battle.entities){
+                    if(b==null||b.isUnit||!b.Alive||b.kind=="wall") continue;
+                    float g=GameBootstrap.RectGap(w.Pos,wh,b.Pos,BattleManager.BuildingHalfExtents(b));
+                    pairs++;
+                    if(g<worst){ worst=g; who="wall@"+w.Pos.x.ToString("F0")+","+w.Pos.z.ToString("F0")+
+                        " vs "+b.kind+"@"+b.Pos.x.ToString("F0")+","+b.Pos.z.ToString("F0"); }
+                }
+            }
+            Debug.Log("[TKWALL] match wall-vs-building pairs="+pairs+" worstGap="+
+                      (pairs>0?worst.ToString("F2"):"n/a")+" "+who);
+            if(pairs>0) Check("no wall piece overlaps a building in the match (pairs="+pairs+
+                              ", worst gap="+worst.ToString("F2")+" m: "+who+")",worst>=-0.02f);
+            else Debug.Log("[TKWALL] INFO no wall pieces stand in this match, nothing to judge");
         }
         // ===== catapult impact: a frame sequence, not a still (Kesho's VFX ask) =====
         // 2026-12-28 (run 21) fixed two things here. camZoom multiplies the camera's DISTANCE from

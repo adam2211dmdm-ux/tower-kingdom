@@ -949,6 +949,10 @@ public class GameBootstrap : MonoBehaviour
     // DecorBlockedCount = how many would have landed inside (the raw
     // "before" number, logged by the verification driver).
     public static int DecorBlockedCount;
+    // The menu backdrop's perimeter segments and the backdrop buildings they must not cut
+    // through. Kept here so the proof can re-measure the same objects it is judging.
+    public static readonly System.Collections.Generic.List<GameObject> PerimSegs=new System.Collections.Generic.List<GameObject>();
+    public static readonly System.Collections.Generic.List<GameObject> BackdropBuildings=new System.Collections.Generic.List<GameObject>();
     static readonly System.Tuple<string,float,float>[] ReservedSlots={
         // z = slot distance + BaseShift(25) on the 150x225 map; port is river-relative
         System.Tuple.Create("barracks",-27f,46f), // first building, worst civ (188656: was church)
@@ -1358,6 +1362,12 @@ public class GameBootstrap : MonoBehaviour
         }
         // stone walls: home backdrop only — a battle starts with ONLY the
         // castle + workers (Adam v2.4: buildings were found pre-built)
+        // 2026-12-28 (Kesho): these twelve segments used to be spawned by arithmetic with no
+        // placement test at all, so one could run straight through a backdrop building. They are
+        // now collected here and judged against the buildings once those exist, below - the same
+        // rule the player's wall uses (a piece that overlaps a building is not placed), applied to
+        // the real renderer bounds so no second table of positions can drift from the first.
+        PerimSegs.Clear(); BackdropBuildings.Clear();
         if(bm==null) foreach(int team in new[]{0,1}){
             float sg=team==0?-1f:1f;
             // Decorative perimeter walls are the same rebuilt segment the
@@ -1365,11 +1375,11 @@ public class GameBootstrap : MonoBehaviour
             // length apart so they butt with zero seam.
             float wallScale=BuildingScale("wall",team==0?playerCiv:1-playerCiv);
             foreach(float x in new[]{-35.105f,-25.075f,-15.045f,-5.015f,5.015f,15.045f,25.075f,35.105f})
-                Models.Spawn("stone_wall",world,new Vector3(x,0,sg*(18f+BattleManager.BaseShift)),team==0?0f:180f,wallScale);
+                PerimSegs.Add(Models.Spawn("stone_wall",world,new Vector3(x,0,sg*(18f+BattleManager.BaseShift)),team==0?0f:180f,wallScale));
             for(int i=0;i<4;i++){
                 float wz=23f+BattleManager.BaseShift+i*10.03f;
-                Models.Spawn("stone_wall",world,new Vector3(-39.75f,0,sg*wz),90f,wallScale);
-                Models.Spawn("stone_wall",world,new Vector3(39.75f,0,sg*wz),-90f,wallScale);
+                PerimSegs.Add(Models.Spawn("stone_wall",world,new Vector3(-39.75f,0,sg*wz),90f,wallScale));
+                PerimSegs.Add(Models.Spawn("stone_wall",world,new Vector3(39.75f,0,sg*wz),-90f,wallScale));
             }
         }
 
@@ -1526,6 +1536,35 @@ public class GameBootstrap : MonoBehaviour
             AddStructure(bm,team,"sawmill",new Vector3(-24f,0,s*(26f+bs)),rot,0.67f,800,0,1f,0,PlaceRadius("sawmill",civ));
             AddStructure(bm,team,"forge",new Vector3(24f,0,s*(26f+bs)),rot,0.71f,850,0,1f,0,PlaceRadius("forge",civ));
             AddStructure(bm,team,"hunterhut",new Vector3(team==0?-24f:24f,0,s*(48f+bs)),rot,0.72f,900,0,1f,0,PlaceRadius("hunterhut",civ));
+        }
+        // 2026-12-28: the backdrop buildings exist now, so the perimeter segments can be judged
+        // against them. A segment whose bounds cross a building is not placed - the wall reads as
+        // routed around the building instead of through it. Menu backdrop only; nothing in a match.
+        if(bm==null){
+            BackdropBuildings.Clear();
+            foreach(var tr in world.GetComponentsInChildren<Transform>()){
+                if(tr==null||tr.parent!=world.transform) continue;
+                string nm=tr.name;
+                if(nm.StartsWith("barracks_")||nm.StartsWith("archery_")||nm.StartsWith("knighthall_")||
+                   nm.StartsWith("sawmill_")||nm.StartsWith("forge_")||nm.StartsWith("hunterhut_")||
+                   nm.StartsWith("princess_")||nm.StartsWith("king_")) BackdropBuildings.Add(tr.gameObject);
+            }
+            int kept=0, skipped=0; string firstSkip="none";
+            foreach(var seg in PerimSegs){
+                if(seg==null) continue;
+                var sr=seg.GetComponentInChildren<Renderer>();
+                bool bad=false;
+                if(sr!=null) foreach(var b in BackdropBuildings){
+                    if(b==null) continue;
+                    var br=b.GetComponentInChildren<Renderer>();
+                    if(br==null) continue;
+                    Bounds A=sr.bounds; A.Expand(-0.5f); // touching is not a crossing
+                    if(A.Intersects(br.bounds)){ bad=true; if(firstSkip=="none") firstSkip=seg.name+" through "+b.name; break; }
+                }
+                if(bad){ Destroy(seg); skipped++; } else kept++;
+            }
+            Debug.Log("[TKWALL] backdrop perimeter kept="+kept+" skipped="+skipped+
+                      " buildings="+BackdropBuildings.Count+" firstSkipped="+firstSkip);
         }
     }
 
