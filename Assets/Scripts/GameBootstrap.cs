@@ -5489,7 +5489,12 @@ public class GameBootstrap : MonoBehaviour
                 Vector3 fw=cam.transform.forward, rt=cam.transform.right, upv=cam.transform.up;
                 Vector3 rel=g-C;
                 float a=Vector3.Dot(rel,rt), b=Vector3.Dot(rel,upv), c=Vector3.Dot(rel,fw);
-                float stx=to.x-from.x, sty=to.y-from.y;
+                // 2026-12-28 (run 25): the finger delta enters the solve NEGATED, because this
+                // game's pan is the camera following the finger, so the ground point under it must
+                // end up -delta away on screen. Negating the RESULT instead is not the same thing -
+                // the equations are not linear in the delta - and run 25 proved it: horizontal
+                // 1.000 on all nine, vertical still 1.021/1.254/2.551, the old linearisation.
+                float stx=-(to.x-from.x), sty=-(to.y-from.y);
                 if(c>0.1f){
                     float ty=Mathf.Tan(Mathf.Deg2Rad*cam.fieldOfView*0.5f);
                     float ky=Screen.height*0.5f/Mathf.Max(1e-4f,ty);
@@ -5502,13 +5507,7 @@ public class GameBootstrap : MonoBehaviour
                         float dx=(stx*c*q2-sty*c*q1)/det;
                         float dz=(p1*sty*c-p2*stx*c)/det;
                         Vector3 de=new Vector3(dx,0f,dz);
-                        // 2026-12-28 (run 23 measured it): the solve above is "the translation that
-                        // moves the ground under the finger WITH the finger", and it reads -1.000 on
-                        // the proof because this game's pan is the camera following the finger -
-                        // Adam's own words in the note above: drag right, the camera moves right,
-                        // and the ground slides the other way. Magnitude was exact, direction was
-                        // inverted, so the delta is negated here. -1.000 means correct sign.
-                        if(de.sqrMagnitude>1e-8f) return -de;
+                        if(de.sqrMagnitude>1e-8f) return de;
                     }
                 }
             }
