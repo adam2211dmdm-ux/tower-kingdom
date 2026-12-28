@@ -21,36 +21,31 @@ public class TestDriver : MonoBehaviour
         bool unitProof = false; bool gfxProof = false; bool behaviourProof = false; bool woundedProof = false;
         foreach (var a in args) { if (a == "-tkTest") active = true; if (a == "-tkMapShot") mapShot = true; if (a == "-tkFastShot") { mapShot = true; fastShot = true; } if (a == "-tkUnitProof") unitProof = true; if (a == "-tkGfxProof") gfxProof = true; if (a == "-tkBehaviourProof") behaviourProof = true; if (a == "-tkWoundedProof") woundedProof = true; }
         if (woundedProof) {
-            outDir = Path.Combine(Application.dataPath, "../../screenshots");
-            Directory.CreateDirectory(outDir);
+            outDir = ShotDir();
             game = GameBootstrap.Instance;
             StartCoroutine(RunWoundedProof());
             return;
         }
         if (behaviourProof) {
-            outDir = Path.Combine(Application.dataPath, "../../screenshots");
-            Directory.CreateDirectory(outDir);
+            outDir = ShotDir();
             game = GameBootstrap.Instance;
             StartCoroutine(RunBehaviourProof());
             return;
         }
         if (gfxProof) {
-            outDir = Path.Combine(Application.dataPath, "../../screenshots");
-            Directory.CreateDirectory(outDir);
+            outDir = ShotDir();
             game = GameBootstrap.Instance;
             StartCoroutine(RunGfxProof());
             return;
         }
         if (unitProof) {
-            outDir = Path.Combine(Application.dataPath, "../../screenshots");
-            Directory.CreateDirectory(outDir);
+            outDir = ShotDir();
             game = GameBootstrap.Instance;
             StartCoroutine(RunUnitProof());
             return;
         }
         if (mapShot) {
-            outDir = Path.Combine(Application.dataPath, "../../screenshots");
-            Directory.CreateDirectory(outDir);
+            outDir = ShotDir();
             game = GameBootstrap.Instance;
             StartCoroutine(RunMapShot());
             return;
@@ -63,10 +58,33 @@ public class TestDriver : MonoBehaviour
                 UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex);
             return;
         }
-        outDir = Path.Combine(Application.dataPath, "../../screenshots");
-        Directory.CreateDirectory(outDir);
+        outDir = ShotDir();
         game = GameBootstrap.Instance;
         StartCoroutine(Run());
+    }
+    // 2026-12-28: run 6 never reached the proof walk. The Unity container builds as root, so
+    // build/ is not writable by the runner user and Directory.CreateDirectory on
+    // build/screenshots threw UnauthorizedAccessException inside Start - the player then sat
+    // there until the 20 minute timeout with zero proof lines. Take the first directory that
+    // can really be created and written, so a proof run can never die on its output folder.
+    static string ShotDir()
+    {
+        string[] tries = new string[]{
+            Path.Combine(Application.dataPath, "../../screenshots"),
+            Path.Combine(Application.persistentDataPath, "screenshots"),
+            Path.Combine(Path.GetTempPath(), "tk-screenshots")
+        };
+        foreach (var d in tries)
+        {
+            try {
+                Directory.CreateDirectory(d);
+                string probe = Path.Combine(d, ".probe");
+                File.WriteAllText(probe, "1");
+                File.Delete(probe);
+                return d;
+            } catch (System.Exception) { }
+        }
+        return tries[tries.Length - 1];
     }
     void Check(string name, bool ok){ log.Add((ok?"PASS ":"FAIL ")+name); Debug.Log("[TKTEST] "+(ok?"PASS ":"FAIL ")+name); }
 

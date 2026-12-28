@@ -91,6 +91,16 @@ jobs:
           find build -maxdepth 3 -type f -exec ls -lh {} \; || echo "no build output"
           df -h /
 
+      # The Unity container builds as root, so everything under build/ belongs to root and
+      # the runner user cannot create anything inside it. The player writes its captures to
+      # build/screenshots, so without this the proof died inside TestDriver.Start with
+      # "Access to the path .../build/screenshots is denied" and never reached the walk
+      # (run 6, 2026-12-28: both languages, 20 minutes each, zero proof lines).
+      - name: Make the build tree writable by the runner
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" build || true
+          ls -ld build build/Linux || true
+
       - name: Install player runtime and Xvfb
         run: |
           sudo apt-get update
