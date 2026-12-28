@@ -1505,13 +1505,18 @@ public class GameBootstrap : MonoBehaviour
         fadeTrees.Clear(); fadeTreeCentre.Clear(); fadeTreeR.Clear(); fadeTreeBase.Clear();
         var rng=new System.Random(1234);
         string[] trees={"pine_tree","oak_tree","pine_tree","pine_tree"};
+        // 188979 pushed the trunk to RiverHalf+1.8, which left the CANOPY over the water: the
+        // rivermouth proof counted 13 decor bounds crossing the channel band, first pine at
+        // z -10.7. The bank offset now clears the widest canopy (a pine at 1.2 scale), not just
+        // the trunk. One constant for both scatters below.
+        float riverBank=4.4f;
         // dense forest walls along both sides + back, clearings where deer graze
         for(int i=0;i<85;i++){ // v2.4 perf: half the detailed trees (phone lag)
             float side=rng.NextDouble()<0.5?-1:1;
             float x=side*(BattleManager.MapHalfX-14f+(float)rng.NextDouble()*11f); // on land, clear of bases/zones
             float z=-(BattleManager.MapHalfZ-3f)+(float)rng.NextDouble()*(BattleManager.MapHalfZ-3f)*2f;
             if(Mathf.Abs(z)<7f) continue; // never in river (old skip kept: seeded sequence unchanged)
-            if(Mathf.Abs(z)<BattleManager.RiverHalf+1.8f) z=(z>=0f?1f:-1f)*(BattleManager.RiverHalf+1.8f+(Mathf.Abs(x)%1.3f)); // 188979: 7<|z|<8.7 stood in the water; push that band to the bank
+            if(Mathf.Abs(z)<BattleManager.RiverHalf+riverBank) z=(z>=0f?1f:-1f)*(BattleManager.RiverHalf+riverBank+(Mathf.Abs(x)%1.3f)); // canopy clear of the channel, not just the trunk
             // the three draws stay in this order so every existing tree keeps its position and
             // rotation exactly; only the registration is new.
             string treeName=trees[rng.Next(trees.Length)];
@@ -1530,7 +1535,7 @@ public class GameBootstrap : MonoBehaviour
             float x=side*(BattleManager.MapHalfX*0.30f+(float)rng.NextDouble()*BattleManager.MapHalfX*0.40f);
             float z=-(BattleManager.MapHalfZ-12f)+(float)rng.NextDouble()*(BattleManager.MapHalfZ-12f)*2f;
             if(Mathf.Abs(z)<6.8f) continue; // old skip kept: seeded sequence unchanged
-            if(Mathf.Abs(z)<BattleManager.RiverHalf+1.8f) z=(z>=0f?1f:-1f)*(BattleManager.RiverHalf+1.8f+(Mathf.Abs(x)%1.3f)); // 188979: 6.8<|z|<8.7 stood in the water (RiverHalf 8.7); push that band to the bank
+            if(Mathf.Abs(z)<BattleManager.RiverHalf+riverBank) z=(z>=0f?1f:-1f)*(BattleManager.RiverHalf+riverBank+(Mathf.Abs(x)%1.3f)); // same canopy clearance as the trees (RiverHalf 8.7)
             if(rng.NextDouble()<0.35){ float rs3=0.55f+(float)rng.NextDouble()*0.4f;
                 float rockRot=(float)rng.NextDouble()*360f; string rockName=rng.NextDouble()<0.5?"rock_detailed_a":"rock_detailed_b";
                 // v3.9 Muse: these stood at x 18..42, inside the field, which is where the boulder
