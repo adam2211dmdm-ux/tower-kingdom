@@ -2649,6 +2649,8 @@ public class TestDriver : MonoBehaviour
         // leaves the world is classified: seen dead first, or gone while it was still alive.
         int ns = staged != null ? staged.Count : 0;
         var deadSeen = new bool[ns];
+        var stageKey = new int[ns];
+        for (int i = 0; i < ns; i++) stageKey[i] = -1;
         for (int t = 0; t <= seconds; t += 60) {
             if (bm == null) yield break;
             int ent = bm.entities.Count, liv = 0, dead = 0;
@@ -2668,8 +2670,15 @@ public class TestDriver : MonoBehaviour
             for (int s = 0; s < 60; s++) {
                 for (int i = 0; i < ns; i++) {
                     var se = staged[i];
-                    if (se == null) continue;      // destroyed: classified at the end
+                    if (se == null) { stageKey[i] = 0; continue; }   // destroyed: classified at the end
                     if (!se.Alive) deadSeen[i] = true;
+                    string det;
+                    int k = StageVisibilityKey(se, bm, out det);
+                    if (k != stageKey[i]) {
+                        stageKey[i] = k;
+                        Debug.Log("[TKLEAK] WATCH " + tag + " t=" + (t + s) + "s i=" + i +
+                            " kind=" + se.kind + " team=" + se.team + " " + det);
+                    }
                 }
                 yield return new WaitForSeconds(1f);
             }
@@ -2712,6 +2721,37 @@ public class TestDriver : MonoBehaviour
             else
                 Debug.Log("[TKLEAK] VERDICT staged: every staged unit that left the world was seen dead first - nothing vanished while alive");
         }
+    }
+    // 2026-12-28 (parent's ask): one line per state change for a staged unit, with the five
+    // fields that separate every hide path from every destroy path: does the GameObject exist,
+    // is it active in the hierarchy, does it still have a renderer and is that renderer enabled,
+    // is that renderer inside a static batch, and its layer, position and scale. Printed on
+    // change only, so a quiet unit costs nothing and a unit that goes invisible says so once.
+    static int StageVisibilityKey(Entity e, BattleManager bm, out string detail)
+    {
+        int k = 0;
+        var go = e.gameObject;
+        bool inList = bm.entities.Contains(e);            if (inList) k |= 1;
+        bool alive = e.Alive;                             if (alive) k |= 2;
+        bool goExists = go != null;                       if (goExists) k |= 4;
+        bool active = goExists && go.activeInHierarchy;   if (active) k |= 8;
+        Renderer r = null;
+        if (e.model != null) r = e.model.GetComponentInChildren<Renderer>(true);
+        bool hasR = r != null;                            if (hasR) k |= 16;
+        bool rOn = hasR && r.enabled;                     if (rOn) k |= 32;
+        bool sb = hasR && r.isPartOfStaticBatch;          if (sb) k |= 64;
+        Vector3 sc = e.transform.localScale;
+        bool notZero = sc.sqrMagnitude > 0.0001f;         if (notZero) k |= 128;
+        Vector3 p = e.transform.position;
+        bool inBounds = Mathf.Abs(p.x) <= BattleManager.MapHalfX && Mathf.Abs(p.z) <= BattleManager.MapHalfZ;
+        if (inBounds) k |= 256;
+        detail = "inList=" + inList + " alive=" + alive + " go=" + goExists + " active=" + active +
+                 " rend=" + hasR + " rendEnabled=" + rOn + " staticBatch=" + sb +
+                 " layer=" + (goExists ? go.layer : -1) +
+                 " pos=(" + p.x.ToString("0.0") + "," + p.y.ToString("0.0") + "," + p.z.ToString("0.0") + ")" +
+                 " scale=(" + sc.x.ToString("0.00") + "," + sc.y.ToString("0.00") + "," + sc.z.ToString("0.00") + ")" +
+                 " inBounds=" + inBounds;
+        return k;
     }
     static string UnitKinds(BattleManager bm)
     {
