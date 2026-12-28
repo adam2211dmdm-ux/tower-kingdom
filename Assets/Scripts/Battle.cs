@@ -1683,7 +1683,7 @@ public class BattleManager : MonoBehaviour
             // surplus 1650 over 3. A late-game sink, not a plan: it must never hold the base or the army back.
             var surplus=new System.Collections.Generic.List<System.Tuple<string,Vector3>>{
                 System.Tuple.Create("hospital",new Vector3(32f,0,18f+BaseShift)),
-                System.Tuple.Create("port",new Vector3(14f,0,RiverHalf+2.8f)),
+                System.Tuple.Create("port",new Vector3(14f,0,MapHalfZ-2.5f)), // 2026-12-28 Kesho: behind the base on the sea shore, not on the river
                 System.Tuple.Create("dragonroost",new Vector3(0,0,9f+BaseShift)),
             };
             // Adam: army first, then economy investment, then the rest of the

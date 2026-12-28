@@ -3283,6 +3283,41 @@ public class TestDriver : MonoBehaviour
                               ", worst gap="+worst.ToString("F2")+" m: "+who+")",worst>=-0.02f);
             else Debug.Log("[TKWALL] INFO no wall pieces stand in this match, nothing to judge");
         }
+        // ===== footprint: dry land and own half only (Kesho's three placement rules, 2026-12-28) =====
+        // Measured on every placed building's own footprint, not on the mask it was placed through,
+        // so this catches a building that got in by an exception it should not have had. Water is
+        // the river channel and anything outside the island rectangle (the sea is built outside it).
+        // The port's seaward row is the one permitted overhang: that is its dock.
+        {
+            int wetHits=0, enemyHits=0, checkedN=0; string wetWho="none", enemyWho="none";
+            foreach(var b in game.battle.entities){
+                if(b==null||b.isUnit||!b.Alive) continue;
+                checkedN++;
+                Vector2 h=BattleManager.BuildingHalfExtents(b);
+                bool port=b.kind=="port";
+                for(int sx=-1;sx<=1;sx++) for(int sz=-1;sz<=1;sz++){
+                    if(port&&sz==(b.team==0?-1:1)) continue; // the dock row, over the sea by design
+                    float px=b.Pos.x+sx*h.x, pz=b.Pos.z+sz*h.y;
+                    bool wet=Mathf.Abs(pz)<BattleManager.RiverHalf
+                          || Mathf.Abs(px)>BattleManager.MapHalfX-0.6f
+                          || Mathf.Abs(pz)>BattleManager.MapHalfZ-0.6f;
+                    if(wet){ wetHits++; if(wetWho=="none") wetWho=b.kind+"@"+b.Pos.x.ToString("F0")+","+
+                        b.Pos.z.ToString("F0")+" corner "+px.ToString("F0")+","+pz.ToString("F0"); }
+                }
+                if(!game.battle.IsTenBase){
+                    float sign=b.team==0?-1f:1f;
+                    if(sign*b.Pos.z<=BattleManager.RiverHalf+0.35f){ enemyHits++;
+                        if(enemyWho=="none") enemyWho=b.kind+"@"+b.Pos.x.ToString("F0")+","+b.Pos.z.ToString("F0")+
+                            " (team "+b.team+")"; }
+                }
+            }
+            Debug.Log("[TKWALL] footprints checked="+checkedN+" onWater="+wetHits+" onEnemyHalf="+enemyHits+
+                      " firstWet="+wetWho+" firstEnemy="+enemyWho);
+            Check("no building footprint touches water (buildings="+checkedN+", wet corners="+wetHits+
+                  ", first="+wetWho+")",wetHits==0);
+            if(!game.battle.IsTenBase)
+                Check("no building stands on the enemy half (offenders="+enemyHits+", first="+enemyWho+")",enemyHits==0);
+        }
         // ===== catapult impact: a frame sequence, not a still (Kesho's VFX ask) =====
         // 2026-12-28 (run 21) fixed two things here. camZoom multiplies the camera's DISTANCE from
         // the pan point, so 3.0 was a whole-island view and 0.45 was a close-up - the values were

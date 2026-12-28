@@ -6661,6 +6661,23 @@ public class GameBootstrap : MonoBehaviour
             // AddStructure; overwriting it here made buildings jump when
             // BuildSite.Close restored it (camtwr).
             e.hp=hp*0.35f;
+            if(kind=="port"&&!battle.IsTenBase){
+                // 2026-12-28 (Kesho rule 2): the port now stands on the sea shore behind the base,
+                // so its dock crosses the shore cliff ring. Cut the ring open across the port's
+                // width the same way the waterworks channel cuts it - five overlapping gap centres,
+                // because one gap is 3.1 m and the port is 8.5 m wide - so the dock reads as a
+                // harbour mouth instead of a shed standing through a wall. One rebuild, not five.
+                int side=pos.z>=0f?1:-1;
+                for(int gk=-2;gk<=2;gk++){
+                    Vector3 gp=new Vector3(pos.x+gk*2.15f,side,0f);
+                    bool dup=false;
+                    foreach(var g in openGaps) if((int)g.y==side&&Mathf.Abs(g.x-gp.x)<=0.01f){ dup=true; break; }
+                    if(!dup) openGaps.Add(gp);
+                }
+                RebuildCliffWalls();
+                Debug.Log("[TKWALL] port harbour mouth cut at x="+pos.x.ToString("F1")+
+                          " side="+side+" gaps="+openGaps.Count);
+            }
             if(kind=="hospital") AddSparkles(pos+Vector3.up*((e.modelTopY>0.1f?e.modelTopY:BuildingTargetHeight("hospital"))+0.9f),new Color(0.35f,1f,0.45f)); // Instinct 186445#5: above the 9 m roof, like the health bar (was +2.5 m, inside)
             if(kind=="waterworks"){
                 // v3.9.8 Adam: a real channel with water running in it, from the station at the rim
@@ -6821,7 +6838,10 @@ public class GameBootstrap : MonoBehaviour
                 // outside the plot; every footprint sample is judged
                 // against the OWNER mask (own plot or own port
                 // rectangle only). The dock-overhang skip stays 1v1.
-                if(kind=="port"&&sz==-1&&!battle.IsTenBase) continue; // riverward edge = dock
+                // 2026-12-28 (Kesho): the port stands BEHIND the base on the sea shore, so the
+                // edge that may overhang water is the SEAWARD one, not the riverward one. With the
+                // sign factor above, sz==+1 is the seaward row for both teams.
+                if(kind=="port"&&sz==1&&!battle.IsTenBase) continue; // seaward edge = dock
                 float sampleZ=pos.z+sz*half.y*(kind=="port"&&!battle.IsTenBase?sign:1f);
                 bool maskOk=battle.IsTenBase&&owner>=0
                     ? battle.MaskBuildableOwner(owner,pos.x+sx*half.x,sampleZ)
@@ -6829,9 +6849,14 @@ public class GameBootstrap : MonoBehaviour
                 if(!maskOk) return false;
             }
         if(kind=="port"&&!battle.IsTenBase){
-            // centre band unchanged from the old radius rule's reach:
-            // centre between RiverHalf+1.3 and RiverHalf+4.6 from centre
-            if(sign*pos.z<BattleManager.RiverHalf+1.3f||sign*pos.z>BattleManager.RiverHalf+4.6f) return false;
+            // 2026-12-28 (Kesho rule 2): the port is the one building allowed to touch water, and
+            // it goes BEHIND the base on the sea shore - not on the river in front of it. Its
+            // centre stands between the castle and the map edge, so its seaward half (the dock)
+            // overhangs the sea and every other sample is dry land. The old band was the river:
+            // RiverHalf+1.3 to RiverHalf+4.6.
+            float castleZ=46f+BattleManager.BaseShift;
+            if(sign*pos.z<castleZ) return false;                       // never in front of the castle
+            if(sign*pos.z>BattleManager.MapHalfZ-1.0f) return false;   // and still on the island
         }
         if(kind=="fishery" && !battle.IsTenBase && sign*pos.z>BattleManager.RiverHalf+7.1f) return false; // the fishery stays on the river (1v1; no river in 5v5)
         if(kind=="waterworks"){
