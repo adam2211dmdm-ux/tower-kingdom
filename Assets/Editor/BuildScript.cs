@@ -356,6 +356,37 @@ public static class BuildScript
         QualitySettings.antiAliasing = 2;
     }
 
+    // Instinct 189724: AndroidExternalToolsSettings lives in the Android build-support module.
+    // A Linux CI editor has no Android module, so the direct references below stopped the whole
+    // project compiling there - CS0234, 27 errors - and the Linux proof player could not be
+    // built at all. The same four settings are now set by reflection when the type exists, and
+    // the absence is logged instead of breaking the compile. Behaviour on an Android editor is
+    // unchanged: same four paths, plus the JDK read-back line.
+    static void SetAndroidTools(string jdk,string sdk,string ndk,string gradle)
+    {
+        System.Type t=null;
+        foreach(var a in System.AppDomain.CurrentDomain.GetAssemblies()){
+            t=a.GetType("UnityEditor.Android.AndroidExternalToolsSettings");
+            if(t!=null) break;
+        }
+        if(t==null){
+            Debug.LogWarning("[TK] Android build support is not installed in this editor - Android external tool paths not set");
+            return;
+        }
+        var flags=System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.Static;
+        var pairs=new[]{
+            new System.Collections.Generic.KeyValuePair<string,string>("jdkRootPath",jdk),
+            new System.Collections.Generic.KeyValuePair<string,string>("sdkRootPath",sdk),
+            new System.Collections.Generic.KeyValuePair<string,string>("ndkRootPath",ndk),
+            new System.Collections.Generic.KeyValuePair<string,string>("gradlePath",gradle)};
+        foreach(var kv in pairs){
+            var p=t.GetProperty(kv.Key,flags);
+            if(p!=null&&p.CanWrite) p.SetValue(null,kv.Value);
+        }
+        var readBack=t.GetProperty("jdkRootPath",flags);
+        Debug.Log("[TK] JDK="+(readBack!=null?System.Convert.ToString(readBack.GetValue(null)):jdk));
+    }
+
     public static void BuildAndroid()
     {
         string ap = System.IO.Path.Combine(EditorApplication.applicationContentsPath,"PlaybackEngines/AndroidPlayer");
@@ -363,11 +394,8 @@ public static class BuildScript
         EditorPrefs.SetString("AndroidSdkRoot", System.IO.Path.Combine(ap,"SDK"));
         EditorPrefs.SetString("AndroidNdkRoot", System.IO.Path.Combine(ap,"NDK"));
         EditorPrefs.SetString("GradlePath", System.IO.Path.Combine(ap,"Tools/gradle"));
-        UnityEditor.Android.AndroidExternalToolsSettings.jdkRootPath = System.IO.Path.Combine(ap,"OpenJDK");
-        UnityEditor.Android.AndroidExternalToolsSettings.sdkRootPath = System.IO.Path.Combine(ap,"SDK");
-        UnityEditor.Android.AndroidExternalToolsSettings.ndkRootPath = System.IO.Path.Combine(ap,"NDK");
-        UnityEditor.Android.AndroidExternalToolsSettings.gradlePath = System.IO.Path.Combine(ap,"Tools/gradle");
-        Debug.Log("[TK] JDK=" + UnityEditor.Android.AndroidExternalToolsSettings.jdkRootPath);
+        SetAndroidTools(System.IO.Path.Combine(ap,"OpenJDK"),System.IO.Path.Combine(ap,"SDK"),
+            System.IO.Path.Combine(ap,"NDK"),System.IO.Path.Combine(ap,"Tools/gradle"));
         BuildAndroidReal();
     }
     public static void BuildAndroidReal()
@@ -392,10 +420,8 @@ public static class BuildScript
     public static void ExportAndroid()
     {
         string ap = System.IO.Path.Combine(EditorApplication.applicationContentsPath,"PlaybackEngines/AndroidPlayer");
-        UnityEditor.Android.AndroidExternalToolsSettings.jdkRootPath = System.IO.Path.Combine(ap,"OpenJDK");
-        UnityEditor.Android.AndroidExternalToolsSettings.sdkRootPath = System.IO.Path.Combine(ap,"SDK");
-        UnityEditor.Android.AndroidExternalToolsSettings.ndkRootPath = System.IO.Path.Combine(ap,"NDK");
-        UnityEditor.Android.AndroidExternalToolsSettings.gradlePath = System.IO.Path.Combine(ap,"Tools/gradle");
+        SetAndroidTools(System.IO.Path.Combine(ap,"OpenJDK"),System.IO.Path.Combine(ap,"SDK"),
+            System.IO.Path.Combine(ap,"NDK"),System.IO.Path.Combine(ap,"Tools/gradle"));
         Prepare();
         EditorUserBuildSettings.exportAsGoogleAndroidProject = true;
         string outPath = Path.GetFullPath(Path.Combine(Application.dataPath, "../../export-v30"));
