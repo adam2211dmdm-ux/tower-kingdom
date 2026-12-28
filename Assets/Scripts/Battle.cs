@@ -603,15 +603,6 @@ public class BattleManager : MonoBehaviour
         game.ShakeCamera(0.45f); AudioManager.PlayId("cbt_meteor");
         return true;
     }
-    public bool CastHeal(int team)
-    {
-        if(mana[team]<30f) return false; mana[team]-=30f;
-        foreach(var e in entities) if(e.team==team&&e.isUnit&&e.Alive){
-            e.hp=Mathf.Min(e.maxHp,e.hp+e.maxHp*0.35f);
-            MagicSwirl(e.Pos+Vector3.up*0.4f,new Color(0.4f,1f,0.55f),18);
-        }
-        AudioManager.PlayId("cbt_hero_ability"); return true;
-    }
     public static float ModelHeightCompensation(string modelName)
     {
         switch(modelName){
