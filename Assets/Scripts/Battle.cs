@@ -293,6 +293,7 @@ public class FxFlash : MonoBehaviour
 {
     float targetScale, dur, t; bool flat; Light li; Vector3 startScale; float startIntensity;
     MeshRenderer rend; Material ownMat;
+    public int poolKind=-1; // >=0: hand the object back to the FX pool instead of destroying it
     public void Init(float scale,float duration,bool flatRing=false,Light light=null){
         targetScale=scale; dur=duration; flat=flatRing; li=light;
         startScale=transform.localScale; if(li!=null) startIntensity=li.intensity;
@@ -303,6 +304,7 @@ public class FxFlash : MonoBehaviour
         rend=GetComponent<MeshRenderer>();
         if(li==null&&rend!=null) ownMat=rend.sharedMaterial;
     }
+    public void Rewind(){ t=0f; } // a pooled object starts its life again from zero
     void Update(){
         t+=Time.deltaTime; float k=Mathf.Clamp01(t/Mathf.Max(dur,0.01f));
         float e=1f-Mathf.Pow(1f-k,2.2f);
@@ -312,12 +314,118 @@ public class FxFlash : MonoBehaviour
         else transform.localScale=Vector3.one*Mathf.Lerp(startScale.x,targetScale,e);
         if(ownMat!=null){ var c=ownMat.color; c.a*=(1f-k*0.85f); ownMat.color=c; }
         if(k>=1f){
-            // 186658: Burst mints this flash/ring material per call and
+            // 186658: Burst minted this flash/ring material per call and
             // Destroy(gameObject) alone retained it forever - one leaked
             // material per burst, several bursts per second in a fight.
+            if(poolKind>=0){ FxPool.Return(poolKind,gameObject); return; } // the pool keeps the material too
             if(ownMat!=null) Destroy(ownMat);
             Destroy(gameObject);
         }
+    }
+}
+// Returns a pooled particle object when its effect is over.
+public class PooledFx : MonoBehaviour
+{
+    public int kind; float until; bool armed;
+    public void Arm(float seconds){ until=Time.time+seconds; armed=true; }
+    void Update(){
+        if(!armed) return;
+        if(Time.time<until) return;
+        armed=false;
+        FxPool.Return(kind,gameObject);
+    }
+}
+// 2026-12-28 (VFX bundle): Burst and FxLayer used to mint a GameObject, a ParticleSystem and
+// one or two materials per layer and destroy them a second later, dozens of times a second in
+// a fight. The pool keeps those objects and reconfigures them. What an effect LOOKS like is
+// still decided by the numbers its caller passes; nothing here changes a colour or a lifetime.
+// The counters exist so a run can print what it actually cost instead of claiming it.
+public static class FxPool
+{
+    public const int Flash=0, Ring=1, Light=2, Particles=3;
+    public static int Created, Reused, Returned;
+    static readonly System.Collections.Generic.Stack<GameObject>[] free={
+        new System.Collections.Generic.Stack<GameObject>(), new System.Collections.Generic.Stack<GameObject>(),
+        new System.Collections.Generic.Stack<GameObject>(), new System.Collections.Generic.Stack<GameObject>()};
+    static Transform root;
+    static Transform Root(){
+        if(root!=null) return root;
+        var go=new GameObject("FxPool"); Object.DontDestroyOnLoad(go); root=go.transform; return root;
+    }
+    public static void ResetCounters(){ Created=0; Reused=0; Returned=0; }
+    static GameObject Take(int kind,System.Func<GameObject> mint){
+        var st=free[kind];
+        while(st.Count>0){
+            var g=st.Pop();
+            if(g==null) continue;
+            Reused++; g.transform.SetParent(Root(),false); g.SetActive(true);
+            return g;
+        }
+        Created++;
+        var n=mint(); n.transform.SetParent(Root(),false);
+        return n;
+    }
+    public static void Return(int kind,GameObject go){
+        if(go==null) return;
+        Returned++;
+        if(kind==Particles){
+            var ps=go.GetComponent<ParticleSystem>();
+            if(ps!=null){ ps.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear); ps.Clear(); }
+        }
+        go.SetActive(false);
+        free[kind].Push(go);
+    }
+    // same unlit alpha-blended material Burst built per call, minted once per pooled object
+    static Material AlphaMat(int queue){
+        var m=Models.SafeMaterial("Unlit/Color");
+        m.color=Color.white;
+        m.SetFloat("_Mode",3f); m.SetInt("_SrcBlend",(int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+        m.SetInt("_DstBlend",(int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        m.SetInt("_ZWrite",0); m.EnableKeyword("_ALPHABLEND_ON"); m.renderQueue=queue;
+        return m;
+    }
+    public static GameObject Flash(){
+        return Take(Flash,()=>{
+            var g=GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            var c=g.GetComponent<Collider>(); if(c!=null) Object.Destroy(c);
+            var mr=g.GetComponent<MeshRenderer>();
+            mr.sharedMaterial=AlphaMat(3000);
+            mr.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+            g.AddComponent<FxFlash>().poolKind=Flash;
+            return g;
+        });
+    }
+    public static GameObject Ring(){
+        return Take(Ring,()=>{
+            var g=GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            var c=g.GetComponent<Collider>(); if(c!=null) Object.Destroy(c);
+            var mr=g.GetComponent<MeshRenderer>();
+            mr.sharedMaterial=AlphaMat(2990);
+            mr.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+            g.AddComponent<FxFlash>().poolKind=Ring;
+            return g;
+        });
+    }
+    public static GameObject LightFx(){
+        return Take(Light,()=>{
+            var g=new GameObject("FxLight");
+            var li=g.AddComponent<Light>();
+            li.type=LightType.Point;
+            g.AddComponent<FxFlash>().poolKind=Light;
+            return g;
+        });
+    }
+    public static GameObject ParticleFx(){
+        return Take(Particles,()=>{
+            var g=new GameObject("FxLayer");
+            var ps=g.AddComponent<ParticleSystem>();
+            ps.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+            var rend=ps.GetComponent<ParticleSystemRenderer>();
+            rend.sharedMaterial=BattleManager.FxMat();
+            rend.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+            g.AddComponent<PooledFx>().kind=Particles;
+            return g;
+        });
     }
 }
 public class Battalion { public int id,team; public string kind; public UnitDef def;
@@ -4817,8 +4925,10 @@ public class BattleManager : MonoBehaviour
             };
         } else {
             string fk=from.kind;
+            bool siege=fk=="catapult"||fk=="darkcatapult";
             p.onHit=(t,d,team)=>{
                 if(magic){ Burst(t.Pos+Vector3.up*1.1f,new Color(0.75f,0.4f,1f),12); MagicSwirl(t.Pos+Vector3.up*0.6f,new Color(0.8f,0.45f,1f),16); }
+                if(siege) CatapultImpact(t.Pos+Vector3.up*(t.isUnit?1.0f:1.6f),d); // stone impact, scaled to the hit
                 AudioManager.PlayId(magic?"cbt_magic_cast"
                     :fk=="dragon"?"cbt_dragon_fire"
                     :(fk=="catapult"||fk=="darkcatapult")?"cbt_catapult_impact"
@@ -4881,9 +4991,9 @@ public class BattleManager : MonoBehaviour
                     m.lastAttacker=attacker; m.provokedUntil=Time.time+6f; }
         }
         if(t.team==0 && fromTeam==1){
-            if(t.kind=="hunter") game.ShowAlert(Loc.T("bn.hunters_attacked"),t.Pos);
-            else if(t.kind=="king") game.ShowAlert(Loc.T("bn.king_attacked"),t.Pos);
-            else if(!t.isUnit) game.ShowAlert(Loc.T("bn.bldg_attacked"),t.Pos);
+            if(t.kind=="hunter") game.ShowAlert(Loc.T("bn.hunters_attacked"),t.Pos,t);
+            else if(t.kind=="king") game.ShowAlert(Loc.T("bn.king_attacked"),t.Pos,t);
+            else if(!t.isUnit) game.ShowAlert(Loc.T("bn.bldg_attacked"),t.Pos,t);
         }
         if(t.kind=="hunter" && t.Alive) t.hunterState=3; // flee to hut
         // shadow knight energy shield absorbs part of every hit
@@ -5303,7 +5413,7 @@ public class BattleManager : MonoBehaviour
                 foreach(var h in entities)
                     if(h.team==0&&h.Alive&&h.kind=="hunter"){ raidSpot=h; break; }
                 if(raidSpot==null) raidSpot=FindBuilding(0,"hunterhut");
-                game.ShowAlert(Loc.T("bn.wave"),raidSpot!=null?raidSpot.Pos:new Vector3(-8.7f,0,10f));
+                game.ShowAlert(Loc.T("bn.wave"),raidSpot!=null?raidSpot.Pos:new Vector3(-8.7f,0,10f),raidSpot);
                 return;
             }
         }
@@ -5890,8 +6000,11 @@ public class BattleManager : MonoBehaviour
         // v2.4 perf: particle budget by quality tier (phone stutter)
         float qf=game!=null?(game.qualityTier==0?0.30f:game.qualityTier==1?0.55f:0.85f):1f;
         count=Mathf.Clamp(Mathf.RoundToInt(count*qf),2,60);
-        var go=new GameObject("FxLayer"); go.transform.position=pos;
-        var ps=go.AddComponent<ParticleSystem>(); ps.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+        var go=FxPool.ParticleFx(); // pooled since 2026-12-28: same numbers, no new object
+        go.transform.position=pos;
+        var ps=go.GetComponent<ParticleSystem>();
+        ps.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+        ps.Clear();
         var main=ps.main;
         main.duration=0.4f; main.loop=false;
         main.startLifetime=new ParticleSystem.MinMaxCurve(life*0.6f,life);
@@ -5913,8 +6026,10 @@ public class BattleManager : MonoBehaviour
         var sol=ps.sizeOverLifetime; sol.enabled=true;
         sol.size=new ParticleSystem.MinMaxCurve(1f,AnimationCurve.EaseInOut(0f,1f,1f,0.25f));
         var rend=ps.GetComponent<ParticleSystemRenderer>();
-        rend.material=FxMat(); rend.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
-        ps.Play(); Destroy(go,life+0.6f);
+        // the pooled object already carries the shared soft-dot material: no clone per layer
+        rend.sharedMaterial=FxMat(); rend.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+        ps.Play();
+        go.GetComponent<PooledFx>().Arm(life+0.6f); // was Destroy(go,life+0.6f)
         return ps;
     }
     // Instinct 188601: brief=true caps every layer at 0.5 s - used for
@@ -5925,18 +6040,11 @@ public class BattleManager : MonoBehaviour
     public void Burst(Vector3 pos,Color color,int count,bool brief=false)
     {
         float scale=Mathf.Clamp(count/28f,0.45f,2.6f);
-        // core flash: expanding glowing sphere, fades fast
-        var flash=GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        Destroy(flash.GetComponent<Collider>());
+        // core flash: expanding glowing sphere, fades fast (pooled since 2026-12-28)
+        var flash=FxPool.Flash();
         flash.transform.position=pos; flash.transform.localScale=Vector3.one*0.35f*scale;
-        var fm=Models.SafeMaterial("Unlit/Color");
-        fm.color=new Color(1f,0.92f,0.72f,0.9f);
-        fm.SetFloat("_Mode",3f); fm.SetInt("_SrcBlend",(int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-        fm.SetInt("_DstBlend",(int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-        fm.SetInt("_ZWrite",0); fm.EnableKeyword("_ALPHABLEND_ON"); fm.renderQueue=3000;
-        flash.GetComponent<MeshRenderer>().material=fm;
-        flash.GetComponent<MeshRenderer>().shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
-        flash.AddComponent<FxFlash>().Init(1.5f*scale,0.22f);
+        flash.GetComponent<MeshRenderer>().sharedMaterial.color=new Color(1f,0.92f,0.72f,0.9f);
+        var ff=flash.GetComponent<FxFlash>(); ff.Rewind(); ff.Init(1.5f*scale,0.22f);
         // sparks flying out with gravity + stretch feel via small size/high speed
         FxLayer(pos,color,count,5.2f*scale,0.15f,brief?0.45f:0.65f,0.55f,ParticleSystemShapeType.Sphere,0.22f);
         // bright core embers rising
@@ -5946,23 +6054,39 @@ public class BattleManager : MonoBehaviour
             // smoke rolling up + shockwave ring + light pop for big hits
             FxLayer(pos+Vector3.up*0.3f,new Color(0.32f,0.30f,0.32f,0.55f),count/2,1.5f*scale,0.55f,1.5f,-0.35f,
                     ParticleSystemShapeType.Sphere,0.45f);
-            var ring=GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            Destroy(ring.GetComponent<Collider>());
+            var ring=FxPool.Ring();
             ring.transform.position=new Vector3(pos.x,Mathf.Max(0.12f,pos.y-0.7f),pos.z);
             ring.transform.localScale=new Vector3(0.4f,0.05f,0.4f);
-            var rm=Models.SafeMaterial("Unlit/Color");
-            rm.color=new Color(color.r,color.g,color.b,0.55f);
-            rm.SetFloat("_Mode",3f); rm.SetInt("_SrcBlend",(int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-            rm.SetInt("_DstBlend",(int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-            rm.SetInt("_ZWrite",0); rm.EnableKeyword("_ALPHABLEND_ON"); rm.renderQueue=2990;
-            ring.GetComponent<MeshRenderer>().material=rm;
-            ring.GetComponent<MeshRenderer>().shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
-            ring.AddComponent<FxFlash>().Init(4.2f*scale,0.42f,true);
-            var li=new GameObject("FxLight").AddComponent<Light>();
-            li.transform.position=pos+Vector3.up*0.6f;
+            ring.GetComponent<MeshRenderer>().sharedMaterial.color=new Color(color.r,color.g,color.b,0.55f);
+            var rf=ring.GetComponent<FxFlash>(); rf.Rewind(); rf.Init(4.2f*scale,0.42f,true);
+            var lgo=FxPool.LightFx();
+            lgo.transform.position=pos+Vector3.up*0.6f;
+            var li=lgo.GetComponent<Light>();
             li.type=LightType.Point; li.color=color; li.intensity=2.6f*scale; li.range=7f*scale;
-            li.gameObject.AddComponent<FxFlash>().Init(0f,0.3f,false,li);
+            var lf=lgo.GetComponent<FxFlash>(); lf.Rewind(); lf.Init(0f,0.3f,false,li);
         }
+    }
+    // 2026-12-28 (Kesho's VFX ask, via Muse): a catapult hit had a sound and a damage number
+    // and no arrival of its own - the one weapon whose whole read is the impact. Its own
+    // effect now, scaled by the damage that landed: stone dust going out sideways, dark debris
+    // that falls, a ground shockwave ring. No bright core, no rising embers and no light pop,
+    // because Adam read a Burst used as dust as fire, and a catapult hit is stone on stone.
+    public void CatapultImpact(Vector3 pos,float dmg)
+    {
+        float s=Mathf.Clamp(dmg/26f,0.6f,2.4f); // 26 = a plain catapult hit on a building
+        Vector3 g=new Vector3(pos.x,Mathf.Max(0.10f,pos.y-0.85f),pos.z); // the effect belongs on the ground
+        // dust: sandy, out and low, settles - the same family as construction dust, not smoke
+        FxLayer(g,new Color(0.72f,0.66f,0.55f,0.85f),Mathf.RoundToInt(15f*s),2.6f*s,0.40f*s,0.9f,0.30f,
+                ParticleSystemShapeType.Hemisphere,0.30f*s);
+        // debris: darker, faster, and it comes back down
+        FxLayer(g+Vector3.up*0.20f,new Color(0.34f,0.31f,0.29f),Mathf.RoundToInt(9f*s),3.4f*s,0.15f*s,0.8f,1.35f,
+                ParticleSystemShapeType.Hemisphere,0.22f*s);
+        // ground shockwave: a flat ring that runs out and fades
+        var ring=FxPool.Ring();
+        ring.transform.position=g;
+        ring.transform.localScale=new Vector3(0.35f,0.05f,0.35f);
+        ring.GetComponent<MeshRenderer>().sharedMaterial.color=new Color(0.85f,0.80f,0.68f,0.45f);
+        var rf=ring.GetComponent<FxFlash>(); rf.Rewind(); rf.Init(3.2f*s,0.34f,true);
     }
     // Instinct 188614: DustBurst is THE construction dust effect and is
     // used for nothing else. Sandy (0.72,0.66,0.55), particles go out

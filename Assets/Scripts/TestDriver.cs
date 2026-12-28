@@ -14,6 +14,10 @@ public class TestDriver : MonoBehaviour
     GameBootstrap game;
 
     static bool freshDone; static bool fastShot;
+    // the walk normally ends the process; RunMapShotThenWalk runs it first, so it has to hand
+    // control back instead of quitting (2026-12-28: run 18 showed the -tkMapShot branch never
+    // started anything at all, and this is what would have bitten the moment it did).
+    static bool walkDone; static bool walkQuit=true;
     void Start()
     {
         var args = System.Environment.GetCommandLineArgs();
@@ -79,6 +83,12 @@ public class TestDriver : MonoBehaviour
             // 16 proved what happens the other way round: the map shot logs in and starts a match,
             // so the walk's first three checks fail and the coroutine then dies on the unguarded
             // LoadBarFill lookup. Walk on the untouched app, then the map shot (which quits).
+            // 2026-12-28 (run 18): RunMapShotThenWalk was written and never called from here, so
+            // with the CI's "-tkTest -tkMapShot" nothing was started at all: both language passes
+            // sat idle to the 20 minute timeout with no [TKTEST] line and no capture. The call is
+            // here now, and -tkFastShot keeps the map shot on its own.
+            if(fastShot) StartCoroutine(RunMapShot());
+            else StartCoroutine(RunMapShotThenWalk());
             return;
         }
         if (!active) { enabled = false; return; }
@@ -2562,8 +2572,15 @@ public class TestDriver : MonoBehaviour
         // started on an app that had already logged in and begun a match, failed its first three
         // checks and died on a null LoadBarFill. The walk wants the untouched app; the map shot
         // wants the last word and quits.
-        yield return StartCoroutine(Run());
-        Debug.Log("[TKTEST] INFO walk done, starting the map-shot proof");
+        // 2026-12-28 (run 18): the walk ends with Application.Quit() too, so it runs here as its
+        // own coroutine with the quit suppressed, under a budget: a walk that dies must not take
+        // the map shot with it, and the map shot is what the gate and the pictures hang on.
+        walkDone=false; walkQuit=false;
+        StartCoroutine(Run());
+        float t0=Time.time;
+        while(!walkDone && Time.time-t0<300f) yield return null;
+        Debug.Log("[TKTEST] INFO walk "+(walkDone?"finished in "+((Time.time-t0)).ToString("0")+" s"
+                  :"did NOT finish in 300 s")+", starting the map-shot proof");
         yield return StartCoroutine(RunMapShot());
     }
 
@@ -2906,7 +2923,12 @@ public class TestDriver : MonoBehaviour
         {
             float zSave=game.CamZoomForTest;
             Vector3 panSave=game.CamPanForTest;
-            float[] zs=new float[]{0.9f,1.7f};
+            int panHits0=GameBootstrap.PanRayHits, panMiss0=GameBootstrap.PanRayMisses;
+            // Kesho's requirement is 1:1 at every zoom, not just two: the finger's pixels and the
+            // ground's pixels must be the same number. Three zooms across the whole range the
+            // player has (0.45 floor, 2.1 pinch max), and each one prints both numbers so the
+            // factor is visible in the log rather than inferred from a pass.
+            float[] zs=new float[]{0.45f,1.0f,2.1f};
             for(int zi=0;zi<zs.Length;zi++){
                 float z=zs[zi];
                 game.SnapCamForTest(z,panSave.x,panSave.z);
@@ -2922,16 +2944,24 @@ public class TestDriver : MonoBehaviour
                 float pxRight=s1.x-c0.x, pxUp=s2.y-c0.y;
                 // camera-follows: applying the delta for a 100 px swipe must move the ground
                 // point that was under the finger exactly 100 px the OTHER way on screen.
+                Debug.Log("[TKPAN] zoom="+z.ToString("F2")+" finger=100px,100px world="+
+                      (-pxRight).ToString("F1")+"px,"+(-pxUp).ToString("F1")+
+                      "px factor="+((-pxRight)/100f).ToString("F3")+","+((-pxUp)/100f).ToString("F3"));
                 Check("camera pan 1:1 zoom="+z.ToString("F2")+" 100px swipe -> world "+
                       pxRight.ToString("F1")+"px right / "+pxUp.ToString("F1")+"px up",
                       hit&&Mathf.Abs(pxRight+100f)<5f&&Mathf.Abs(pxUp+100f)<5f);
             }
+            Debug.Log("[TKPAN] raycasts hit=" + (GameBootstrap.PanRayHits - panHits0) +
+                      " fellBack=" + (GameBootstrap.PanRayMisses - panMiss0) +
+                      " (a fallback means the ray pointed above the horizon, not a missing collider: " +
+                      "the ground lookup is arithmetic against the terrain height, not a physics ray)");
             game.SnapCamForTest(zSave,panSave.x,panSave.z);
         }
-        // ===== attack alert: the tap goes where the alert points (Kesho 284898473) =====
-        // A real attack through the real damage path, then the real alert bar button.
-        // The building chosen is the one farthest from the map centre inside the jump
-        // clamp, so a camera that lands anywhere else (the middle of the map, the old
+        // ===== attack alert: the tap goes where the alert points (Kesho 284898473, 190374) =====
+        // A real attack through the real damage path, then the real alert bar button, and a
+        // raycast at the bar's own centre so a bar the finger cannot reach fails here instead
+        // of on his phone. The building chosen is the one farthest from the map centre inside
+        // the jump clamp, so a camera that lands anywhere else (the middle of the map, the old
         // default view) cannot pass by accident.
         {
             Entity alertA=null, alertB=null; float far=0f;
@@ -2942,30 +2972,143 @@ public class TestDriver : MonoBehaviour
                 if(q>far){ far=q; alertB=alertA; alertA=e; }
                 else if(alertB==null) alertB=e;
             }
-            var bar=game.AlertBarForTest!=null?game.AlertBarForTest.GetComponent<Button>():null;
+            var barGo=game.AlertBarForTest;
+            var bar=barGo!=null?barGo.GetComponent<Button>():null;
             if(alertA!=null&&bar!=null){
                 game.battle.Damage(alertA,1f,1,"swordsman");
+                // the finger reaches the bar: the same raycast the EventSystem runs, at the
+                // bar's own centre, must land on the bar's own object
+                bool barHit=false; string barWhat="nothing";
+                if(barGo.activeInHierarchy&&EventSystem.current!=null){
+                    var rt=barGo.GetComponent<RectTransform>();
+                    Vector3 sp=RectTransformUtility.WorldToScreenPoint(game.Cam,rt.position);
+                    var ped=new PointerEventData(EventSystem.current){position=new Vector2(sp.x,sp.y)};
+                    var rhits=new List<RaycastResult>();
+                    EventSystem.current.RaycastAll(ped,rhits);
+                    if(rhits.Count>0){ barWhat=rhits[0].gameObject.name;
+                        barHit=rhits[0].gameObject==barGo
+                            ||(rhits[0].gameObject.transform.IsChildOf(barGo.transform)); }
+                }
+                Check("attack alert: the finger reaches the bar (raycast at its centre hits "+barWhat+")",barHit);
                 game.SnapCamForTest(1f,0f,0f); // start somewhere else: a no-op jump cannot pass
                 bar.onClick.Invoke();
                 Vector3 got=game.CamPanForTest;
                 float d=Vector2.Distance(new Vector2(got.x,got.z),new Vector2(alertA.Pos.x,alertA.Pos.z));
                 Check("attack alert tap lands on the attacked building (kind="+alertA.kind+
                       " at "+alertA.Pos.x.ToString("F0")+","+alertA.Pos.z.ToString("F0")+" dist="+d.ToString("F1")+" m)",d<8f);
-                game.SnapCamForTest(1f,0f,0f);
-                yield return new WaitForSeconds(3f);
-                bar.onClick.Invoke();
-                got=game.CamPanForTest;
-                float d2=Vector2.Distance(new Vector2(got.x,got.z),new Vector2(alertA.Pos.x,alertA.Pos.z));
-                Check("attack alert tapped 3 s late still lands (dist="+d2.ToString("F1")+" m)",d2<8f);
                 if(alertB!=null){
-                    game.battle.Damage(alertB,1f,1,"swordsman"); // second attack inside the 4 s window
+                    // inside the 2 s hold: a second building must not steal the bar the finger
+                    // is already on, or two buildings being hit turn the bar into a strobe
+                    game.battle.Damage(alertB,1f,1,"swordsman");
                     game.SnapCamForTest(1f,0f,0f);
                     bar.onClick.Invoke();
                     got=game.CamPanForTest;
-                    float d3=Vector2.Distance(new Vector2(got.x,got.z),new Vector2(alertA.Pos.x,alertA.Pos.z));
-                    Check("two attacks at once: the bar still points at the one it speaks for (dist="+d3.ToString("F1")+" m)",d3<8f);
+                    float dh=Vector2.Distance(new Vector2(got.x,got.z),new Vector2(alertA.Pos.x,alertA.Pos.z));
+                    Check("second building inside the 2 s hold does not steal the bar (dist to the held one="+dh.ToString("F1")+" m)",dh<8f);
+                    yield return new WaitForSeconds(2.2f); // the hold expires, the bar is still up
+                    game.battle.Damage(alertB,1f,1,"swordsman");
+                    game.SnapCamForTest(1f,0f,0f);
+                    bar.onClick.Invoke();
+                    got=game.CamPanForTest;
+                    float dn=Vector2.Distance(new Vector2(got.x,got.z),new Vector2(alertB.Pos.x,alertB.Pos.z));
+                    Check("after the hold the newest attack takes the bar (dist="+dn.ToString("F1")+" m)",dn<8f);
+                }
+                // a unit alert reads the unit where it is at the moment of the tap, not where
+                // it stood when the alert was raised
+                Entity u=null;
+                foreach(var e in game.battle.entities)
+                    if(e.team==0&&e.isUnit&&e.Alive&&e.kind!="ship"&&e.kind!="dragon"
+                       &&e.kind!="king"&&e.kind!="hunter"
+                       &&Mathf.Abs(e.Pos.x)<40f&&Mathf.Abs(e.Pos.z)<70f){ u=e; break; }
+                if(u!=null){
+                    yield return new WaitForSeconds(2.2f); // the previous hold expires
+                    Vector3 snap=u.Pos;
+                    game.ShowAlertForTest("unit alert",u);
+                    u.transform.position=snap+new Vector3(6f,0f,0f);
+                    game.SnapCamForTest(1f,0f,0f);
+                    bar.onClick.Invoke();
+                    got=game.CamPanForTest;
+                    float dl=Vector2.Distance(new Vector2(got.x,got.z),new Vector2(u.Pos.x,u.Pos.z));
+                    Check("unit alert follows the unit to where it is when tapped (dist to it now="
+                          +dl.ToString("F1")+" m, it moved 6.0 m after the alert)",dl<2f);
+                    // dead: the snapshot is what is left, and the tap still goes there
+                    game.battle.Damage(u,99999f,1,"swordsman");
+                    yield return new WaitForSeconds(2.2f);
+                    game.SnapCamForTest(1f,0f,0f);
+                    bar.onClick.Invoke();
+                    got=game.CamPanForTest;
+                    float dsnap=Vector2.Distance(new Vector2(got.x,got.z),new Vector2(snap.x,snap.z));
+                    float dmoved=Vector2.Distance(new Vector2(got.x,got.z),new Vector2(snap.x+6f,snap.z));
+                    Check("dead unit alert falls back to where it was, and still moves (dist to snapshot="
+                          +dsnap.ToString("F1")+" m, to its death spot="+dmoved.ToString("F1")+" m)",
+                          dsnap<8f&&dmoved>4f);
                 }
             } else Check("attack alert tap lands on the attacked building (no player building or no alert bar)",false);
+        }
+        // ===== catapult impact: a frame sequence, not a still (Kesho's VFX ask) =====
+        // The read of a hit is its arrival, and one still cannot show an arrival. Six frames at
+        // 0/50/100/150/250/400 ms, each labelled with the time it was really taken at.
+        {
+            Vector3 panSave=game.CamPanForTest; float zoomSave=game.CamZoomForTest;
+            Vector3 p=new Vector3(24f,0f,24f);
+            game.SnapCamForTest(3.0f,p.x,p.z);
+            yield return new WaitForSeconds(0.25f);
+            game.battle.CatapultImpact(p+Vector3.up*0.6f,26f);
+            float[] ms={0f,50f,100f,150f,250f,400f};
+            float t0=Time.time;
+            yield return null; // one rendered frame before the first shot
+            for(int i=0;i<ms.Length;i++){
+                float w=ms[i]*0.001f-(Time.time-t0);
+                if(w>0f) yield return new WaitForSeconds(w);
+                Capture("fx-catapult-"+((int)ms[i]).ToString("000")+"ms");
+                Debug.Log("[TKFX] catapult frame "+((int)ms[i])+"ms taken at "+
+                          ((Time.time-t0)*1000f).ToString("0")+"ms");
+            }
+            // the scale: the same impact from a plain hit and from a big one, one frame each
+            yield return new WaitForSeconds(0.9f);
+            game.battle.CatapultImpact(p+Vector3.up*0.6f,8f);
+            yield return new WaitForSeconds(0.10f);
+            Capture("fx-catapult-scale-small-dmg8");
+            yield return new WaitForSeconds(0.9f);
+            game.battle.CatapultImpact(p+Vector3.up*0.6f,120f);
+            yield return new WaitForSeconds(0.10f);
+            Capture("fx-catapult-scale-big-dmg120");
+            // many at once, wide, with the allocation numbers from this run. The second wave
+            // is the reuse claim: the first one fills the pool, so the second must mint nothing.
+            yield return new WaitForSeconds(1.2f);
+            game.SnapCamForTest(0.45f,0f,0f);
+            yield return new WaitForSeconds(0.2f);
+            int c0=FxPool.Created, r0=FxPool.Reused; long m0=System.GC.GetTotalMemory(false);
+            int n=0;
+            for(int i=0;i<24;i++){
+                float x=((i%6)-2.5f)*11f, z=((i/6)-1.5f)*17f;
+                game.battle.Burst(new Vector3(x,0.6f,z),new Color(1f,0.6f,0.2f),28);
+                game.battle.CatapultImpact(new Vector3(x+3f,0.6f,z+3f),26f);
+                n+=2;
+            }
+            long m1=System.GC.GetTotalMemory(false);
+            Debug.Log("[TKFXP] wave1 effects="+n+" objectsMinted="+(FxPool.Created-c0)+
+                      " reused="+(FxPool.Reused-r0)+" gcBytes="+(m1-m0)+
+                      " perEffect="+((m1-m0)/Mathf.Max(1,n)));
+            yield return new WaitForSeconds(0.12f);
+            Capture("fx-many-explosions-wide");
+            yield return new WaitForSeconds(2.6f); // the longest effect of wave 1 is 2.1 s
+            int c1=FxPool.Created, r1=FxPool.Reused, rt1=FxPool.Returned;
+            int n2=0;
+            for(int i=0;i<24;i++){
+                float x=((i%6)-2.5f)*11f, z=((i/6)-1.5f)*17f;
+                game.battle.Burst(new Vector3(x,0.6f,z),new Color(1f,0.6f,0.2f),28);
+                game.battle.CatapultImpact(new Vector3(x+3f,0.6f,z+3f),26f);
+                n2+=2;
+            }
+            Debug.Log("[TKFXP] wave2 effects="+n2+" objectsMinted="+(FxPool.Created-c1)+
+                      " reused="+(FxPool.Reused-r1)+" returnsSoFar="+rt1+
+                      " pooledNow="+(FxPool.Reused-r1)+" of "+n2);
+            Check("second wave of "+n2+" effects mints no objects (minted="+(FxPool.Created-c1)+", reused="+(FxPool.Reused-r1)+")",
+                  (FxPool.Created-c1)==0);
+            yield return new WaitForSeconds(0.12f);
+            Capture("fx-many-explosions-wide-wave2");
+            game.SnapCamForTest(zoomSave,panSave.x,panSave.z);
         }
         Check("no purple shield balls", true); // shield sphere removed in code v2.4
         // ---- v2.5 Adam root-cause tests (measured, not claimed) ----
@@ -3785,10 +3928,13 @@ Capture("05-battle-mid");
         Capture("08-result");
         File.WriteAllLines(Path.Combine(outDir,"test-results.txt"), log.ToArray());
         Debug.Log("[TKTEST] DONE");
+        walkDone=true;
+        if(walkQuit){
 #if UNITY_EDITOR
-        UnityEditor.EditorApplication.ExitPlaymode();
+            UnityEditor.EditorApplication.ExitPlaymode();
 #else
-        Application.Quit();
+            Application.Quit();
 #endif
+        }
     }
 }

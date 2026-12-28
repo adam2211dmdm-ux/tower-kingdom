@@ -170,7 +170,10 @@ public class GameBootstrap : MonoBehaviour
     public bool camOverride; public Vector3 camOverridePos; public Vector3 camOverrideLook;
     public void RotateCamForTest(float deg){ camYaw+=deg; yawVel=0f; }
     Image minimapImg; Texture2D minimapTex;
-    GameObject alertBar; Text alertText; Vector3 alertPos; float alertT, alertCooldown;
+    GameObject alertBar; Text alertText; Vector3 alertPos; float alertT;
+    // the alert's own identity: which thing it speaks for, its message, and the two
+    // windows that keep the bar readable while several things are being hit at once
+    Entity alertEnt; string alertMsg; float alertHoldT, alertSameT;
     Image alertEdge;
     System.Collections.Generic.List<Transform> swayTrees=new System.Collections.Generic.List<Transform>();
     // v3.9 Muse: a tree blocks the camera exactly like a rock does, so it goes through the same
@@ -4834,14 +4837,18 @@ public class GameBootstrap : MonoBehaviour
         alertEdge.raycastTarget=false;
         var ab=UiFactory.MakeButton(root.transform,"",29,new Color(0.85f,0.16f,0.12f),Color.white,
             new Vector2(.5f,1),new Vector2(0,-162),new Vector2(920,84),()=>{
-                // 2026-12-28 (Kesho, voice 284898473): the alert tap has to land on the
-                // place the alert is about. Two things stopped that: a fling left over
+                // 2026-12-28 (Kesho 284898473, 190374): the alert tap has to land on the
+                // place the alert is about. Three things stopped that: a fling left over
                 // from the drag before the tap kept panning the moment the jump was
-                // applied (camVel was never cleared), and the pan was set without the
-                // clamp, so the next frame's ClampPan could move it again.
+                // applied (camVel was never cleared), the pan was set without the
+                // clamp, so the next frame's ClampPan could move it again, and a unit's
+                // position was the one it had when the alert was raised. A unit reads
+                // its position now, at the moment of the tap; a dead one or a building
+                // keeps the snapshot.
+                Vector3 ap=(alertEnt!=null && alertEnt.isUnit && alertEnt.Alive) ? alertEnt.Pos : alertPos;
                 camVel=Vector3.zero;
-                camPan=new Vector3(Mathf.Clamp(alertPos.x,-(BattleManager.MapHalfX-8f),BattleManager.MapHalfX-8f),0,
-                    Mathf.Clamp(alertPos.z+6f,-(BattleManager.MapHalfZ-8f),BattleManager.MapHalfZ-8f));
+                camPan=new Vector3(Mathf.Clamp(ap.x,-(BattleManager.MapHalfX-8f),BattleManager.MapHalfX-8f),0,
+                    Mathf.Clamp(ap.z,-(BattleManager.MapHalfZ-8f),BattleManager.MapHalfZ-8f));
                 ClampPan();
                 AudioManager.PlayId("ui_click");
             });
@@ -5356,14 +5363,30 @@ public class GameBootstrap : MonoBehaviour
         Vector3 f=camPan-cam.transform.position; f.y=0f;
         return f.sqrMagnitude>0.01f?f.normalized:new Vector3(0,0,1);
     }
+    // Counters for the pan's own raycasts, so a run can say whether the mapping came from the
+    // ground or from the fallback instead of inferring it. Printed by the proof.
+    public static int PanRayHits, PanRayMisses;
     public bool GroundUnder(Vector2 screen,out Vector3 p){
         p=Vector3.zero;
-        if(cam==null) return false;
+        if(cam==null){ PanRayMisses++; return false; }
         var ray=cam.ScreenPointToRay(screen);
-        float enter;
-        if(!new Plane(Vector3.up,Vector3.zero).Raycast(ray,out enter)) return false;
-        p=ray.GetPoint(enter);
-        return true;
+        // Two passes against the REAL ground height, not one pass against y=0. The island is not
+        // flat (terrain runs roughly -1 to +2 m), so a y=0 plane put the ground point too near or
+        // too far depending on where the finger was on screen, and the finger-to-world ratio
+        // drifted with it. The first pass gives a rough point, GroundHeightAt there gives the
+        // plane for the second. No collider is involved: this is arithmetic, so it cannot miss for
+        // want of a collider - only when the ray points above the horizon.
+        float y=0f;
+        bool ok=false;
+        for(int i=0;i<2;i++){
+            float enter;
+            if(!new Plane(Vector3.up,new Vector3(0f,y,0f)).Raycast(ray,out enter)){ ok=false; break; }
+            p=ray.GetPoint(enter);
+            y=BattleManager.GroundHeightAt(p.x,p.z);
+            ok=true;
+        }
+        if(ok) PanRayHits++; else PanRayMisses++;
+        return ok;
     }
     public Vector3 PanDeltaForFinger(Vector2 from,Vector2 to){
         // The CAMERA follows the finger, exactly as Adam asked in his own words above: drag right
@@ -7282,17 +7305,38 @@ public class GameBootstrap : MonoBehaviour
     }
     // proof hook: the real alert bar button, so a test taps what the finger taps
     public GameObject AlertBarForTest{ get{ return alertBar; } }
-    public void ShowAlert(string text,Vector3 pos)
+    // proof hook: raise a real alert on any entity, so a unit alert (the only kind whose
+    // place can change between the alert and the tap) can be tested without a hunter
+    public void ShowAlertForTest(string text,Entity target){ if(target!=null) ShowAlert(text,target.Pos,target); }
+    public void ShowAlert(string text,Vector3 pos){ ShowAlert(text,pos,null); }
+    public void ShowAlert(string text,Vector3 pos,Entity target)
     {
         if(!HunterNotice(text)) return; // Adam: alerts only for hunters
         if(alertBar==null||currentScreen!="battle") return;
-        if(Time.time<alertCooldown && alertBar.activeSelf) return;
-        alertCooldown=Time.time+4f;
-        alertPos=pos; alertT=5f;
+        // 2026-12-28 (Kesho 190374, «بيروح لمكان تانى خالص»): this used to ignore every alert
+        // for 4 s while the bar stayed up for 5, so the bar spoke for a dead event for its whole
+        // life and the tap went to that older place. It takes the freshest alert now, with
+        // hysteresis so two things being hit cannot strobe it: a different target replaces the
+        // one on the bar at once and then holds it for two seconds, and the same target and
+        // message only refresh the timer, at most once a second.
+        bool showing = alertBar.activeSelf && alertT>0f;
+        bool same = showing && SameAlertTarget(text,pos,target);
+        if(showing){
+            if(same){ if(Time.time<alertSameT){ if(alertT<4f) alertT=4f; return; } }
+            else if(Time.time<alertHoldT) return; // a different target waits out the hold
+        }
+        if(!same) alertHoldT=Time.time+2f; // this target owns the bar for the next two seconds
+        alertSameT=Time.time+1f;
+        alertMsg=text; alertEnt=target; alertPos=pos; alertT=5f;
         UiFactory.SetText(alertText,Loc.T("alert.tap",text));
         alertBar.SetActive(true);
         alertBar.transform.SetAsLastSibling();
         AudioManager.PlayId("ui_notification");
+    }
+    bool SameAlertTarget(string text,Vector3 pos,Entity target){
+        if(!string.Equals(text,alertMsg)) return false; // a different message is a different alert
+        if(target!=null||alertEnt!=null) return ReferenceEquals(target,alertEnt);
+        return (pos-alertPos).sqrMagnitude<0.25f;
     }
     // Instinct 189760: the number plus the coin sprite the game already
     // has, never a circle drawn with a character -- TK has no such glyph
@@ -7817,6 +7861,7 @@ public class GameBootstrap : MonoBehaviour
             alertT-=Time.deltaTime;
             if(alertEdge!=null) alertEdge.color=new Color(1f,0.15f,0.1f,0.10f+0.08f*Mathf.Sin(Time.time*7f));
             if(alertT<=0){ if(alertBar!=null) alertBar.SetActive(false);
+                alertEnt=null; alertMsg=null; alertHoldT=0f; alertSameT=0f;
                 if(alertEdge!=null) alertEdge.color=new Color(1f,0.15f,0.1f,0f); }
         }
         // v2.5 camera (Adam: finger control problem + PUBG rotate):

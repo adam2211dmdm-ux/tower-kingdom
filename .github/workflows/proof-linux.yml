@@ -172,6 +172,7 @@ jobs:
           PROOF_ARGS: ${{ github.event.inputs.proofArgs || '-tkTest -tkMapShot' }}
         run: |
           set -u
+          set +e
           mkdir -p proof
           echo "proof args: $PROOF_ARGS"
           if [ ! -x build/Linux/TowerKingdom.x86_64 ]; then
@@ -179,57 +180,55 @@ jobs:
             ls -R build | head -50 || true
             exit 1
           fi
-          for L in $LANGS; do
-            echo "=== proof run: -lang $L ==="
-            set +e
-            set -o pipefail
-            # -logFile - sends the player log to stdout, so every line lands in the
-            # step log AS IT HAPPENS: a hang is then visible on the run page instead
-            # of hidden in a file that only exists on the runner. tee keeps the file
-            # for the artifact; PIPESTATUS keeps the player's own exit code.
-            timeout 1200 xvfb-run -a -s "-screen 0 2048x932x24" \
+          # One pass = one player launch, and every pass has a watchdog. Run 18 spent forty
+          # minutes proving that nothing happened: the -tkMapShot branch started no coroutine,
+          # so both language passes sat idle to their timeouts and said nothing. A pass that
+          # has not printed its own marker line in 120 s is doing nothing, so it is killed and
+          # named right there instead of being discovered at the gate.
+          #   marker [TKTEST]  the walk (prints within seconds of boot)
+          #   marker [TKCHK]   the state and behaviour checks
+          #   marker [TKLEAK]  the ten-base vanishing-units window
+          PASS_FAILED=0
+          run_pass() {
+            tag="$1"; cap="$2"; marker="$3"; shift 3
+            log="proof/$tag.log"; : > "$log"
+            echo "=== proof pass: $tag (marker $marker, cap ${cap}s) ==="
+            # -logFile - sends the player log to stdout, so every line lands in the step log
+            # AS IT HAPPENS; tee keeps the file for the artifact.
+            timeout "$cap" xvfb-run -a -s "-screen 0 2048x932x24" \
               env LIBGL_ALWAYS_SOFTWARE=1 \
-              ./build/Linux/TowerKingdom.x86_64 \
-                $PROOF_ARGS -lang "$L" -force-glcore \
+              ./build/Linux/TowerKingdom.x86_64 "$@" -force-glcore \
                 -screen-width 2048 -screen-height 932 -screen-fullscreen 0 \
-                -logFile - 2>&1 | tee "proof/proof-$L.log"
-            rc=${PIPESTATUS[0]}
-            set +o pipefail
-            echo "player exit for $L: $rc"
-            set -e
-            ls -l "proof/proof-$L.log" || echo "::warning::no log for $L"
+                -logFile - > >(tee "$log") 2>&1 &
+            pid=$!
+            waited=0; seen=0
+            while kill -0 "$pid" 2>/dev/null; do
+              sleep 5; waited=$((waited+5))
+              if grep -qF "$marker" "$log" 2>/dev/null; then seen=1; break; fi
+              if [ "$waited" -ge 120 ]; then
+                echo "::error::pass '$tag' printed no '$marker' line in 120 s - it is doing nothing; killing it"
+                pkill -f TowerKingdom.x86_64 || true
+                sleep 2
+                break
+              fi
+            done
+            wait "$pid" 2>/dev/null; rc=$?
+            echo "player exit for $tag: $rc (marker $marker seen=$seen)"
+            if [ "$seen" -ne 1 ]; then
+              echo "::error::pass '$tag' never printed '$marker' - nothing in that pass ran, see proof/$tag.log"
+              PASS_FAILED=1
+            fi
+            ls -l "$log" || echo "::warning::no log for $tag"
+          }
+          for L in $LANGS; do
+            run_pass "proof-$L" 1200 "[TKTEST]" $PROOF_ARGS -lang "$L"
           done
-          # the behaviour/state checks, once, in their own launch
-          echo "=== proof run: -tkchecks ==="
-          set +e
-          set -o pipefail
-          timeout 1200 xvfb-run -a -s "-screen 0 2048x932x24" \
-            env LIBGL_ALWAYS_SOFTWARE=1 \
-            ./build/Linux/TowerKingdom.x86_64 \
-              -tkchecks -lang ar -force-glcore \
-              -screen-width 2048 -screen-height 932 -screen-fullscreen 0 \
-              -logFile - 2>&1 | tee "proof/checks.log"
-          rcc=${PIPESTATUS[0]}
-          set +o pipefail
-          echo "player exit for -tkchecks: $rcc"
-          set -e
-          ls -l "proof/checks.log" || echo "::warning::no checks log"
-          # the vanishing-units window, in the mode where it can show: ten-base, eight staged
-          # units, a 60 s watch, then exit. One extra player launch, about three minutes.
-          echo "=== proof run: -tkLeak -tkTenBase ==="
-          set +e
-          set -o pipefail
-          timeout 600 xvfb-run -a -s "-screen 0 2048x932x24" \
-            env LIBGL_ALWAYS_SOFTWARE=1 \
-            ./build/Linux/TowerKingdom.x86_64 \
-              -tkLeak -tkTenBase -lang en -force-glcore \
-              -screen-width 2048 -screen-height 932 -screen-fullscreen 0 \
-              -logFile - 2>&1 | tee "proof/leak.log"
-          rcl=${PIPESTATUS[0]}
-          set +o pipefail
-          echo "player exit for -tkLeak: $rcl"
-          set -e
-          ls -l "proof/leak.log" || echo "::warning::no leak log"
+          run_pass "checks" 1200 "[TKCHK]" -tkchecks -lang ar
+          run_pass "leak" 600 "[TKLEAK]" -tkLeak -tkTenBase -lang en
+          if [ "$PASS_FAILED" -ne 0 ]; then
+            echo "::error::at least one proof pass produced nothing - see the pass messages above"
+            exit 1
+          fi
 
       - name: Collect logs and captures
         if: always()
