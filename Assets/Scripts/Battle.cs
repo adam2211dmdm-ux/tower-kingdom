@@ -102,6 +102,10 @@ public class Entity : MonoBehaviour
     public Entity attackObjective;
     public Entity lastAttacker; public float provokedUntil=-99f; // v2.6: being shot provokes a defensive reply
     public bool downed, inHospital; public float bleedT; public Entity rescueTarget, carriedPatient;
+    // Instinct 1897xx (todo-01MANZKJTXGSA9Q1PK9QFNAQWY): the hospital that took this patient in.
+    // Without it, "patients" was a team-wide count, so a second hospital read full while empty and
+    // its four beds were dead. Set at admission, cleared at discharge and at death.
+    public Entity bedAt;
     public int buildingLevel=1; public int garrison; public Entity garrisonTower; public float channelT; public GameObject channelGo, tankGo;
     // v3.9.8: the channel is a real dug channel now, so the entity owns its water segments and the
     // cliff gap it cut, and both are undone when the station falls.
@@ -4951,7 +4955,7 @@ public class BattleManager : MonoBehaviour
             t.garrisonTower=null;
             RefreshGarrisonVisual(gt);       // and the next one in line takes the platform
         }
-        t.inHospital=false; t.garrisonTower=null;
+        t.inHospital=false; t.bedAt=null; t.garrisonTower=null; // 1897xx: a dead patient holds no bed
         // v3.9.3 Adam: a tower that dies lets its archers go. Before this, they stayed frozen on
         // the spot, untargetable and still eating supply, for the rest of the match.
         if(!t.isUnit && t.garrison>0) ReleaseGarrison(t);
@@ -5320,7 +5324,9 @@ public class BattleManager : MonoBehaviour
 
 
     public int HospitalBeds(Entity h){ return 4+(h.buildingLevel-1)*4; }
-    public int HospitalPatients(Entity h){ int n=0; foreach(var e in entities) if(e.inHospital&&e.team==h.team&&e.Alive) n++; return n; }
+    // Instinct 1897xx: HIS patients, not the team's. A hospital with four empty beds must read 0/4
+    // even when the other hospital is full.
+    public int HospitalPatients(Entity h){ int n=0; foreach(var e in entities) if(e.inHospital&&e.bedAt==h&&e.Alive) n++; return n; }
     public Entity SpawnMedic(int team,Entity hospital)
     {
         var go=new GameObject("Medic_"+team); go.transform.SetParent(world,false);
@@ -5352,8 +5358,10 @@ public class BattleManager : MonoBehaviour
             if(e.inHospital && e.Alive){
                 e.hp=Mathf.Min(e.maxHp,e.hp+dt*e.maxHp*0.045f*HospitalHealMul(e.team));
                 if(e.hp>=e.maxHp){
-                    var h=FindBuilding(e.team,"hospital");
-                    e.inHospital=false; e.downed=false; e.bleedT=0;
+                    // Instinct 1897xx: walk out of the hospital that healed him, not the first one
+                    // of that kind the lookup happens to return.
+                    var h=e.bedAt!=null&&e.bedAt.Alive?e.bedAt:FindBuilding(e.team,"hospital");
+                    e.inHospital=false; e.bedAt=null; e.downed=false; e.bleedT=0;
                     if(e.model!=null) e.model.SetActive(true);
                     if(h!=null) e.transform.position=h.Pos+new Vector3(4f,0,e.team==0?4f:-4f);
                     e.holdPosition=false; e.joining=e.battalionId>0; e.hasOrder=e.joining;
@@ -5390,7 +5398,7 @@ public class BattleManager : MonoBehaviour
                 p.transform.position=m.Pos; p.bleedT=Mathf.Min(60f,p.bleedT+dt*0.5f); // stabilized on stretcher
                 if(Vector3.Distance(m.Pos,h.Pos)<4.2f){
                     if(HospitalPatients(h)<HospitalBeds(h)){
-                        p.inHospital=true; p.downed=false; AudioManager.PlayId("cbt_hospital_bed");
+                        p.inHospital=true; p.bedAt=h; p.downed=false; AudioManager.PlayId("cbt_hospital_bed");
                         if(p.model!=null) p.model.SetActive(false); // inside, visible in interior view
                         p.transform.position=h.Pos;
                         m.carriedPatient=null;

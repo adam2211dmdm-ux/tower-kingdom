@@ -2310,7 +2310,7 @@ public class TestDriver : MonoBehaviour
             for(int i=0;i<4&&hospA!=null;i++){
                 var u=game.battle.SpawnUnit(0,UnitDef.Get("swordsman"),hospA.Pos+new Vector3(1.5f*i,0,1f));
                 if(u==null) continue;
-                u.downed=false; u.inHospital=true; u.hp=u.maxHp*0.4f; // stays in bed: full hp is discharged at once
+                u.downed=false; u.inHospital=true; u.bedAt=hospA; u.hp=u.maxHp*0.4f; // stays in bed: full hp is discharged at once
                 u.transform.position=hospA.Pos;
                 wounded.Add(u);
             }
@@ -2319,13 +2319,27 @@ public class TestDriver : MonoBehaviour
             int bedsB=hospB!=null?game.battle.HospitalBeds(hospB):0;
             int patA=hospA!=null?game.battle.HospitalPatients(hospA):0;
             int patB=hospB!=null?game.battle.HospitalPatients(hospB):0;
-            bool bedsPerHospital = hospA!=null && hospB!=null && patA==4 && patB<bedsB;
+            bool bedsPerHospital = hospA!=null && hospB!=null && patA==4 && patB==0;
             Debug.Log("[TKPROOF31] " + (bedsPerHospital ? "PASS" : "FAIL") +
                 " twokind beds per hospital a=" + patA + "/" + bedsA + " b=" + patB + "/" + bedsB +
-                " (b must read its own 0/" + bedsB + ", not the side's " + patA + ")");
+                " (b must read its own 0/" + bedsB + " while a is full)");
+            // then fill B's own four and check both read full independently
+            for(int i=0;i<4&&hospB!=null;i++){
+                var u=game.battle.SpawnUnit(0,UnitDef.Get("swordsman"),hospB.Pos+new Vector3(1.5f*i,0,-1f));
+                if(u==null) continue;
+                u.downed=false; u.inHospital=true; u.bedAt=hospB; u.hp=u.maxHp*0.4f;
+                u.transform.position=hospB.Pos;
+                wounded.Add(u);
+            }
+            yield return new WaitForSeconds(0.3f);
+            int patA2=hospA!=null?game.battle.HospitalPatients(hospA):0;
+            int patB2=hospB!=null?game.battle.HospitalPatients(hospB):0;
+            bool bothFull = hospA!=null && hospB!=null && patA2==4 && patB2==4;
+            Debug.Log("[TKPROOF31] " + (bothFull ? "PASS" : "FAIL") +
+                " twokind beds both full a=" + patA2 + "/" + bedsA + " b=" + patB2 + "/" + bedsB);
             Capture("tk31-twokind");
             // leave the match as the next section expects it: clear the hand-made patients
-            foreach(var u in wounded) if(u!=null&&u.Alive) u.inHospital=false;
+            foreach(var u in wounded) if(u!=null&&u.Alive){ u.inHospital=false; u.bedAt=null; }
         } catch (System.Exception ex) {
             Debug.Log("[TKPROOF31] FAIL twokind check exception " + ex.GetType().Name + ": " + ex.Message);
         }
