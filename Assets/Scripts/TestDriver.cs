@@ -2712,12 +2712,7 @@ public class TestDriver : MonoBehaviour
     IEnumerator RunLeakProof()
     {
         yield return new WaitForSeconds(1.2f);
-        if (game != null && game.CurrentScreen == "login") {
-            Tap("GoogleLoginButton");
-            yield return new WaitForSeconds(4.2f);
-            Tap("Pick_light");
-            yield return new WaitForSeconds(0.8f);
-        }
+        yield return SignInIfNeeded();
         if (game != null && (game.battle == null || !game.battle.running || game.battle.over)) {
             game.StartBattle();
             yield return new WaitForSeconds(2.5f);
@@ -2894,12 +2889,7 @@ public class TestDriver : MonoBehaviour
     IEnumerator RunChecks()
     {
         yield return new WaitForSeconds(1.2f);
-        if (game != null && game.CurrentScreen == "login") {
-            Tap("GoogleLoginButton");
-            yield return new WaitForSeconds(4.2f);
-            Tap("Pick_light");
-            yield return new WaitForSeconds(0.8f);
-        }
+        yield return SignInIfNeeded();
         if (game != null && (game.battle == null || !game.battle.running || game.battle.over)) {
             Debug.Log("[TKCHK] INFO starting a match for the checks");
             game.StartBattle();
@@ -3858,7 +3848,13 @@ Capture("05-battle-mid");
         Check("cpu cannot build in player land", !game.CanBuildAt(1,"hospital",new Vector3(0,0,-16f)));
         Check("cannot build in river", !game.CanBuildAt(0,"hospital",new Vector3(0,0,0f)) && !game.CanBuildAt(0,"hospital",new Vector3(5f,0,-3.8f)));
         Check("cannot build in sea", !game.CanBuildAt(0,"hospital",new Vector3(64f,0,-14f)) && !game.CanBuildAt(0,"hospital",new Vector3(0,0,-94f)));
-        Check("port on shore only", game.CanBuildAt(0,"port",new Vector3(-18f,0,-12f)) && !game.CanBuildAt(0,"port",new Vector3(-8.5f,0,-1f)));
+        // 2026-12-28 (Kesho rule 2): the port belongs BEHIND the base on the sea shore, so it is
+        // allowed behind the castle near the map edge, refused on the river bank where it used to
+        // stand, and refused in the river. The old assertion tested the river band.
+        Check("port goes behind the base on the sea shore, not on the river",
+              game.CanBuildAt(0,"port",new Vector3(-18f,0,-104f))
+              && !game.CanBuildAt(0,"port",new Vector3(-18f,0,-12f))
+              && !game.CanBuildAt(0,"port",new Vector3(-8.5f,0,-1f)));
         // 2026-12-26: assertion was stale — it looked for ResIcon_energy/food,
         // kinds the nine-cell top bar (v3.9.12) never creates. The bar's kinds
         // are gold/wood/iron/mana/heart/water/meat/fish/meals; check all nine.
