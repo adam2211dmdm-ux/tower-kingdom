@@ -107,6 +107,30 @@ public class BuildingIdle : MonoBehaviour
         return ModeForWord(lower, out scroll) >= 0;
     }
 
+    // Kinds Attach refuses, so the static combine must not reserve anything for them.
+    public static bool OptsOut(string kind, bool isGate)
+    {
+        return kind == "wall" || kind == "princess" || isGate;
+    }
+
+    // Would Build() actually end up driving this renderer? Mirrors Build's own decision, so a
+    // renderer is only kept out of the static merge when the idle system will really move it.
+    // A glow part with no emission to modulate and nothing to scroll is skipped by Build, and
+    // must therefore be merged like any other static geometry.
+    public static bool WillDrive(Renderer r)
+    {
+        if (r == null) return false;
+        string nm = r.gameObject.name;
+        if (!IsAnimatedName(nm)) return false;
+        string lower = nm.ToLowerInvariant();
+        bool scroll;
+        int mode = lower.StartsWith("anim_") ? ModeForAnim(lower, out scroll) : ModeForWord(lower, out scroll);
+        if (mode != Glow) return true;
+        if (scroll) return true;
+        var m = r.sharedMaterial;
+        return m != null && m.HasProperty(Emis) && m.GetColor(Emis).maxColorComponent > 0.01f;
+    }
+
     static int ModeForWord(string lower, out bool scroll)
     {
         scroll = false;

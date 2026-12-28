@@ -2302,18 +2302,22 @@ public class GameBootstrap : MonoBehaviour
     }
     static Dictionary<string,List<CombinedGroup>> combinedCache=
         new Dictionary<string,List<CombinedGroup>>();
-    void CombineStaticBuilding(GameObject go,GameObject model,string kind,int civ,int team){
+    void CombineStaticBuilding(GameObject go,GameObject model,string kind,int civ,int team,bool isGate){
         if(go==null||model==null||kind=="king") return;
+        bool idleLive=!BuildingIdle.OptsOut(kind,isGate);
+        int idleKept=0;
         var sources=new List<MeshRenderer>();
         foreach(var r in go.GetComponentsInChildren<MeshRenderer>(true)){
             if(r==null||!r.enabled||!r.gameObject.activeInHierarchy) continue;
             var mf=r.GetComponent<MeshFilter>();
             if(mf==null||mf.sharedMesh==null) continue;
             if(r.sharedMaterials.Length==0) continue;
-            // A part BuildingIdle drives stays its own renderer: merging it into the combined
-            // mesh would freeze the motion (the combined mesh is what is drawn, the original
-            // renderer is only disabled). Costs a few draw calls per building, buys the idle.
-            if(BuildingIdle.IsAnimatedName(r.gameObject.name)) continue;
+            // A part BuildingIdle really drives stays its own renderer: merging it into the
+            // combined mesh would freeze the motion (the combined mesh is what is drawn, the
+            // original renderer is only disabled). WillDrive mirrors Build exactly and the
+            // opt-out kinds (wall, gate, tower) still merge everything, so nothing is kept live
+            // for a motion that will not happen.
+            if(idleLive&&BuildingIdle.WillDrive(r)){ idleKept++; continue; }
             sources.Add(r);
         }
         if(sources.Count<=1) return;
@@ -2394,7 +2398,7 @@ public class GameBootstrap : MonoBehaviour
         }
         foreach(var r in sources) r.enabled=false;
         Debug.Log("[TKCOMBINE] "+key+" renderers "+sources.Count+" -> "+groups.Count
-            +" combined, submeshes "+subTotal+(cacheHit?" (cache)":""));
+            +" combined, submeshes "+subTotal+", kept live for idle "+idleKept+(cacheHit?" (cache)":""));
     }
 
     // Instinct 188284(c): neutral central castle - team 2 / owner -1
@@ -2474,7 +2478,7 @@ public class GameBootstrap : MonoBehaviour
             }
             // perf (a): combine after recolour + platform so the combined
             // mesh carries the final materials and platform geometry
-            CombineStaticBuilding(go,model,kind,civ2,team);
+            CombineStaticBuilding(go,model,kind,civ2,team,isGate);
         }
         if(bm==null) return; // home backdrop only
         var e=go.AddComponent<Entity>();
