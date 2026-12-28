@@ -144,10 +144,14 @@ jobs:
           name: linux-player
           path: build/Linux
 
-      - name: Make the build tree writable
+      - name: Make the build tree writable and executable
         run: |
           chmod -R u+rwX build || true
-          ls -ld build/Linux || true
+          # 2026-12-28 (run 20): the artifact round-trip does not carry the executable bit, and
+          # `u+rwX` adds +x only to directories, so the player arrived present but not runnable
+          # and the pass died on "-x build/Linux/TowerKingdom.x86_64" with the file sitting there.
+          chmod +x build/Linux/TowerKingdom.x86_64
+          ls -l build/Linux/TowerKingdom.x86_64
 
       - name: Install player runtime and Xvfb
         run: |
@@ -175,10 +179,14 @@ jobs:
           set +e
           mkdir -p proof
           echo "proof args: $PROOF_ARGS"
-          if [ ! -x build/Linux/TowerKingdom.x86_64 ]; then
-            echo "::error::no Linux player at build/Linux/TowerKingdom.x86_64"
+          if [ ! -f build/Linux/TowerKingdom.x86_64 ]; then
+            echo "::error::no Linux player at build/Linux/TowerKingdom.x86_64 (the file is not there at all)"
             ls -R build | head -50 || true
             exit 1
+          fi
+          if [ ! -x build/Linux/TowerKingdom.x86_64 ]; then
+            echo "::error::the player is there but not executable (the artifact does not carry the mode)"
+            chmod +x build/Linux/TowerKingdom.x86_64
           fi
           # One pass = one player launch, and every pass has a watchdog. Run 18 spent forty
           # minutes proving that nothing happened: the -tkMapShot branch started no coroutine,
