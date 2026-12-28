@@ -36,14 +36,24 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  proof:
+  # A compile error used to cost a whole run: the proof job started, the build failed six minutes
+  # in, and nothing else could run. The build is now its own job and the proof job needs it, so a
+  # broken commit fails here and the proof never starts. The first step is a grep-speed check for
+  # the mistakes that have already cost two runs (a yield inside try/catch is CS1626).
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 120
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
+
+      # Seconds, not minutes: the classes of mistake that have already cost two runs. A yield
+      # inside a try with a catch or finally is a compile error (CS1626) and nothing downstream
+      # can run, so it is worth catching before Unity is even pulled.
+      - name: Pre-push checks (fast)
+        run: python3 tools/prepush_checks.py
 
       # Private-repo standard runner: 2 vCPU / 8 GB RAM / 14 GB SSD. The Unity
       # linux image is ~8 GB compressed, so free disk before pulling it.
@@ -100,6 +110,44 @@ jobs:
         run: |
           sudo chown -R "$(id -u):$(id -g)" build || true
           ls -ld build build/Linux || true
+
+      - name: Upload the built player
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-player
+          path: build/Linux
+          if-no-files-found: error
+          retention-days: 7
+
+  proof:
+    needs: [build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android \
+            /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" \
+            /usr/share/swift /usr/local/.ghcup || true
+          sudo apt-get clean || true
+          df -h /
+
+      - name: Download the built player
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-player
+          path: build/Linux
+
+      - name: Make the build tree writable
+        run: |
+          chmod -R u+rwX build || true
+          ls -ld build/Linux || true
 
       - name: Install player runtime and Xvfb
         run: |
