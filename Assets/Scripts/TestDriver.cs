@@ -3366,14 +3366,27 @@ public class TestDriver : MonoBehaviour
             Vector3 p=ClearFxSpot();
             Vector3 fxLook;
             game.camOverride=true;
-            game.camOverridePos=ClearCamSpot(p,new Vector3(0.45f,0f,-0.9f),11f,7f,out fxLook);
+            // 2026-12-28 (run 25): at 11 m out and 7 m up the frame was a bridge with the effect
+            // as a speck. Closer and lower, and the impact's own screen position is measured
+            // before the burst, so "the effect is not in the picture" can never be argued again.
+            game.camOverridePos=ClearCamSpot(p,new Vector3(0.45f,0f,-0.9f),7.5f,4.2f,out fxLook);
             game.camOverrideLook=fxLook;
             Debug.Log("[TKFXP] sequence cam="+game.camOverridePos.x.ToString("F1")+","+
                       game.camOverridePos.y.ToString("F1")+","+game.camOverridePos.z.ToString("F1")+
                       " dist="+Vector3.Distance(game.camOverridePos,p).ToString("F1")+" m hudHidden="+!hudFxWas);
             yield return new WaitForSeconds(0.3f);
+            Vector3 pScr=game.Cam.WorldToScreenPoint(p+Vector3.up*0.6f);
+            bool pOn=pScr.z>0f&&pScr.x>Screen.width*0.15f&&pScr.x<Screen.width*0.85f
+                   &&pScr.y>Screen.height*0.15f&&pScr.y<Screen.height*0.85f;
+            Check("the impact is in frame before the burst (screen "+pScr.x.ToString("F0")+","+
+                  pScr.y.ToString("F0")+" of "+Screen.width+"x"+Screen.height+")",pOn);
+            int emit0=FxPool.Created+FxPool.Reused;
             float t0=Time.time;
             game.battle.CatapultImpact(p+Vector3.up*0.6f,26f);
+            int emitted=(FxPool.Created+FxPool.Reused)-emit0;
+            Debug.Log("[TKFX] burst emitted "+emitted+" pooled objects (minted "+(FxPool.Created)+
+                      " total) at screen "+pScr.x.ToString("F0")+","+pScr.y.ToString("F0"));
+            Check("the impact burst emitted objects ("+emitted+" pooled objects)",emitted>0);
             for(int i=0;i<6;i++){
                 yield return null;                       // one rendered frame per shot
                 int ms=Mathf.RoundToInt((Time.time-t0)*1000f);
