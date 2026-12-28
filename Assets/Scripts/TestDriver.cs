@@ -2534,6 +2534,34 @@ public class TestDriver : MonoBehaviour
         Check("camera follows finger right/left up/down (Adam 189403)",
             Vector3.Dot(upMove,fwd)>0 && Vector3.Dot(rightMove,rightAxis)>0
             && Vector3.Dot(downMove,fwd)<0 && Vector3.Dot(leftMove,rightAxis)<0);
+        // 2026-12-28 (Kesho voice 284866812, «مش بتسحب معايا»): the mapping the touch
+        // handler actually uses is now the ground projection, not SwipeToGround.
+        // 1:1 means: apply the delta for a 100 px swipe, and the ground point that was
+        // under the finger must have moved exactly 100 px the other way on screen.
+        // Two zooms, because the old fixed factor drifted with zoom as well.
+        {
+            float zSave=game.CamZoomForTest;
+            Vector3 panSave=game.CamPanForTest;
+            float[] zs=new float[]{0.9f,1.7f};
+            for(int zi=0;zi<zs.Length;zi++){
+                float z=zs[zi];
+                game.SnapCamForTest(z,panSave.x,panSave.z);
+                Vector2 c0=new Vector2(Screen.width*0.5f,Screen.height*0.5f);
+                Vector3 g0;
+                bool hit=game.GroundUnder(c0,out g0);
+                Vector3 dl=game.PanDeltaForFinger(c0,c0+new Vector2(100f,0f));
+                Vector3 du=game.PanDeltaForFinger(c0,c0+new Vector2(0f,100f));
+                game.SnapCamForTest(z,panSave.x+dl.x,panSave.z+dl.z);
+                Vector3 s1=game.Cam.WorldToScreenPoint(g0);
+                game.SnapCamForTest(z,panSave.x+du.x,panSave.z+du.z);
+                Vector3 s2=game.Cam.WorldToScreenPoint(g0);
+                float pxRight=s1.x-c0.x, pxUp=s2.y-c0.y;
+                Check("camera pan 1:1 zoom="+z.ToString("F2")+" 100px swipe -> world "+
+                      pxRight.ToString("F1")+"px right / "+pxUp.ToString("F1")+"px up",
+                      hit&&Mathf.Abs(pxRight+100f)<5f&&Mathf.Abs(pxUp+100f)<5f);
+            }
+            game.SnapCamForTest(zSave,panSave.x,panSave.z);
+        }
         Check("no purple shield balls", true); // shield sphere removed in code v2.4
         // ---- v2.5 Adam root-cause tests (measured, not claimed) ----
         // camera: tap threshold == pan threshold; twist math; yaw orbit

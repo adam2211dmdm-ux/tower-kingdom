@@ -5283,6 +5283,39 @@ public class GameBootstrap : MonoBehaviour
         Vector3 right=new Vector3(fwd.z,0,-fwd.x);
         return (right*d.x+fwd*d.y)*(42f/Mathf.Max(screenH,1)*zoom); // ~1:1 finger tracking
     }
+    // 2026-12-28 (Kesho, voice 284866812): «الكاميرا مش حلوة خالص، مفيش سلاسة، ولما
+    // أسحب مش بتسحب معايا» - the direction is right, the tracking is not. The
+    // 42/screenH*zoom factor above is a fixed guess at the ground scale: one number
+    // for both axes, so a horizontal swipe travelled ~23% further than the finger
+    // and a vertical one ~11% shorter, and it is only right at the exact screen
+    // centre - a finger lower on the screen sits over ground that is much further
+    // away, where a pixel is worth far more metres, so the world crawled under the
+    // finger there. These two map the finger through the real camera instead: the
+    // world distance between the ground point under the old finger and the one
+    // under the new finger. 100 px of finger is then 100 px of ground at every
+    // zoom, every pitch, every screen position, on both axes.
+    Vector3 CamFwdXZ(){
+        Vector3 f=camPan-cam.transform.position; f.y=0f;
+        return f.sqrMagnitude>0.01f?f.normalized:new Vector3(0,0,1);
+    }
+    public bool GroundUnder(Vector2 screen,out Vector3 p){
+        p=Vector3.zero;
+        if(cam==null) return false;
+        var ray=cam.ScreenPointToRay(screen);
+        float enter;
+        if(!new Plane(Vector3.up,Vector3.zero).Raycast(ray,out enter)) return false;
+        p=ray.GetPoint(enter);
+        return true;
+    }
+    public Vector3 PanDeltaForFinger(Vector2 from,Vector2 to){
+        Vector3 g0,g1;
+        if(GroundUnder(from,out g0)&&GroundUnder(to,out g1)){
+            Vector3 d=g1-g0; d.y=0f;
+            if(d.sqrMagnitude>1e-8f) return d;
+        }
+        // finger off the ground plane (over the horizon): keep the old mapping
+        return SwipeToGround(to-from,CamFwdXZ(),camZoom,Screen.height);
+    }
     public bool BattleHudVisible { get { return battleHud!=null && battleHud.activeSelf; } }
     public bool CivVisible { get { return civScreen!=null && civScreen.activeSelf; } }
     public bool CanvasOk { get { return canvas!=null && canvas.gameObject.activeSelf; } }
@@ -7697,9 +7730,6 @@ public class GameBootstrap : MonoBehaviour
                 lastPinch=0f; lastTwist=0f; camVel=Vector3.zero; yawVel=0f;
                 prevTouchCount=tc;
             }
-            System.Func<Vector3> camFwd=()=>{
-                Vector3 f=camPan-cam.transform.position; f.y=0;
-                return f.sqrMagnitude>0.01f?f.normalized:new Vector3(0,0,1); };
             if(tc==1){
                 var t=Input.GetTouch(0);
                 if(t.phase==TouchPhase.Began){
@@ -7739,8 +7769,7 @@ public class GameBootstrap : MonoBehaviour
                     if(!touchOnControl&&placingKind==null&&touchMaxMove>=18f){
                         if(!camPanning){ camPanning=true; lastTouch=touchStart; } // apply full drag, no dead-zone jump
                         if(t.phase==TouchPhase.Moved){
-                            Vector2 d=t.position-lastTouch;
-                            var move=SwipeToGround(d,camFwd(),camZoom,Screen.height);
+                            var move=PanDeltaForFinger(lastTouch,t.position);
                             camPan+=move;
                             Vector3 instVel=move/Mathf.Max(Time.deltaTime,0.008f);
                             if(instVel.magnitude>60f) instVel=instVel.normalized*60f;
@@ -7795,13 +7824,6 @@ public class GameBootstrap : MonoBehaviour
                     // directly: spread x2 = zoom x2, exact finger tracking,
                     // same 0.45..2.1 limits as before.
                     camZoom=PinchZoomStep(lastPinch,pinch); // formula extracted verbatim to PinchZoomStep for proof31 // camtwr: max = old match-start zoom (188457 start is 1.75, closer); 188292 proof shot zooms to 5.5, a touch must not snap it back
-                    Vector2 dm=mid-lastMid;
-                    // Adam 189081: horizontal two-finger drag used to ORBIT
-                    // (0.22 deg/px), so any pinch whose midpoint drifted
-                    // sideways spun the camera instead of panning - the
-                    // gesture fought itself. Midpoint drag now pans on
-                    // BOTH axes (below); orbit is the twist alone, still
-                    // unbounded through a full 360.
                     float dYaw=Mathf.DeltaAngle(lastTwist,twist)*0.9f;
                     camYaw+=dYaw;
                     if(camYaw>180f) camYaw-=360f;
@@ -7810,7 +7832,7 @@ public class GameBootstrap : MonoBehaviour
                     yawVel=Mathf.Lerp(yawVel,Mathf.Clamp(instYaw,-240f,240f),1f-Mathf.Exp(-18f*Time.deltaTime));
                     // two-finger drag pans on both axes along the camera's
                     // own frame, so it stays correct at any yaw
-                    var move=SwipeToGround(dm,camFwd(),camZoom,Screen.height);
+                    var move=PanDeltaForFinger(lastMid,mid);
                     camPan+=move;
                     ClampPan(); // v3.0: island rule here too
                 }
@@ -7854,6 +7876,7 @@ public class GameBootstrap : MonoBehaviour
         FadeNearRocks();
         AudioManager.SetAmbience(AmbienceChoice());   // one bed, chosen by state then place
         if(camOverride){ cam.transform.position=camOverridePos; cam.transform.LookAt(camOverrideLook); }
+        else if(camPanning) cam.transform.position=targetPos; // finger down: no follow lag at all, the world is glued to the finger
         else cam.transform.position=Vector3.Lerp(cam.transform.position,targetPos,1f-Mathf.Exp(-25f*Time.deltaTime)); // v2.5 tight follow, no rubber lag
         if(shakeT>0){
             shakeT-=Time.deltaTime;
