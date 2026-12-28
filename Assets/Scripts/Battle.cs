@@ -342,7 +342,8 @@ public class PooledFx : MonoBehaviour
 // The counters exist so a run can print what it actually cost instead of claiming it.
 public static class FxPool
 {
-    public const int Flash=0, Ring=1, Light=2, Particles=3;
+    // K-prefixed: a const and a method cannot share a name in one type (CS0102, run 19)
+    public const int KFlash=0, KRing=1, KLight=2, KParticles=3;
     public static int Created, Reused, Returned;
     static readonly System.Collections.Generic.Stack<GameObject>[] free={
         new System.Collections.Generic.Stack<GameObject>(), new System.Collections.Generic.Stack<GameObject>(),
@@ -368,7 +369,7 @@ public static class FxPool
     public static void Return(int kind,GameObject go){
         if(go==null) return;
         Returned++;
-        if(kind==Particles){
+        if(kind==KParticles){
             var ps=go.GetComponent<ParticleSystem>();
             if(ps!=null){ ps.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear); ps.Clear(); }
         }
@@ -385,45 +386,45 @@ public static class FxPool
         return m;
     }
     public static GameObject Flash(){
-        return Take(Flash,()=>{
+        return Take(KFlash,()=>{
             var g=GameObject.CreatePrimitive(PrimitiveType.Sphere);
             var c=g.GetComponent<Collider>(); if(c!=null) Object.Destroy(c);
             var mr=g.GetComponent<MeshRenderer>();
             mr.sharedMaterial=AlphaMat(3000);
             mr.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
-            g.AddComponent<FxFlash>().poolKind=Flash;
+            g.AddComponent<FxFlash>().poolKind=KFlash;
             return g;
         });
     }
     public static GameObject Ring(){
-        return Take(Ring,()=>{
+        return Take(KRing,()=>{
             var g=GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             var c=g.GetComponent<Collider>(); if(c!=null) Object.Destroy(c);
             var mr=g.GetComponent<MeshRenderer>();
             mr.sharedMaterial=AlphaMat(2990);
             mr.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
-            g.AddComponent<FxFlash>().poolKind=Ring;
+            g.AddComponent<FxFlash>().poolKind=KRing;
             return g;
         });
     }
     public static GameObject LightFx(){
-        return Take(Light,()=>{
+        return Take(KLight,()=>{
             var g=new GameObject("FxLight");
             var li=g.AddComponent<Light>();
             li.type=LightType.Point;
-            g.AddComponent<FxFlash>().poolKind=Light;
+            g.AddComponent<FxFlash>().poolKind=KLight;
             return g;
         });
     }
     public static GameObject ParticleFx(){
-        return Take(Particles,()=>{
+        return Take(KParticles,()=>{
             var g=new GameObject("FxLayer");
             var ps=g.AddComponent<ParticleSystem>();
             ps.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
             var rend=ps.GetComponent<ParticleSystemRenderer>();
             rend.sharedMaterial=BattleManager.FxMat();
             rend.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
-            g.AddComponent<PooledFx>().kind=Particles;
+            g.AddComponent<PooledFx>().kind=KParticles;
             return g;
         });
     }
