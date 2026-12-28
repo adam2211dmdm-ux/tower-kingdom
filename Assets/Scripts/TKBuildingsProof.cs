@@ -21,7 +21,7 @@ public class TKBuildingsProof : MonoBehaviour
             if (a == "-tkBldAr") mode = "ar";
             else if (a == "-tkBldEn") mode = "en";
             else continue;
-            Loc.SetLang(mode == "en" ? Loc.En : Loc.Ar);
+            Loc.SetLangSession(mode == "en" ? Loc.En : Loc.Ar);
             TKSidebarProof.LiteProof = true;
             var go = new GameObject("TKBuildingsProof");
             DontDestroyOnLoad(go);

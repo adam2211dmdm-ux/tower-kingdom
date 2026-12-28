@@ -825,7 +825,7 @@ public class RecordDriver : MonoBehaviour
     }
     IEnumerator RunClip8()
     {
-        Loc.SetLang(Loc.Ar);
+        Loc.SetLangSession(Loc.Ar);
         Tap("GoogleLoginButton");
         yield return new WaitForSeconds(4.2f);
         Tap("Pick_light");
@@ -922,7 +922,7 @@ public class RecordDriver : MonoBehaviour
     // the right bridge and fight there for ~30 s of a ~50 s recording.
     IEnumerator RunClip9()
     {
-        Loc.SetLang(Loc.Ar);
+        Loc.SetLangSession(Loc.Ar);
         Tap("GoogleLoginButton");
         yield return new WaitForSeconds(4.2f);
         Tap("Pick_light");

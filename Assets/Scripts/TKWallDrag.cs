@@ -93,7 +93,7 @@ public class TKWallDrag : MonoBehaviour
         for (int i = 0; i < 600 && game == null; i++) { game = GameBootstrap.Instance; yield return null; }
         if (game == null) { Debug.Log("[WD] FATAL no GameBootstrap"); yield break; }
         for (int i = 0; i < 10; i++) yield return null;
-        Loc.SetLang(Loc.Ar);
+        Loc.SetLangSession(Loc.Ar);
         game.playerCiv = 0;
         game.StartBattle();
         for (int i = 0; i < 3; i++) yield return null;

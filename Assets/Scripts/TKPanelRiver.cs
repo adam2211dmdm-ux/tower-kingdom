@@ -87,7 +87,7 @@ public class TKPanelRiver : MonoBehaviour
         for (int i = 0; i < 600 && game == null; i++) { game = GameBootstrap.Instance; yield return null; }
         if (game == null) { Debug.Log("[PR] FATAL no GameBootstrap"); yield break; }
         for (int i = 0; i < 10; i++) yield return null;
-        Loc.SetLang(Loc.Ar);
+        Loc.SetLangSession(Loc.Ar);
         game.playerCiv = 0;
         game.StartBattle();
         for (int i = 0; i < 3; i++) yield return null;
@@ -165,7 +165,7 @@ public class TKPanelRiver : MonoBehaviour
              new Vector3(-39, 20, towerPosA.z + 16f), new Vector3(-25, 6f, towerPosA.z));
 
         // EN labels at the same full state
-        Loc.SetLang(Loc.En);
+        Loc.SetLangSession(Loc.En);
         game.RefreshBattleHud();
         yield return new WaitForSecondsRealtime(0.4f);
         game.RefreshBattleHud();
@@ -174,7 +174,7 @@ public class TKPanelRiver : MonoBehaviour
         Debug.Log("[PR]|FULL-EN|" + BtnDump("SelRelease"));
         Shot(game, "panel-full-en-20261225.png",
              new Vector3(-39, 20, towerPosA.z + 16f), new Vector3(-25, 6f, towerPosA.z));
-        Loc.SetLang(Loc.Ar);
+        Loc.SetLangSession(Loc.Ar);
         game.RefreshBattleHud();
         yield return null;
 

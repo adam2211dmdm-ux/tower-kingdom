@@ -945,13 +945,17 @@ Add("bn.bldg_attacked","مبنى تحت الهجوم","A building is under attac
     }
     static void Add(string key,string ar,string en){ table[key]=new[]{ar,en}; }
 
-    public static void SetLang(string l)
+    public static void SetLang(string l){ SetLang(l,true); }
+    // Session-only: for the proof and recording drivers. They switch language to capture both
+    // builds, and persisting that pins the device to whichever language a run ended in, with no
+    // in-game way back. That is how a phone ends up showing Arabic in an English session.
+    public static void SetLangSession(string l){ SetLang(l,false); }
+    public static void SetLang(string l,bool persist)
     {
         Ensure();
         if(l!=Ar&&l!=En) return;
         lang=l;
-        PlayerPrefs.SetString("lang",l);
-        PlayerPrefs.Save();
+        if(persist){ PlayerPrefs.SetString("lang",l); PlayerPrefs.Save(); }
         logged.Clear(); // a new language starts a fresh missing-key report
     }
 

@@ -41,7 +41,7 @@ public class TKTopBarProof : MonoBehaviour
             else if (a == "-tkTopBarBlink") mode = "blink";
             else if (a == "-tkMeteor163") mode = "meteor";
             else continue;
-            Loc.SetLang(mode == "en" ? Loc.En : Loc.Ar);
+            Loc.SetLangSession(mode == "en" ? Loc.En : Loc.Ar);
             var go = new GameObject("TKTopBarProof");
             DontDestroyOnLoad(go);
             go.AddComponent<TKTopBarProof>();

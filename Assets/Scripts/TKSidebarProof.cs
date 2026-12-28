@@ -75,7 +75,7 @@ public class TKSidebarProof : MonoBehaviour
             else if (a == "-tkA4Ar") { mode = "ar"; prefix = "a4train20261226-"; a4Mode = true; }
             else if (a == "-tkA4En") { mode = "en"; prefix = "a4train20261226-"; a4Mode = true; }
             else continue;
-            Loc.SetLang(mode == "en" ? Loc.En : Loc.Ar);
+            Loc.SetLangSession(mode == "en" ? Loc.En : Loc.Ar);
             var go = new GameObject("TKSidebarProof");
             DontDestroyOnLoad(go);
             go.AddComponent<TKSidebarProof>();
