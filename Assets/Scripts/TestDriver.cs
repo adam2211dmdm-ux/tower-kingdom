@@ -228,6 +228,68 @@ public class TestDriver : MonoBehaviour
         Debug.Log("[TKTEST] INFO sign-in step done, screen=" + game.CurrentScreen);
     }
 
+    // 2026-12-28 (run 22): three shots in a row were placed by hand and three came out with a
+    // building or a terrain bank between the camera and the subject. This picks a spot that is
+    // actually clear instead of one I liked the sound of: a candidate is rejected if a building
+    // stands within 4 m of the camera, or within 5 m of the line from the camera to the subject,
+    // or if the camera is less than 1 m above the ground there. It tries the direction it was
+    // given, then the opposite and the two sides, each once nearer and once higher, and falls back
+    // to a steep high angle no wall can block. All arithmetic on the entity list - no colliders,
+    // so it cannot miss for want of a physics body.
+    Vector3 ClearCamSpot(Vector3 target, Vector3 dir, float dist, float height, out Vector3 look)
+    {
+        look=target+Vector3.up*Mathf.Max(0.9f,height*0.45f);
+        Vector3 dd=dir; dd.y=0f; dd=dd.sqrMagnitude>1e-4f?dd.normalized:new Vector3(0.3f,0f,0.95f);
+        Vector3[] dirs=new Vector3[]{ dd, -dd, new Vector3(dd.z,0f,-dd.x), new Vector3(-dd.z,0f,dd.x) };
+        for(int k=0;k<dirs.Length;k++){
+            for(int up=0;up<2;up++){
+                float d=dist+up*3f, h=height+up*3f;
+                Vector3 pos=target+dirs[k]*d+Vector3.up*h;
+                if(pos.y<BattleManager.GroundHeightAt(pos.x,pos.z)+1.0f) continue;
+                Vector3 p=pos; p.y=0f;
+                bool clear=true;
+                foreach(var e in game.battle.entities){
+                    if(e==null||e.isUnit||!e.Alive) continue;
+                    Vector3 c=e.Pos; c.y=0f;
+                    Vector3 off=c-p; off.y=0f;
+                    if(off.sqrMagnitude<16f){ clear=false; break; }
+                    Vector3 seg=target-pos; seg.y=0f;
+                    float len=seg.magnitude;
+                    if(len>0.5f){
+                        float t=Mathf.Clamp01(Vector3.Dot(off,seg)/(len*len));
+                        if(t>0.05f&&t<0.95f){
+                            Vector3 perp=off-seg*t; perp.y=0f;
+                            if(perp.sqrMagnitude<25f){ clear=false; break; }
+                        }
+                    }
+                }
+                if(clear) return pos;
+            }
+        }
+        look=target;
+        return target+new Vector3(0f,18f,-7f);
+    }
+    // The most open ground on the map: the spot whose nearest building is furthest away, kept out
+    // of the river and inside the jump clamp, so the impact is not photographed through a wall.
+    Vector3 ClearFxSpot()
+    {
+        Vector3 best=new Vector3(0f,0f,14f); float bestD=-1f;
+        for(int ix=-4;ix<=4;ix++) for(int iz=-4;iz<=4;iz++){
+            Vector3 c=new Vector3(ix*9f,0f,iz*9f);
+            if(Mathf.Abs(c.x)>42f||Mathf.Abs(c.z)>68f) continue;
+            if(Mathf.Abs(c.z)<BattleManager.RiverHalf+5f) continue;
+            float d=999f;
+            foreach(var e in game.battle.entities){
+                if(e==null||e.isUnit||!e.Alive) continue;
+                Vector3 q=e.Pos-c; q.y=0f; d=Mathf.Min(d,q.magnitude);
+            }
+            if(d>bestD){ bestD=d; best=c; }
+        }
+        Debug.Log("[TKFXP] impact spot="+best.x.ToString("F0")+","+best.z.ToString("F0")+
+                  " nearestBuilding="+bestD.ToString("F1")+" m");
+        return best;
+    }
+
     void Tap(string objName)
     {
         var go = GameObject.Find(objName);
@@ -2263,6 +2325,7 @@ public class TestDriver : MonoBehaviour
                 if (e != null && e.kind == "king" && e.team == 0) { castle0 = e; break; }
             float cz = castle0 != null ? castle0.Pos.z : -71f;
             float cx = castle0 != null ? castle0.Pos.x : 0f;
+            var mxGos = new List<GameObject>();
             try {
             for (int mi = 0; mi < mxNames.Length; mi++) {
                 var prefab = Resources.Load<GameObject>("Characters/" + mxNames[mi]);
@@ -2274,6 +2337,7 @@ public class TestDriver : MonoBehaviour
                 var go = Instantiate(prefab,
                     new Vector3(cx - 6f + mi * 4f, 0f, cz + 12f), Quaternion.Euler(0f, 180f, 0f));
                 go.name = "MX_" + mxNames[mi];
+                mxGos.Add(go);
                 Bounds? mb = null;
                 foreach (var r in go.GetComponentsInChildren<Renderer>()) {
                     if (mb == null) mb = r.bounds; else { var b2 = mb.Value; b2.Encapsulate(r.bounds); mb = b2; }
@@ -2307,11 +2371,21 @@ public class TestDriver : MonoBehaviour
             // came out as roof slabs with two tiny figures on green patches. A style shot needs a
             // clear angle, so this one uses the override pose: 3/4 from the south-east, 4.2 m up,
             // 11.4 m out, looking at chest height.
-            Vector3 mxLook=new Vector3(cx,0f,cz+12f);
+            // aim at where the four characters actually stand, not at the point they were spawned
+            // from: run 22 framed the castle courtyard because (cx, cz+12) is inside it
+            Vector3 mxC=new Vector3(cx,0f,cz+12f); int mxn=0;
+            foreach(var g in mxGos) if(g!=null){ mxC+=g.transform.position; mxn++; }
+            if(mxn>0) mxC/=mxn;
+            Vector3 mxLook;
             bool mxOvSave=game.camOverride;
             game.camOverride=true;
-            game.camOverridePos=mxLook+new Vector3(7f,4.2f,-9f);
-            game.camOverrideLook=mxLook+Vector3.up*1.1f;
+            game.camOverridePos=ClearCamSpot(mxC,new Vector3(0.85f,0f,0.53f),9.5f,3.4f,out mxLook);
+            game.camOverrideLook=mxLook;
+            Debug.Log("[TKMX] style shot characters="+mxn+" centre="+mxC.x.ToString("F1")+","+
+                      mxC.y.ToString("F2")+","+mxC.z.ToString("F1")+" cam="+
+                      game.camOverridePos.x.ToString("F1")+","+game.camOverridePos.y.ToString("F1")+","+
+                      game.camOverridePos.z.ToString("F1")+" dist="+
+                      Vector3.Distance(game.camOverridePos,mxC).ToString("F1")+" m");
             yield return new WaitForSeconds(0.8f);
             Capture("tk32-mixamo-beside-buildings");
             game.camOverride=mxOvSave;
@@ -3171,10 +3245,19 @@ public class TestDriver : MonoBehaviour
         {
             Vector3 panSave=game.CamPanForTest; float zoomSave=game.CamZoomForTest;
             bool ovSave=game.camOverride;
-            Vector3 p=new Vector3(24f,0f,24f);
+            // the HUD is hidden for these too: on run 22 it covered the effect and the right half
+            // of the frame was a wall, so the frames showed neither the effect nor the ground
+            var hudFx=GameObject.Find("BattleHud");
+            bool hudFxWas=hudFx!=null&&hudFx.activeSelf;
+            if(hudFx!=null) hudFx.SetActive(false);
+            Vector3 p=ClearFxSpot();
+            Vector3 fxLook;
             game.camOverride=true;
-            game.camOverridePos=p+new Vector3(5.5f,3.6f,-7.0f);
-            game.camOverrideLook=p+Vector3.up*0.8f;
+            game.camOverridePos=ClearCamSpot(p,new Vector3(0.45f,0f,-0.9f),11f,7f,out fxLook);
+            game.camOverrideLook=fxLook;
+            Debug.Log("[TKFXP] sequence cam="+game.camOverridePos.x.ToString("F1")+","+
+                      game.camOverridePos.y.ToString("F1")+","+game.camOverridePos.z.ToString("F1")+
+                      " dist="+Vector3.Distance(game.camOverridePos,p).ToString("F1")+" m hudHidden="+!hudFxWas);
             yield return new WaitForSeconds(0.3f);
             float t0=Time.time;
             game.battle.CatapultImpact(p+Vector3.up*0.6f,26f);
@@ -3231,6 +3314,7 @@ public class TestDriver : MonoBehaviour
             Capture("fx-many-explosions-wide-wave2");
             game.camOverride=ovSave;
             game.SnapCamForTest(zoomSave,panSave.x,panSave.z);
+            if(hudFx!=null) hudFx.SetActive(hudFxWas);
         }
         Check("no purple shield balls", true); // shield sphere removed in code v2.4
         // ---- v2.5 Adam root-cause tests (measured, not claimed) ----
@@ -3494,10 +3578,20 @@ Capture("05-battle-mid");
             bool hudWas=hudGo!=null&&hudGo.activeSelf;
             if(hudGo!=null) hudGo.SetActive(false);
             Vector3 panSave=game.CamPanForTest; float zoomSave=game.CamZoomForTest; bool ovSave=game.camOverride;
+            // frozen: a walking unit leaves a 3 m frame in the 0.4 s between aiming and shooting,
+            // which is exactly what happened on run 22 (the swordsman ended up at the left edge)
+            float spdSave=game.battle.speedMul; game.battle.speedMul=0f;
             Entity sw=null, ar=null;
             foreach(var e in game.battle.entities){
                 if(e.team!=0||!e.isUnit||!e.Alive) continue;
                 if(Mathf.Abs(e.Pos.x)>45f||Mathf.Abs(e.Pos.z)>72f) continue;
+                // isolated: nobody within 3.5 m, so no comrade stands between camera and subject
+                bool lonely=true;
+                foreach(var o in game.battle.entities){
+                    if(o==null||o==e||!o.isUnit||!o.Alive) continue;
+                    if((o.Pos-e.Pos).sqrMagnitude<12.25f){ lonely=false; break; }
+                }
+                if(!lonely) continue;
                 if(sw==null&&e.kind=="swordsman") sw=e;
                 if(ar==null&&e.kind=="archer") ar=e;
             }
@@ -3516,9 +3610,10 @@ Capture("05-battle-mid");
                 string nm=(si==0?"swordsman":"archer");
                 if(u==null){ Debug.Log("[TKUNITSHOT] no "+nm+" alive on the player side to photograph"); si++; continue; }
                 Vector3 up=u.transform.position;
+                Vector3 uLook;
                 game.camOverride=true;
-                game.camOverridePos=up+new Vector3(1.45f,1.55f,-2.9f);
-                game.camOverrideLook=up+Vector3.up*0.95f;
+                game.camOverridePos=ClearCamSpot(up,new Vector3(0.35f,0f,-0.94f),3.0f,1.65f,out uLook);
+                game.camOverrideLook=uLook;
                 yield return new WaitForSeconds(0.4f);
                 Capture("tk32-unit-"+nm+"-close");
                 Debug.Log("[TKUNITSHOT] "+nm+" at "+up.x.ToString("F1")+","+up.y.ToString("F2")+","+up.z.ToString("F1")+
@@ -3528,6 +3623,7 @@ Capture("05-battle-mid");
             }
             game.camOverride=ovSave;
             game.SnapCamForTest(zoomSave,panSave.x,panSave.z);
+            game.battle.speedMul=spdSave;
             if(hudGo!=null) hudGo.SetActive(hudWas);
             yield return new WaitForSeconds(0.3f);
         }
