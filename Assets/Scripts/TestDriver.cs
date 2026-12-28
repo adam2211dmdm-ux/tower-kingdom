@@ -2271,6 +2271,64 @@ public class TestDriver : MonoBehaviour
         } catch (System.Exception ex) {
             Debug.Log("[TKPROOF31] FAIL detail-ar building check exception " + ex.GetType().Name + ": " + ex.Message);
         }
+        // 8) Two of a kind (todo-01MANZKJTXGSA9Q1PK9QFNAQWY): a second hospital and a second
+        // sawmill must each do their own job, not just the first one. This is the run that decides
+        // the todo: medics per hospital, beds per hospital, and crews spread across both sawmills.
+        Entity hospA=null,hospB=null,sawA=null,sawB=null;
+        try {
+            game.battle.elixirP=6000f; // enough for both pairs; nothing else about the wallet changes
+            hospA=game.PlaceBuilding(0,"hospital",new Vector3(-22f,0,-22f));
+            hospB=game.PlaceBuilding(0,"hospital",new Vector3(22f,0,-22f));
+            sawA=game.PlaceBuilding(0,"sawmill",new Vector3(-32f,0,-32f));
+            sawB=game.PlaceBuilding(0,"sawmill",new Vector3(32f,0,-32f));
+            foreach(var b in new[]{hospA,hospB,sawA,sawB}) if(b!=null){ b.constructT=0f; b.pendingLevel=0; b.buildingLevel=1; }
+            game.SnapCamForTest(0.8f,0f,-26f);
+            Debug.Log("[TKPROOF31] INFO twokind placed hospitals="+(hospA!=null)+"/"+(hospB!=null)+
+                " sawmills="+(sawA!=null)+"/"+(sawB!=null));
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL twokind place exception " + ex.GetType().Name + ": " + ex.Message);
+        }
+        yield return new WaitForSeconds(10f); // let the crew top-up and the medic spawner run
+        try {
+            int medA=0,medB=0,lumA=0,lumB=0;
+            foreach(var e in game.battle.entities){
+                if(!e.Alive||e.workBind==null) continue;
+                if(e.kind=="medic"){ if(e.workBind==hospA) medA++; else if(e.workBind==hospB) medB++; }
+                if(e.kind=="lumberjack"){ if(e.workBind==sawA) lumA++; else if(e.workBind==sawB) lumB++; }
+            }
+            bool medicsPerHospital = medA>=1 && medB>=1;
+            bool crewsSpread = lumA>=1 && lumB>=1;
+            Debug.Log("[TKPROOF31] " + (medicsPerHospital ? "PASS" : "FAIL") +
+                " twokind medics per hospital a=" + medA + " b=" + medB);
+            Debug.Log("[TKPROOF31] " + (crewsSpread ? "PASS" : "FAIL") +
+                " twokind crews spread sawmill a=" + lumA + " b=" + lumB);
+
+            // Beds: fill A's four beds by hand, then ask whether B - which has none of its own -
+            // still reports a free bed. Today HospitalPatients counts every patient on the SIDE,
+            // so B reads full while empty and its four beds are dead.
+            var wounded=new System.Collections.Generic.List<Entity>();
+            for(int i=0;i<4&&hospA!=null;i++){
+                var u=game.battle.SpawnUnit(0,UnitDef.Get("swordsman"),hospA.Pos+new Vector3(1.5f*i,0,1f));
+                if(u==null) continue;
+                u.downed=false; u.inHospital=true; u.hp=u.maxHp*0.4f; // stays in bed: full hp is discharged at once
+                u.transform.position=hospA.Pos;
+                wounded.Add(u);
+            }
+            yield return new WaitForSeconds(0.3f);
+            int bedsA=hospA!=null?game.battle.HospitalBeds(hospA):0;
+            int bedsB=hospB!=null?game.battle.HospitalBeds(hospB):0;
+            int patA=hospA!=null?game.battle.HospitalPatients(hospA):0;
+            int patB=hospB!=null?game.battle.HospitalPatients(hospB):0;
+            bool bedsPerHospital = hospA!=null && hospB!=null && patA==4 && patB<bedsB;
+            Debug.Log("[TKPROOF31] " + (bedsPerHospital ? "PASS" : "FAIL") +
+                " twokind beds per hospital a=" + patA + "/" + bedsA + " b=" + patB + "/" + bedsB +
+                " (b must read its own 0/" + bedsB + ", not the side's " + patA + ")");
+            Capture("tk31-twokind");
+            // leave the match as the next section expects it: clear the hand-made patients
+            foreach(var u in wounded) if(u!=null&&u.Alive) u.inHospital=false;
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL twokind check exception " + ex.GetType().Name + ": " + ex.Message);
+        }
         Debug.Log("[TKPROOF31] INFO done staged v3.1 proof section");
     }
 
