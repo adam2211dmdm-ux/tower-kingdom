@@ -6979,8 +6979,17 @@ public class GameBootstrap : MonoBehaviour
     // move-order destination and the meteor target.
     // Returns false if behind the camera; px = pixel distance to the
     // body, ratio = px / body size on screen.
-    bool ScreenTap(Entity e,Vector2 finger,out float px,out float ratio){
-        px=1e9f; ratio=999f;
+    // Instinct 190010 (Kesho 28 Dec, "tapping a soldier cancels the selection"): a unit used to
+    // be tested as a vertical LINE from his feet to his bar height, so a tap on his own body -
+    // his shield arm sits well outside 35% of his height from that centre line at gameplay zoom -
+    // resolved to no unit and fell through to the ground branch, which orders a march AND clears
+    // the selection. The test is now his projected SILHOUETTE: the same feet-to-head span widened
+    // by his projected radius, so a tap anywhere on the body is inside (ratio 0) and a tap outside
+    // it is measured from the body's edge, not from the centre line. The old line metric is kept
+    // as linePx, which breaks ties between two overlapping bodies.
+    bool ScreenTap(Entity e,Vector2 finger,out float px,out float ratio){ return ScreenTap(e,finger,out px,out ratio,out _,out _); }
+    bool ScreenTap(Entity e,Vector2 finger,out float px,out float ratio,out bool inside,out float linePx){
+        px=1e9f; ratio=999f; inside=false; linePx=1e9f;
         if(cam==null||e==null) return false;
         Vector3 basePos=e.Pos;
         Vector3 sp0=cam.WorldToScreenPoint(basePos);
@@ -6991,8 +7000,16 @@ public class GameBootstrap : MonoBehaviour
             Vector3 sp1=cam.WorldToScreenPoint(basePos+Vector3.up*top);
             if(sp1.z<=0f) return false;
             var a=new Vector2(sp0.x,sp0.y); var b=new Vector2(sp1.x,sp1.y);
-            px=DistToSegmentPx(finger,a,b);
+            linePx=DistToSegmentPx(finger,a,b);
             bodyPx=Vector2.Distance(a,b);
+            // projected half-width of the body, from his own radius on the camera's right axis
+            float rad=Mathf.Max(e.radius,0.35f);
+            Vector3 right=cam.transform.right; right.y=0f;
+            if(right.sqrMagnitude<1e-4f) right=cam.transform.right;
+            Vector3 edgePos=cam.WorldToScreenPoint(basePos+right.normalized*rad);
+            float halfW=edgePos.z>0f?Vector2.Distance(new Vector2(sp0.x,sp0.y),new Vector2(edgePos.x,edgePos.y)):0f;
+            px=Mathf.Max(0f,linePx-halfW);
+            inside=linePx<=halfW;
         } else {
             float hx=e.footprintHalfX>0.05f?e.footprintHalfX:Mathf.Max(e.radius,0.8f);
             float hz=e.footprintHalfZ>0.05f?e.footprintHalfZ:hx;
@@ -7049,18 +7066,20 @@ public class GameBootstrap : MonoBehaviour
         // old ground metric and thresholds.
         float bd=1e9f, od=1e9f, bbd=1e9f;          // pixel distance (finger) / ground distance (tests)
         float enemyRatio=999f, ownRatio=999f, ownBRatio=999f;
+        bool ownInside=false, enemyInside=false, ownBInside=false;
+        float ownLine=1e9f, enemyLine=1e9f, ownBLine=1e9f;
         foreach(var e in battle.entities){
             if(!e.Alive||e.kind=="deer") continue;
-            float px,ratio;
+            float px,ratio; bool inside=false; float linePx=1e9f;
             if(byScreen){
-                if(!ScreenTap(e,finger,out px,out ratio)) continue;
+                if(!ScreenTap(e,finger,out px,out ratio,out inside,out linePx)) continue;
                 // own soldier: on his body (0.35), and a wider band (0.8) once
                 // something is already selected. A near miss there used to fall
                 // through to the ground branch, which wiped the selection and
                 // ordered a march - the wrong way round to guess: a second tap
                 // on the ground costs nothing, a march does.
                 float limit=e.isUnit?(e.team==0?(selected.Count>0?0.8f:0.35f):1.3f):0.5f;
-                if(ratio>limit) continue;
+                if(!inside&&ratio>limit) continue;   // inside his silhouette always counts
             } else {
                 float d=Vector3.Distance(e.Pos,wp);
                 px=e.isUnit?d:BattleManager.SurfaceDistance(wp,e); // tap the castle wall, not only its centre
@@ -7069,9 +7088,23 @@ public class GameBootstrap : MonoBehaviour
                 if(e.team==0&&e.isUnit&&px>0.85f) continue; // no-finger: on the soldier himself only
                 if(e.team==0&&!e.isUnit&&px>=3.0f) continue;
             }
-            if(e.team==1&&px<bd){bd=px;enemy=e;enemyRatio=ratio;}
-            if(e.team==0&&e.isUnit&&px<od){od=px;own=e;ownRatio=ratio;}
-            if(e.team==0&&!e.isUnit&&px<bbd){bbd=px;ownB=e;ownBRatio=ratio;}
+            // Containment beats proximity: a body the finger is actually ON wins over one it is
+            // merely near. Between two candidates of the same class, a body that contains the
+            // finger is compared by the OLD centre-line distance (linePx) so two overlapping
+            // bodies still resolve to the one whose middle the finger is nearest; outside any
+            // body the old pixel distance decides, exactly as before.
+            if(e.team==1){
+                bool better=inside!=enemyInside?inside:(inside?linePx<enemyLine:px<bd);
+                if(better){bd=px;enemy=e;enemyRatio=ratio;enemyInside=inside;enemyLine=linePx;}
+            }
+            if(e.team==0&&e.isUnit){
+                bool better=inside!=ownInside?inside:(inside?linePx<ownLine:px<od);
+                if(better){od=px;own=e;ownRatio=ratio;ownInside=inside;ownLine=linePx;}
+            }
+            if(e.team==0&&!e.isUnit){
+                bool better=inside!=ownBInside?inside:(inside?linePx<ownBLine:px<bbd);
+                if(better){bbd=px;ownB=e;ownBRatio=ratio;ownBInside=inside;ownBLine=linePx;}
+            }
         }
         bool ownOnBody=own!=null&&(byScreen?ownRatio<=0.35f:od<=0.85f);
         // What-you-touch guard: a soldier in front of his own building is

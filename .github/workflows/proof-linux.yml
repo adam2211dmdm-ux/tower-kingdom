@@ -269,6 +269,13 @@ jobs:
             echo "::error::$chkf behaviour/state CHECK failures"
             exit 1
           fi
+          # A gate that passes on five of six is a suggestion, and the one it drops is the one
+          # nobody looked at (run 16 dropped CHECK6 because the wait ran out before it printed).
+          chk6=$(grep -hc 'TKCHK CHECK6' proof/checks.log 2>/dev/null || true)
+          if [ "${chk6:-0}" -eq 0 ]; then
+            echo "::error::CHECK6 never printed: the checks pass did not finish, so the run proves five of six"
+            exit 1
+          fi
           leak=$(grep -h 'TKLEAK' proof/leak.log 2>/dev/null | wc -l)
           if [ "$leak" -eq 0 ]; then
             echo "::warning::no TKLEAK lines: the ten-base leak window did not run (not gating yet)"

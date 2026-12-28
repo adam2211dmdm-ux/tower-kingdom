@@ -1148,7 +1148,7 @@ public class TestDriver : MonoBehaviour
                 // timer.
                 var mover = tkSite.siteBuilder != null ? tkSite.siteBuilder : freeB;
                 var spot = game.battle.BuilderSpot(tkSite);
-                mover.transform.position = spot + new Vector3(2.0f, 0f, 2.0f);
+                mover.transform.position = spot; // ON the spot: the arrival test is dist<=0.7 or within 2 m of the site
                 Debug.Log("[TKPROOF31] INFO builder moved to the site spot " +
                     spot.ToString("F1") + ", dist now=" +
                     Vector3.Distance(mover.Pos, spot).ToString("F1") + "m");
@@ -2070,6 +2070,12 @@ public class TestDriver : MonoBehaviour
                 "hero_king","dark_mage","dragon_blue","orc_warrior" };
             string cardDir = Path.Combine(outDir, "../card-renders-189002");
             Directory.CreateDirectory(cardDir);
+            // Instinct 190010 (main, 28 Dec): a run that cannot frame a subject produces NO
+            // renders. Run 16 wrote all 34 sheets with every subject at ground=100% and h collapsed
+            // to 20-54% and handed back a set that looked like output. The per-card PNGs and the
+            // sheet are now held in memory and only written if no subject trips the guard below.
+            var framingFiles = new List<KeyValuePair<string, byte[]>>();
+            bool framingBroken = false; string framingWho = "";
             var sheet = new Texture2D(1024, 1024, TextureFormat.RGBA32, false);
             var sheetPx = new Color32[1024 * 1024];
             for (int i = 0; i < sheetPx.Length; i++) sheetPx[i] = new Color32(20, 26, 43, 255);
@@ -2084,8 +2090,9 @@ public class TestDriver : MonoBehaviour
                 ctex.ReadPixels(new Rect(0, 0, 512, 512), 0, 0);
                 ctex.Apply();
                 RenderTexture.active = null;
-                File.WriteAllBytes(Path.Combine(cardDir, cardLabels[ci] + "-" + cardModels[ci] + ".png"),
-                    ctex.EncodeToPNG());
+                framingFiles.Add(new KeyValuePair<string, byte[]>(
+                    Path.Combine(cardDir, cardLabels[ci] + "-" + cardModels[ci] + ".png"),
+                    ctex.EncodeToPNG()));
                 var px = ctex.GetPixels32();
                 int minX = 512, maxX = -1, minY = 512, maxY = -1;
                 for (int y = 0; y < 512; y++)
@@ -2099,6 +2106,12 @@ public class TestDriver : MonoBehaviour
                 float hPct = (maxY - minY + 1) * 100f / 512f;
                 float wPct = (maxX - minX + 1) * 100f / 512f;
                 float groundPct = (512 - minY) * 100f / 512f;
+                if((groundPct >= 99.5f && hPct < 60f) || hPct < 25f || hPct > 80f) {
+                    framingBroken = true;
+                    if (framingWho.Length == 0)
+                        framingWho = cardLabels[ci] + " h=" + hPct.ToString("F1") +
+                            "% w=" + wPct.ToString("F1") + "% ground=" + groundPct.ToString("F1") + "%";
+                }
                 bool cardOk = maxX >= 0 && minX > 2 && maxX < 509 && maxY < 509
                     && groundPct >= 84f && groundPct <= 92f
                     && hPct <= 82f && (hPct >= 70f || wPct >= 84f) && wPct <= 96f;
@@ -2113,11 +2126,19 @@ public class TestDriver : MonoBehaviour
                     }
                 Object.Destroy(ctex);
             }
-            sheet.SetPixels32(sheetPx);
-            sheet.Apply();
-            File.WriteAllBytes(Path.Combine(outDir, "tk31-card-renders-189002.png"), sheet.EncodeToPNG());
-            Object.Destroy(sheet);
-            Debug.Log("[TKPROOF31] INFO card batch exported 12+4 to card-renders-189002 + contact sheet");
+            if (framingBroken) {
+                Debug.Log("[TKPROOF31] FAIL framing guard: no card renders written - " + framingWho +
+                    ". A subject at ground 100% with collapsed height means the framing maths is wrong, " +
+                    "and a set of plausible-looking images is worse than none.");
+                Object.Destroy(sheet);
+            } else {
+                foreach (var kv in framingFiles) File.WriteAllBytes(kv.Key, kv.Value);
+                sheet.SetPixels32(sheetPx);
+                sheet.Apply();
+                File.WriteAllBytes(Path.Combine(outDir, "tk31-card-renders-189002.png"), sheet.EncodeToPNG());
+                Object.Destroy(sheet);
+                Debug.Log("[TKPROOF31] INFO card batch exported 12+4 to card-renders-189002 + contact sheet");
+            }
         } catch (System.Exception ex) {
             Debug.Log("[TKPROOF31] FAIL card batch exception " + ex.GetType().Name + ": " + ex.Message);
         }
@@ -2137,6 +2158,9 @@ public class TestDriver : MonoBehaviour
                 "meatstore","waterworks","sawmill","hunterhut","fishery","cookhouse" };
             string sheetDir = Path.Combine(outDir, "../building-sheet-189405");
             Directory.CreateDirectory(sheetDir);
+            // same guard as the cards: no building renders if any subject is framed wrong
+            var bFramingFiles = new List<KeyValuePair<string, byte[]>>();
+            bool bFramingBroken = false; string bFramingWho = "";
             var bsheet = new Texture2D(1536, 768, TextureFormat.RGBA32, false);
             var bsheetPx = new Color32[1536 * 768];
             for (int i = 0; i < bsheetPx.Length; i++) bsheetPx[i] = new Color32(20, 26, 43, 255);
@@ -2153,8 +2177,9 @@ public class TestDriver : MonoBehaviour
                 btex.ReadPixels(new Rect(0, 0, 512, 512), 0, 0);
                 btex.Apply();
                 RenderTexture.active = null;
-                File.WriteAllBytes(Path.Combine(sheetDir, sheetKinds[bi] + "-" + bmodel + ".png"),
-                    btex.EncodeToPNG());
+                bFramingFiles.Add(new KeyValuePair<string, byte[]>(
+                    Path.Combine(sheetDir, sheetKinds[bi] + "-" + bmodel + ".png"),
+                    btex.EncodeToPNG()));
                 var bpx = btex.GetPixels32();
                 int bMinX = 512, bMaxX = -1, bMinY = 512, bMaxY = -1;
                 for (int y = 0; y < 512; y++)
@@ -2168,6 +2193,12 @@ public class TestDriver : MonoBehaviour
                 float bhPct = (bMaxY - bMinY + 1) * 100f / 512f;
                 float bwPct = (bMaxX - bMinX + 1) * 100f / 512f;
                 float bGroundPct = (512 - bMinY) * 100f / 512f;
+                if((bGroundPct >= 99.5f && bhPct < 60f) || bhPct < 25f || bhPct > 80f) {
+                    bFramingBroken = true;
+                    if (bFramingWho.Length == 0)
+                        bFramingWho = sheetKinds[bi] + " h=" + bhPct.ToString("F1") +
+                            "% w=" + bwPct.ToString("F1") + "% ground=" + bGroundPct.ToString("F1") + "%";
+                }
                 bool bOk = bMaxX >= 0 && bMinX > 2 && bMaxX < 509 && bMaxY < 509
                     && bGroundPct >= 84f && bGroundPct <= 92f
                     && bhPct <= 82f && (bhPct >= 70f || bwPct >= 84f) && bwPct <= 96f;
@@ -2182,12 +2213,20 @@ public class TestDriver : MonoBehaviour
                     }
                 Object.Destroy(btex);
             }
-            bsheet.SetPixels32(bsheetPx);
-            bsheet.Apply();
-            File.WriteAllBytes(Path.Combine(outDir, "tk31-building-sheet-189405.png"),
-                bsheet.EncodeToPNG());
-            Object.Destroy(bsheet);
-            Debug.Log("[TKPROOF31] INFO building sheet exported 18 to building-sheet-189405 + contact sheet");
+            if (bFramingBroken) {
+                Debug.Log("[TKPROOF31] FAIL framing guard: no building renders written - " + bFramingWho +
+                    ". A subject at ground 100% with collapsed height means the framing maths is wrong, " +
+                    "and a set of plausible-looking images is worse than none.");
+                Object.Destroy(bsheet);
+            } else {
+                foreach (var kv in bFramingFiles) File.WriteAllBytes(kv.Key, kv.Value);
+                bsheet.SetPixels32(bsheetPx);
+                bsheet.Apply();
+                File.WriteAllBytes(Path.Combine(outDir, "tk31-building-sheet-189405.png"),
+                    bsheet.EncodeToPNG());
+                Object.Destroy(bsheet);
+                Debug.Log("[TKPROOF31] INFO building sheet exported 18 to building-sheet-189405 + contact sheet");
+            }
         } catch (System.Exception ex) {
             Debug.Log("[TKPROOF31] FAIL building sheet exception " + ex.GetType().Name + ": " + ex.Message);
         }
@@ -2197,7 +2236,11 @@ public class TestDriver : MonoBehaviour
         // This is a LOOK check, not an animation check: nothing is wired to an animator state
         // yet, on purpose - if the realistic four read wrong next to the low-poly world, that is
         // settled from this render before any state machine is built on top of them.
-        try {
+        // Run 17: the yield below sat inside this try/catch, which C# forbids in an iterator
+        // (CS1626, "cannot yield a value in the body of a try block with a catch clause"). The
+        // whole build failed on it. The camera and the wait now happen OUTSIDE the guarded block;
+        // only the spawning and the logging are inside it.
+        {
             string[] mxNames = new string[]{ "Castle_Guard_01", "Paladin_J_Nordstrom",
                 "Warrok_W_Kurniawan", "Peasant_Man" };
             float[] mxHeights = new float[]{ 1.80f, 1.95f, 2.70f, 1.65f };
@@ -2206,6 +2249,7 @@ public class TestDriver : MonoBehaviour
                 if (e != null && e.kind == "king" && e.team == 0) { castle0 = e; break; }
             float cz = castle0 != null ? castle0.Pos.z : -71f;
             float cx = castle0 != null ? castle0.Pos.x : 0f;
+            try {
             for (int mi = 0; mi < mxNames.Length; mi++) {
                 var prefab = Resources.Load<GameObject>("Characters/" + mxNames[mi]);
                 if (prefab == null) {
@@ -2241,13 +2285,13 @@ public class TestDriver : MonoBehaviour
                     "m scale=" + k.ToString("F3") + " target=" + mxHeights[mi].ToString("F2") +
                     "m ground=" + gy.ToString("F2") + " avatar " + av);
             }
+            } catch (System.Exception ex) {
+                Debug.Log("[TKPROOF31] FAIL mixamo style shot exception " + ex.GetType().Name + ": " + ex.Message);
+            }
             game.SnapCamForTest(0.55f, cx, cz + 12f);
             yield return new WaitForSeconds(0.8f);
             Capture("tk32-mixamo-beside-buildings");
             Debug.Log("[TKPROOF31] INFO mixamo style shot captured beside the castle");
-
-        } catch (System.Exception ex) {
-            Debug.Log("[TKPROOF31] FAIL mixamo style shot exception " + ex.GetType().Name + ": " + ex.Message);
         }
         // 14) Instinct 189666 point 1: the TitleLogo itself on the
         // login screen, Arabic and English - not the home title.
@@ -2656,7 +2700,9 @@ public class TestDriver : MonoBehaviour
         chk.RunBehaviourChecks();
         // The behaviour checks are coroutines with their own waits (CHECK3 up to 20 s, CHECK4 25 s
         // timeout), so the player must outlive them: give them two minutes, then exit.
-        yield return new WaitForSeconds(120f);
+        // Run 16: 120 s ran out before CHECK6 printed, so the gate passed on five of six. 240 s
+        // covers CHECK3 (20 s wait), CHECK4 (25 s timeout) and CHECK5/6 in sequence.
+        yield return new WaitForSeconds(240f);
         Debug.Log("TKCHK ===== -tkchecks finished =====");
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.ExitPlaymode();
