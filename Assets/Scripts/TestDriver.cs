@@ -949,51 +949,47 @@ public class TestDriver : MonoBehaviour
 
         // 3) Pluralization (189314 item 4): pure Loc table, AR + EN.
         try {
-            string origLang = Loc.Lang;
+            // Per-run, not per-language: the proof is launched in one language (-lang ar|en),
+            // so each run checks its own table. Switching language inside the process is what
+            // left screens baked in the other language and produced Arabic -en captures.
             int[] ns = new int[]{ 0, 1, 2, 3, 10, 11, 21 };
-            foreach (string lg in new string[]{ Loc.Ar, Loc.En }) {
-                Loc.SetLangSession(lg);
-                foreach (int n in ns)
-                    Debug.Log("[TKPROOF31] INFO plural " + lg + " n=" + n +
-                        " days=" + Loc.Days(n) + " hours=" + Loc.Hours(n) +
-                        " minutes=" + Loc.Minutes(n) + " seconds=" + Loc.Seconds(n));
+            foreach (int n in ns)
+                Debug.Log("[TKPROOF31] INFO plural " + Loc.Lang + " n=" + n +
+                    " days=" + Loc.Days(n) + " hours=" + Loc.Hours(n) +
+                    " minutes=" + Loc.Minutes(n) + " seconds=" + Loc.Seconds(n));
+            bool pluralOk, leftOk;
+            if (Loc.Rtl) {
+                // Instinct 189584: 1 and the dual carry no numeral (باقي يوم, باقي ساعتين);
+                // both countdown parts zero is الآن.
+                pluralOk = Loc.Days(0) == "0 أيام" && Loc.Days(1) == "يوم" &&
+                    Loc.Days(2) == "يومين" && Loc.Days(3) == "3 أيام" &&
+                    Loc.Days(11) == "11 يوم" && Loc.Hours(3) == "3 ساعات" &&
+                    Loc.Hours(1) == "ساعة" && Loc.Hours(2) == "ساعتين" &&
+                    Loc.Minutes(1) == "دقيقة" && Loc.Minutes(2) == "دقيقتين" &&
+                    Loc.Minutes(10) == "10 دقائق" && Loc.Seconds(2) == "ثانيتين" &&
+                    Loc.Seconds(1) == "ثانية" && Loc.Seconds(5) == "5 ثوانٍ";
+                leftOk = Loc.TimeLeft(1,3,0,0) == "باقي يوم و3 ساعات" &&
+                    Loc.TimeLeft(1,0,0,0) == "باقي يوم" &&
+                    Loc.TimeLeft(2,0,30,0) == "باقي يومين" &&
+                    Loc.TimeLeft(0,2,0,0) == "باقي ساعتين" &&
+                    Loc.TimeLeft(0,1,1,0) == "باقي ساعة ودقيقة" &&
+                    Loc.TimeLeft(0,3,0,0) == "باقي 3 ساعات" &&
+                    Loc.TimeLeft(0,0,45,0) == "باقي 45 دقيقة" &&
+                    Loc.TimeLeft(0,0,2,0) == "باقي دقيقتين" &&
+                    Loc.TimeLeft(0,0,0,30) == "باقي 30 ثانية" &&
+                    Loc.TimeLeft(0,0,0,0) == "الآن";
+            } else {
+                pluralOk = Loc.Days(1) == "1 day" && Loc.Days(2) == "2 days" &&
+                    Loc.Hours(1) == "1 hour" && Loc.Hours(0) == "0 hours" &&
+                    Loc.Minutes(1) == "1 minute" && Loc.Seconds(21) == "21 seconds";
+                leftOk = Loc.TimeLeft(1,3,0,0) == "1 day and 3 hours left" &&
+                    Loc.TimeLeft(2,0,30,0) == "2 days left" &&
+                    Loc.TimeLeft(0,1,0,0) == "1 hour left" &&
+                    Loc.TimeLeft(0,0,1,0) == "1 minute left" &&
+                    Loc.TimeLeft(0,0,0,0) == "Now";
             }
-            Loc.SetLangSession(Loc.Ar);
-            // Instinct 189584: 1 and the dual carry no numeral (باقي يوم,
-            // باقي ساعتين); both countdown parts zero is الآن.
-            bool arOk = Loc.Days(0) == "0 أيام" && Loc.Days(1) == "يوم" &&
-                Loc.Days(2) == "يومين" && Loc.Days(3) == "3 أيام" &&
-                Loc.Days(11) == "11 يوم" && Loc.Hours(3) == "3 ساعات" &&
-                Loc.Hours(1) == "ساعة" && Loc.Hours(2) == "ساعتين" &&
-                Loc.Minutes(1) == "دقيقة" && Loc.Minutes(2) == "دقيقتين" &&
-                Loc.Minutes(10) == "10 دقائق" && Loc.Seconds(2) == "ثانيتين" &&
-                Loc.Seconds(1) == "ثانية" && Loc.Seconds(5) == "5 ثوانٍ";
-            // Instinct 189259 + 189584: zero part dropped whole, و only
-            // between two non-zero parts, both zero is الآن.
-            bool arLeftOk = Loc.TimeLeft(1,3,0,0) == "باقي يوم و3 ساعات" &&
-                Loc.TimeLeft(1,0,0,0) == "باقي يوم" &&
-                Loc.TimeLeft(2,0,30,0) == "باقي يومين" &&
-                Loc.TimeLeft(0,2,0,0) == "باقي ساعتين" &&
-                Loc.TimeLeft(0,1,1,0) == "باقي ساعة ودقيقة" &&
-                Loc.TimeLeft(0,3,0,0) == "باقي 3 ساعات" &&
-                Loc.TimeLeft(0,0,45,0) == "باقي 45 دقيقة" &&
-                Loc.TimeLeft(0,0,2,0) == "باقي دقيقتين" &&
-                Loc.TimeLeft(0,0,0,30) == "باقي 30 ثانية" &&
-                Loc.TimeLeft(0,0,0,0) == "الآن";
-            Loc.SetLangSession(Loc.En);
-            bool enOk = Loc.Days(1) == "1 day" && Loc.Days(2) == "2 days" &&
-                Loc.Hours(1) == "1 hour" && Loc.Hours(0) == "0 hours" &&
-                Loc.Minutes(1) == "1 minute" && Loc.Seconds(21) == "21 seconds";
-            bool enLeftOk = Loc.TimeLeft(1,3,0,0) == "1 day and 3 hours left" &&
-                Loc.TimeLeft(2,0,30,0) == "2 days left" &&
-                Loc.TimeLeft(0,1,0,0) == "1 hour left" &&
-                Loc.TimeLeft(0,0,1,0) == "1 minute left" &&
-                Loc.TimeLeft(0,0,0,0) == "Now";
-            Debug.Log("[TKPROOF31] " + (arLeftOk ? "PASS" : "FAIL") + " time-left arabic zero-drop");
-            Debug.Log("[TKPROOF31] " + (enLeftOk ? "PASS" : "FAIL") + " time-left english zero-drop");
-            Debug.Log("[TKPROOF31] " + (arOk ? "PASS" : "FAIL") + " plural arabic key cases");
-            Debug.Log("[TKPROOF31] " + (enOk ? "PASS" : "FAIL") + " plural english key cases");
-            Loc.SetLangSession(origLang);
+            Debug.Log("[TKPROOF31] " + (leftOk ? "PASS" : "FAIL") + " time-left " + Loc.Lang + " zero-drop");
+            Debug.Log("[TKPROOF31] " + (pluralOk ? "PASS" : "FAIL") + " plural " + Loc.Lang + " key cases");
         } catch (System.Exception ex) {
             Debug.Log("[TKPROOF31] FAIL plural exception " + ex.GetType().Name + ": " + ex.Message);
         }
@@ -1453,10 +1449,10 @@ public class TestDriver : MonoBehaviour
         // home Nav and rebuilds it with the exact BuildHome call
         // in the pass language (same pattern as titlelogo 14).
         // Captures tk31-bottombar-closeup-ar / -en (4096x320).
-        string origLang9c = Loc.Lang;
-        foreach (string navLang in new string[]{ Loc.Ar, Loc.En }) {
+        // One pass, in the language this process was launched in.
+        string navLang = Loc.Lang;
+        {
             try {
-                Loc.SetLangSession(navLang);
                 game.ShowScreen("home");
                 var homeRoot9c = GameObject.Find("Home");
                 var oldNav9c = homeRoot9c != null ? homeRoot9c.transform.Find("Nav") : null;
@@ -1494,7 +1490,6 @@ public class TestDriver : MonoBehaviour
         // Restore the built language and a matching baked strip, so
         // home is never left showing the other language's nav.
         try {
-            Loc.SetLangSession(origLang9c);
             game.ShowScreen("home");
             var homeRoot9c2 = GameObject.Find("Home");
             var oldNav9c2 = homeRoot9c2 != null ? homeRoot9c2.transform.Find("Nav") : null;
@@ -1527,14 +1522,13 @@ public class TestDriver : MonoBehaviour
         // button is «طور الملك: 100» (189450, scr_heroes2_ar_kit2).
         // Captures: tk31-soldiers-ar, tk31-soldiers-en, tk31-heroes-ar,
         // tk31-heroes-en (name built from section + lang below).
-        string origLang10 = Loc.Lang;
-        Debug.Log("[TKPROOF31] INFO soldiers/heroes builtLang=" + origLang10 +
-            " mid-run SetLang refreshes dynamic texts only, baked layout stays builtLang");
+        // One pass, in the language this process was launched in: the screens are built in that
+        // language, so the capture and the asserts are honest without a mid-run switch.
+        Debug.Log("[TKPROOF31] INFO soldiers/heroes runLang=" + Loc.Lang);
         foreach (string kitSection in new string[]{ "units", "heroes" }) {
-            foreach (string kitLang in new string[]{ Loc.Ar, Loc.En }) {
+            foreach (string kitLang in new string[]{ Loc.Lang }) {
                 string kitTag = (kitSection == "units" ? "soldiers" : "heroes") + " " + kitLang;
                 try {
-                    Loc.SetLangSession(kitLang);
                     game.ShowScreen("cards");
                     var kitNav = GameObject.Find("NavItem_" + kitSection);
                     var kitNavBtn = kitNav != null ? kitNav.GetComponent<Button>() : null;
@@ -1787,7 +1781,6 @@ public class TestDriver : MonoBehaviour
             }
         }
         try {
-            Loc.SetLangSession(origLang10);
             game.ShowScreen("battle");
             Debug.Log("[TKPROOF31] INFO soldiers/heroes restored lang=" + Loc.Lang + " screen=battle");
         } catch (System.Exception ex) {
@@ -2080,10 +2073,10 @@ public class TestDriver : MonoBehaviour
         // two labels, EN one label at font 42 (40 at 1.05), every
         // label's preferred size inside its box. Captures
         // tk31-titlelogo-ar / tk31-titlelogo-en (full login screen).
-        string origLang14 = Loc.Lang;
-        foreach (string logoLang in new string[]{ Loc.Ar, Loc.En }) {
+        // One pass, in the run's language.
+        string logoLang = Loc.Lang;
+        {
             try {
-                Loc.SetLangSession(logoLang);
                 game.ShowScreen("login");
                 var loginRoot = GameObject.Find("Login");
                 var oldPlate = loginRoot != null ? loginRoot.transform.Find("TitlePlate") : null;
@@ -2132,7 +2125,6 @@ public class TestDriver : MonoBehaviour
         // Restore the built language and a matching baked logo, so
         // the login screen is never left showing the other language.
         try {
-            Loc.SetLangSession(origLang14);
             var loginRoot3 = GameObject.Find("Login");
             var plate3 = loginRoot3 != null ? loginRoot3.transform.Find("TitlePlate") : null;
             if (plate3 != null) Object.DestroyImmediate(plate3.gameObject);
@@ -2210,9 +2202,7 @@ public class TestDriver : MonoBehaviour
         // side is asserted - if this proof build was baked in
         // English the assert fails visibly instead of passing an
         // English-baked shot off as the Arabic design.
-        string origLang15b = Loc.Lang;
         try {
-            Loc.SetLangSession(Loc.Ar);
             game.ShowUnitDetail(0);
         } catch (System.Exception ex) {
             Debug.Log("[TKPROOF31] FAIL detail-ar unit show exception " + ex.GetType().Name + ": " + ex.Message);
@@ -2221,12 +2211,13 @@ public class TestDriver : MonoBehaviour
         try {
             var udBack = GameObject.Find("DetailBack");
             var udBackRt = udBack != null ? udBack.transform as RectTransform : null;
-            bool udAr = game.CurrentScreen == "detail" && Loc.Rtl &&
-                udBackRt != null && udBackRt.anchoredPosition.x > 1024f;
-            Debug.Log("[TKPROOF31] " + (udAr ? "PASS" : "FAIL") +
-                " detail-ar unit screen=" + game.CurrentScreen + " lang=" + Loc.Lang +
+            // The back button is baked at build time, so its side follows the run's language.
+            bool udSide = game.CurrentScreen == "detail" && udBackRt != null &&
+                (Loc.Rtl ? udBackRt.anchoredPosition.x > 1024f : udBackRt.anchoredPosition.x < 1024f);
+            Debug.Log("[TKPROOF31] " + (udSide ? "PASS" : "FAIL") +
+                " detail unit screen=" + game.CurrentScreen + " lang=" + Loc.Lang +
                 " backX=" + (udBackRt != null ? udBackRt.anchoredPosition.x.ToString("F0") : "missing"));
-            Capture("tk31-detail-unit-ar");
+            Capture("tk31-detail-unit-" + Loc.Lang);
             game.ShowBuildingDetail("king");
         } catch (System.Exception ex) {
             Debug.Log("[TKPROOF31] FAIL detail-ar unit check exception " + ex.GetType().Name + ": " + ex.Message);
@@ -2235,13 +2226,12 @@ public class TestDriver : MonoBehaviour
         try {
             var bdBackAr = GameObject.Find("BuildingBack");
             var bdBackArRt = bdBackAr != null ? bdBackAr.transform as RectTransform : null;
-            bool bdAr = game.CurrentScreen == "buildingdetail" && Loc.Rtl &&
-                bdBackArRt != null && bdBackArRt.anchoredPosition.x > 1024f;
-            Debug.Log("[TKPROOF31] " + (bdAr ? "PASS" : "FAIL") +
-                " detail-ar building screen=" + game.CurrentScreen + " lang=" + Loc.Lang +
+            bool bdSide = game.CurrentScreen == "buildingdetail" && bdBackArRt != null &&
+                (Loc.Rtl ? bdBackArRt.anchoredPosition.x > 1024f : bdBackArRt.anchoredPosition.x < 1024f);
+            Debug.Log("[TKPROOF31] " + (bdSide ? "PASS" : "FAIL") +
+                " detail building screen=" + game.CurrentScreen + " lang=" + Loc.Lang +
                 " backX=" + (bdBackArRt != null ? bdBackArRt.anchoredPosition.x.ToString("F0") : "missing"));
-            Capture("tk31-detail-building-ar");
-            Loc.SetLangSession(origLang15b);
+            Capture("tk31-detail-building-" + Loc.Lang);
             game.ShowScreen("battle");
         } catch (System.Exception ex) {
             Debug.Log("[TKPROOF31] FAIL detail-ar building check exception " + ex.GetType().Name + ": " + ex.Message);
