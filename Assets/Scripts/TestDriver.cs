@@ -20,10 +20,17 @@ public class TestDriver : MonoBehaviour
         bool active = false; bool mapShot = false;
         bool unitProof = false; bool gfxProof = false; bool behaviourProof = false; bool woundedProof = false;
         bool checks = false;
-        foreach (var a in args) { if (a == "-tkTest") active = true; if (a == "-tkMapShot") mapShot = true; if (a == "-tkFastShot") { mapShot = true; fastShot = true; } if (a == "-tkUnitProof") unitProof = true; if (a == "-tkGfxProof") gfxProof = true; if (a == "-tkBehaviourProof") behaviourProof = true; if (a == "-tkWoundedProof") woundedProof = true; if (a == "-tkchecks") checks = true; }
+        bool leak = false;
+        foreach (var a in args) { if (a == "-tkTest") active = true; if (a == "-tkMapShot") mapShot = true; if (a == "-tkFastShot") { mapShot = true; fastShot = true; } if (a == "-tkUnitProof") unitProof = true; if (a == "-tkGfxProof") gfxProof = true; if (a == "-tkBehaviourProof") behaviourProof = true; if (a == "-tkWoundedProof") woundedProof = true; if (a == "-tkchecks") checks = true; if (a == "-tkLeak") leak = true; }
         // -tkchecks: the state and behaviour checks in their own launch. They spawn units and pin
         // speedMul at 4, so they must never share a process with a capture run. 2026-12-28:
         // CHECK3-6 had never run on the merged tree because nothing ever called them.
+        if (leak) {
+            outDir = ShotDir();
+            game = GameBootstrap.Instance;
+            StartCoroutine(RunLeakProof());
+            return;
+        }
         if (checks) {
             outDir = ShotDir();
             game = GameBootstrap.Instance;
@@ -67,8 +74,11 @@ public class TestDriver : MonoBehaviour
             // "-tkTest -tkMapShot" the walk never executed once - every [TKTEST] check, including
             // login, screens, nav, taps, selection and the camera and alert checks, was dead code
             // in CI. With both flags the map-shot proof runs and the walk follows it.
-            if (active) StartCoroutine(RunMapShotThenWalk());
-            else StartCoroutine(RunMapShot());
+            // Instinct 189900: the walk goes FIRST. It is written for a fresh boot - its first
+            // three checks are the login screen, the Google button and the loading bar - and run
+            // 16 proved what happens the other way round: the map shot logs in and starts a match,
+            // so the walk's first three checks fail and the coroutine then dies on the unguarded
+            // LoadBarFill lookup. Walk on the untouched app, then the map shot (which quits).
             return;
         }
         if (!active) { enabled = false; return; }
@@ -632,7 +642,7 @@ public class TestDriver : MonoBehaviour
         yield return new WaitForSeconds(0.8f);
         game.StartBattle();
         yield return new WaitForSeconds(2.0f);
-        if (!fastShot) StartCoroutine(LeakWatch());
+        if (!fastShot) StartCoroutine(LeakWatch(60, "1v1"));
         bool tenBase = game.battle != null && game.battle.IsTenBase;
         Debug.Log("[TKMAP] tenBase=" + tenBase);
         Debug.Log(TKUnitChecks.Run(game.battle));
@@ -1213,19 +1223,22 @@ public class TestDriver : MonoBehaviour
             Debug.Log("[TKPROOF31] " + (pinchOk ? "PASS" : "FAIL") +
                 " camera pinch spread=" + zIn.ToString("F3") + "/0.500 pinch=" + zOut.ToString("F3") +
                 "/2.000 floor=" + zLo.ToString("F3") + "/0.450 cap=" + zHi.ToString("F3") + "/2.100");
-            // Adam 189402/189403: the camera follows the finger - swipe
-            // right/up moves the camera right/up-screen, left/down the
-            // reverse (real SwipeToGround, the handler's own mapping).
+            // Kesho, 28 Dec: the WORLD follows the finger - drag right and the ground slides right
+            // under it, like sliding a map. This reverses the 189402/189403 camera-follows sign
+            // that this check used to pin, so the assertion is flipped with the fix. Measured on
+            // the handler's own mapping (PanDeltaForFinger), because SwipeToGround is now only the
+            // off-ground fallback and testing the primitive let the handler drift once already.
             Vector3 swipeFwd = new Vector3(0.785f, 0, 0.62f).normalized;
             Vector3 swipeRight = new Vector3(swipeFwd.z, 0, -swipeFwd.x);
-            float dotR = Vector3.Dot(GameBootstrap.SwipeToGround(new Vector2(100, 0), swipeFwd, 1f, 932f), swipeRight);
-            float dotL = Vector3.Dot(GameBootstrap.SwipeToGround(new Vector2(-100, 0), swipeFwd, 1f, 932f), swipeRight);
-            float dotU = Vector3.Dot(GameBootstrap.SwipeToGround(new Vector2(0, 100), swipeFwd, 1f, 932f), swipeFwd);
-            float dotD = Vector3.Dot(GameBootstrap.SwipeToGround(new Vector2(0, -100), swipeFwd, 1f, 932f), swipeFwd);
-            bool swipeOk = dotR > 0 && dotL < 0 && dotU > 0 && dotD < 0
+            Vector2 sc = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
+            float dotR = Vector3.Dot(game.PanDeltaForFinger(sc, sc + new Vector2(100, 0)), swipeRight);
+            float dotL = Vector3.Dot(game.PanDeltaForFinger(sc, sc + new Vector2(-100, 0)), swipeRight);
+            float dotU = Vector3.Dot(game.PanDeltaForFinger(sc, sc + new Vector2(0, 100)), swipeFwd);
+            float dotD = Vector3.Dot(game.PanDeltaForFinger(sc, sc + new Vector2(0, -100)), swipeFwd);
+            bool swipeOk = dotR < 0 && dotL > 0 && dotU < 0 && dotD > 0
                 && Mathf.Abs(dotR + dotL) < 0.001f && Mathf.Abs(dotU + dotD) < 0.001f;
             Debug.Log("[TKPROOF31] " + (swipeOk ? "PASS" : "FAIL") +
-                " camera follows finger dotRight=" + dotR.ToString("F2") + " dotLeft=" + dotL.ToString("F2") +
+                " world follows finger dotRight=" + dotR.ToString("F2") + " dotLeft=" + dotL.ToString("F2") +
                 " dotUp=" + dotU.ToString("F2") + " dotDown=" + dotD.ToString("F2"));
             // TouchOnControl: scan real active HUD buttons at runtime (no
             // guessed coordinates); PASS needs >=1 button centre that the
@@ -2178,6 +2191,64 @@ public class TestDriver : MonoBehaviour
         } catch (System.Exception ex) {
             Debug.Log("[TKPROOF31] FAIL building sheet exception " + ex.GetType().Name + ": " + ex.Message);
         }
+        // 13b) Mixamo characters beside the stylised buildings (Kesho's style check). Four
+        // humanoid characters, imported Humanoid so one motion-captured clip retargets onto all
+        // of them, stood on the ground next to the castle and the barracks at gameplay scale.
+        // This is a LOOK check, not an animation check: nothing is wired to an animator state
+        // yet, on purpose - if the realistic four read wrong next to the low-poly world, that is
+        // settled from this render before any state machine is built on top of them.
+        try {
+            string[] mxNames = new string[]{ "Castle_Guard_01", "Paladin_J_Nordstrom",
+                "Warrok_W_Kurniawan", "Peasant_Man" };
+            float[] mxHeights = new float[]{ 1.80f, 1.95f, 2.70f, 1.65f };
+            Entity castle0 = null;
+            foreach (var e in game.battle.entities)
+                if (e != null && e.kind == "king" && e.team == 0) { castle0 = e; break; }
+            float cz = castle0 != null ? castle0.Pos.z : -71f;
+            float cx = castle0 != null ? castle0.Pos.x : 0f;
+            for (int mi = 0; mi < mxNames.Length; mi++) {
+                var prefab = Resources.Load<GameObject>("Characters/" + mxNames[mi]);
+                if (prefab == null) {
+                    Debug.Log("[TKMX] FAIL " + mxNames[mi] + " not found at Resources/Characters/" +
+                        mxNames[mi] + " - the FBX is not imported or its name differs");
+                    continue;
+                }
+                var go = Instantiate(prefab,
+                    new Vector3(cx - 6f + mi * 4f, 0f, cz + 12f), Quaternion.Euler(0f, 180f, 0f));
+                go.name = "MX_" + mxNames[mi];
+                Bounds? mb = null;
+                foreach (var r in go.GetComponentsInChildren<Renderer>()) {
+                    if (mb == null) mb = r.bounds; else { var b2 = mb.Value; b2.Encapsulate(r.bounds); mb = b2; }
+                }
+                float authored = mb != null ? mb.Value.size.y : 0f;
+                float k = authored > 0.01f ? mxHeights[mi] / authored : 1f;
+                go.transform.localScale *= k;
+                // stand on the ground under him, not at y=0
+                float gy = BattleManager.GroundUnderFootprint(go.transform.position.x,
+                    go.transform.position.z, 0.4f, 0.4f, out float mv);
+                go.transform.position = new Vector3(go.transform.position.x, gy,
+                    go.transform.position.z);
+                var anim = go.GetComponentInChildren<Animator>();
+                string av = "no animator";
+                if (anim != null) {
+                    if (anim.avatar == null) av = "animator with no avatar";
+                    else av = "isHuman=" + anim.avatar.isHuman +
+                        " valid=" + anim.avatar.isValid +
+                        " bones=" + (anim.avatar.humanDescription.skeleton != null ?
+                            anim.avatar.humanDescription.skeleton.Length : 0);
+                }
+                Debug.Log("[TKMX] " + mxNames[mi] + " authoredHeight=" + authored.ToString("F2") +
+                    "m scale=" + k.ToString("F3") + " target=" + mxHeights[mi].ToString("F2") +
+                    "m ground=" + gy.ToString("F2") + " avatar " + av);
+            }
+            game.SnapCamForTest(0.55f, cx, cz + 12f);
+            yield return new WaitForSeconds(0.8f);
+            Capture("tk32-mixamo-beside-buildings");
+            Debug.Log("[TKPROOF31] INFO mixamo style shot captured beside the castle");
+
+        } catch (System.Exception ex) {
+            Debug.Log("[TKPROOF31] FAIL mixamo style shot exception " + ex.GetType().Name + ": " + ex.Message);
+        }
         // 14) Instinct 189666 point 1: the TitleLogo itself on the
         // login screen, Arabic and English - not the home title.
         // English is now one line (40) on a 150 plate, so the shot
@@ -2440,37 +2511,112 @@ public class TestDriver : MonoBehaviour
         Debug.Log("[TKPROOF31] INFO done staged v3.1 proof section");
     }
 
-    // map-shot proof first, then the walk in the same process.
+    // the walk first, then the map shot, in one process.
     IEnumerator RunMapShotThenWalk()
     {
-        // Instinct 189800: RunMapShot ends with Application.Quit(), so the walk never started - twice.
-        // The quit is now the map shot's own choice, and the caller that follows it with the walk
-        // says no.
-        yield return StartCoroutine(RunMapShot(false));
-        Debug.Log("[TKTEST] INFO map-shot proof done, starting the walk");
+        // Instinct 189900: order reversed from 189800. RunMapShot ends with Application.Quit(), so
+        // when it ran first the walk never started - and once the quit was suppressed, the walk
+        // started on an app that had already logged in and begun a match, failed its first three
+        // checks and died on a null LoadBarFill. The walk wants the untouched app; the map shot
+        // wants the last word and quits.
         yield return StartCoroutine(Run());
+        Debug.Log("[TKTEST] INFO walk done, starting the map-shot proof");
+        yield return StartCoroutine(RunMapShot());
     }
 
-    // Vanishing-units watch (todo-01MAKRVC7RDGWZ962HF3B0NGB6). Nothing in the tree reports a
+    // -tkLeak -tkTenBase: the vanishing-units window in the mode where it can actually show.
+    // TKBATTLE lives inside the ten-base block and both proof runs so far were 1v1, so a 1v1
+    // window would have measured a match with four kings and almost nothing else. This launch
+    // starts a ten-base match, stages a contingent per side so there are units to lose, then
+    // runs the same 60 s watch and exits.
+    IEnumerator RunLeakProof()
+    {
+        yield return new WaitForSeconds(1.2f);
+        if (game != null && game.CurrentScreen == "login") {
+            Tap("GoogleLoginButton");
+            yield return new WaitForSeconds(4.2f);
+            Tap("Pick_light");
+            yield return new WaitForSeconds(0.8f);
+        }
+        if (game != null && (game.battle == null || !game.battle.running || game.battle.over)) {
+            game.StartBattle();
+            yield return new WaitForSeconds(2.5f);
+        }
+        bool tenBase = game != null && game.battle != null && game.battle.IsTenBase;
+        Debug.Log("[TKLEAK] INFO match started tenBase=" + tenBase);
+        if (tenBase) {
+            foreach (float x in new[] { -11f, -8.5f, -6f, -3.5f })
+                StageBattleUnit(3, "swordsman", x, -33.8f);
+            foreach (float x in new[] { -11f, -8.5f, -6f, -3.5f })
+                StageBattleUnit(8, "shadowknight", x, -28.2f);
+            yield return new WaitForSeconds(1.5f);
+            Debug.Log("[TKLEAK] INFO staged 8 units for the window");
+        } else {
+            Debug.Log("[TKLEAK] WARN not a ten-base match - pass -tkTenBase with -tkLeak; the window " +
+                "is still sampled, but a 1v1 match has almost nothing to lose");
+        }
+        yield return StartCoroutine(LeakWatch(180, "tenbase"));
+        yield return new WaitForSeconds(1f);
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.ExitPlaymode();
+#else
+        Application.Quit();
+#endif
+    }
+
+    // Vanishing-units watch (todo-01MAKRVC7RDGWZ962HF3B0NGB6). Nothing in the tree reported a
     // material count, so no run could answer whether materials stay flat or whether units
-    // disappear without dying - the two facts that todo turns on. This samples both ends of a
-    // live match and prints one line: entity count, living units by kind, and the resources.
-    IEnumerator LeakWatch()
+    // disappear without dying. This samples a live match at intervals and prints, each time,
+    // the two counts that separate the three causes:
+    //   entities = everything in the list (units, buildings, corpses still resident)
+    //   living   = units alive right now
+    //   dead     = unit objects still in the list but not alive (corpses, not yet destroyed)
+    // and then one verdict line: living down with entities holding means something destroyed or
+    // despawned the units; entities down as well means the objects were destroyed outright;
+    // entities UP while living drops means corpses are accumulating in the list.
+    IEnumerator LeakWatch(int seconds = 180, string tag = "match")
     {
         if (game == null || game.battle == null) yield break;
         var bm = game.battle;
         yield return new WaitForSeconds(2f);
         if (bm == null) yield break;
-        int e0 = bm.entities.Count;
-        string k0 = UnitKinds(bm);
-        float el0 = bm.elixirP; int w0 = bm.wood[0], i0 = bm.iron[0];
-        yield return new WaitForSeconds(60f);
-        if (bm == null) yield break;
-        Debug.Log("[TKLEAK] window=60s entities " + e0 + "->" + bm.entities.Count +
-            " | elixir " + el0.ToString("F0") + "->" + bm.elixirP.ToString("F0") +
+        int e0 = -1, l0 = -1, d0 = -1; string k0 = "";
+        float el0 = 0f; int w0 = 0, i0 = 0;
+        for (int t = 0; t <= seconds; t += 60) {
+            if (bm == null) yield break;
+            int ent = bm.entities.Count, liv = 0, dead = 0;
+            foreach (var e in bm.entities) {
+                if (e == null || !e.isUnit) continue;
+                if (e.Alive) liv++; else dead++;
+            }
+            string kinds = UnitKinds(bm);
+            Debug.Log("[TKLEAK] " + tag + " t=" + t + "s entities=" + ent + " living=" + liv +
+                " dead=" + dead + " elixir=" + bm.elixirP.ToString("F0") +
+                " wood=" + bm.wood[0] + " iron=" + bm.iron[0] +
+                " running=" + bm.running + " over=" + bm.over + " | " + kinds);
+            if (t == 0) { e0 = ent; l0 = liv; d0 = dead; k0 = kinds; el0 = bm.elixirP; w0 = bm.wood[0]; i0 = bm.iron[0]; }
+            if (t < seconds) yield return new WaitForSeconds(60f);
+        }
+        if (bm == null || e0 < 0) yield break;
+        int e1 = bm.entities.Count, l1 = 0, d1 = 0;
+        foreach (var e in bm.entities) {
+            if (e == null || !e.isUnit) continue;
+            if (e.Alive) l1++; else d1++;
+        }
+        string verdict;
+        if (l1 < l0 && e1 >= e0) verdict = d1 > d0
+            ? "living fell and corpses are resident in the list - units died, nothing vanished"
+            : "living fell while the list held - units were destroyed or despawned without a corpse";
+        else if (e1 < e0) verdict = "the entity list itself shrank - objects were destroyed outright";
+        else if (e1 > e0 && l1 < l0) verdict = "list grew while living fell - corpses or spawns are accumulating";
+        else if (l1 == l0 && e1 == e0) verdict = "nothing spawned and nothing died in this window - it proves nothing about a leak";
+        else verdict = "living rose - units were spawned in the window";
+        Debug.Log("[TKLEAK] VERDICT " + tag + " entities " + e0 + "->" + e1 +
+            " living " + l0 + "->" + l1 + " dead " + d0 + "->" + d1 +
+            " elixir " + el0.ToString("F0") + "->" + bm.elixirP.ToString("F0") +
             " wood " + w0 + "->" + bm.wood[0] + " iron " + i0 + "->" + bm.iron[0] +
-            " | running=" + bm.running + " over=" + bm.over +
-            " | kinds " + k0 + " -> " + UnitKinds(bm));
+            " : " + verdict);
+        Debug.Log("[TKLEAK] kinds t0 " + k0 + " | t" + seconds + " " + UnitKinds(bm));
     }
     static string UnitKinds(BattleManager bm)
     {
@@ -2694,19 +2840,20 @@ public class TestDriver : MonoBehaviour
                 &&Mathf.Abs((gold0-gold2)-2*BattleManager.BuilderCost)<0.01f
                 &&Mathf.Abs(game.battle.elixirP-gold2)<0.01f);
         }
-        // camera: camera follows the finger (Adam 189402/189403) - swipe
-        // right/up moves the CAMERA right/up-screen, swipe left/down
-        // moves it left/down. Reverses the 188399 grab-the-world sign;
-        // the old assertion pinned that sign and is flipped with the fix.
+        // camera: the WORLD follows the finger (Kesho, 28 Dec - the newest instruction, and it
+        // reverses the 189402/189403 camera-follows sign this check used to pin). Asserted on the
+        // handler's own mapping, PanDeltaForFinger, not on SwipeToGround: SwipeToGround is now only
+        // the off-ground fallback, and testing the primitive would let the handler drift again.
         var fwd=new Vector3(0.785f,0,0.62f).normalized;
-        var upMove=GameBootstrap.SwipeToGround(new Vector2(0,100),fwd,1f,932f);
-        var rightMove=GameBootstrap.SwipeToGround(new Vector2(100,0),fwd,1f,932f);
-        var downMove=GameBootstrap.SwipeToGround(new Vector2(0,-100),fwd,1f,932f);
-        var leftMove=GameBootstrap.SwipeToGround(new Vector2(-100,0),fwd,1f,932f);
         Vector3 rightAxis=new Vector3(fwd.z,0,-fwd.x);
-        Check("camera follows finger right/left up/down (Adam 189403)",
-            Vector3.Dot(upMove,fwd)>0 && Vector3.Dot(rightMove,rightAxis)>0
-            && Vector3.Dot(downMove,fwd)<0 && Vector3.Dot(leftMove,rightAxis)<0);
+        var ctr=new Vector2(Screen.width*0.5f,Screen.height*0.5f);
+        var upMove=game.PanDeltaForFinger(ctr,ctr+new Vector2(0,100));
+        var rightMove=game.PanDeltaForFinger(ctr,ctr+new Vector2(100,0));
+        var downMove=game.PanDeltaForFinger(ctr,ctr+new Vector2(0,-100));
+        var leftMove=game.PanDeltaForFinger(ctr,ctr+new Vector2(-100,0));
+        Check("world follows finger right/left up/down",
+            Vector3.Dot(upMove,fwd)<0 && Vector3.Dot(rightMove,rightAxis)<0
+            && Vector3.Dot(downMove,fwd)>0 && Vector3.Dot(leftMove,rightAxis)>0);
         // 2026-12-28 (Kesho voice 284866812, «مش بتسحب معايا»): the mapping the touch
         // handler actually uses is now the ground projection, not SwipeToGround.
         // 1:1 means: apply the delta for a 100 px swipe, and the ground point that was
@@ -2729,9 +2876,11 @@ public class TestDriver : MonoBehaviour
                 game.SnapCamForTest(z,panSave.x+du.x,panSave.z+du.z);
                 Vector3 s2=game.Cam.WorldToScreenPoint(g0);
                 float pxRight=s1.x-c0.x, pxUp=s2.y-c0.y;
-                Check("camera pan 1:1 zoom="+z.ToString("F2")+" 100px swipe -> world "+
-                      pxRight.ToString("F1")+"px right / "+pxUp.ToString("F1")+"px up",
-                      hit&&Mathf.Abs(pxRight+100f)<5f&&Mathf.Abs(pxUp+100f)<5f);
+                // world-follows-finger: the ground point that was under the finger ends up
+                // 100 px the SAME way the finger moved, not the other way.
+                Check("camera pan 1:1 zoom="+z.ToString("F2")+" 100px swipe -> ground follows "+
+                      pxRight.ToString("F1")+"px / "+pxUp.ToString("F1")+"px",
+                      hit&&Mathf.Abs(pxRight-100f)<5f&&Mathf.Abs(pxUp-100f)<5f);
             }
             game.SnapCamForTest(zSave,panSave.x,panSave.z);
         }

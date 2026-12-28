@@ -166,6 +166,22 @@ jobs:
           echo "player exit for -tkchecks: $rcc"
           set -e
           ls -l "proof/checks.log" || echo "::warning::no checks log"
+          # the vanishing-units window, in the mode where it can show: ten-base, eight staged
+          # units, a 60 s watch, then exit. One extra player launch, about three minutes.
+          echo "=== proof run: -tkLeak -tkTenBase ==="
+          set +e
+          set -o pipefail
+          timeout 600 xvfb-run -a -s "-screen 0 2048x932x24" \
+            env LIBGL_ALWAYS_SOFTWARE=1 \
+            ./build/Linux/TowerKingdom.x86_64 \
+              -tkLeak -tkTenBase -lang en -force-glcore \
+              -screen-width 2048 -screen-height 932 -screen-fullscreen 0 \
+              -logFile - 2>&1 | tee "proof/leak.log"
+          rcl=${PIPESTATUS[0]}
+          set +o pipefail
+          echo "player exit for -tkLeak: $rcl"
+          set -e
+          ls -l "proof/leak.log" || echo "::warning::no leak log"
 
       - name: Collect logs and captures
         if: always()
@@ -178,12 +194,14 @@ jobs:
           done
           grep -h 'TKPROOF31' proof/proof-*.log > proof/proof31-lines.txt 2>/dev/null || true
           grep -h 'TKTEST' proof/proof-*.log > proof/tktest-lines.txt 2>/dev/null || true
-          grep -h 'TKCHANNEL\|\[TK\] card\|\[TKCI\]' proof/proof-*.log > proof/build-lines.txt 2>/dev/null || true
+          grep -h 'TKCHANNEL\|\[TK\] card\|\[TKCI\]\|\[TKMX\]\|\[TKLEAK\]' proof/proof-*.log > proof/build-lines.txt 2>/dev/null || true
           grep -h 'TKCHK\|TKGROUND\|\[TKTEST\]' proof/*.log > proof/checks-lines.txt 2>/dev/null || true
+          grep -h 'TKLEAK' proof/*.log > proof/leak-lines.txt 2>/dev/null || true
           total=$(cat proof/proof31-lines.txt 2>/dev/null | wc -l)
           fails=$(grep -h 'TKPROOF31\] FAIL\|TKTEST\] FAIL' proof/proof-*.log 2>/dev/null | wc -l)
           chk=$(grep -h 'TKCHK' proof/checks.log 2>/dev/null | wc -l)
           chkf=$(grep -h 'TKCHK.*FAIL' proof/checks.log 2>/dev/null | wc -l)
+          leak=$(grep -h 'TKLEAK' proof/leak.log 2>/dev/null | wc -l)
           caps=$(ls proof/captures/*.png 2>/dev/null | wc -l)
           {
             echo "commit: ${{ github.sha }}"
@@ -192,6 +210,7 @@ jobs:
             echo "FAIL lines: $fails"
             echo "TKCHK lines: $chk"
             echo "TKCHK FAIL lines: $chkf"
+            echo "TKLEAK lines: $leak"
             echo "captures: $caps"
           } | tee proof/summary.txt
           echo "--- proof31 FAIL lines ---"
@@ -211,6 +230,8 @@ jobs:
             proof/summary.txt
             proof/checks.log
             proof/checks-lines.txt
+            proof/leak.log
+            proof/leak-lines.txt
           if-no-files-found: warn
           retention-days: 14
 
@@ -247,5 +268,9 @@ jobs:
           if [ "$chkf" -ne 0 ]; then
             echo "::error::$chkf behaviour/state CHECK failures"
             exit 1
+          fi
+          leak=$(grep -h 'TKLEAK' proof/leak.log 2>/dev/null | wc -l)
+          if [ "$leak" -eq 0 ]; then
+            echo "::warning::no TKLEAK lines: the ten-base leak window did not run (not gating yet)"
           fi
           echo "proof clean: $total lines, 0 FAIL, checks $chk lines 0 FAIL"

@@ -144,7 +144,11 @@ public class TKStalemate : MonoBehaviour
                 || e.kind == "cook" || e.kind == "medic" || e.kind == "spy")
             {
                 game.battle.deer.Remove(e); // UpdateDeer walks battle.deer, not entities:
-                // a destroyed deer left in that list throws every frame before UpdateUnits
+                // a destroyed deer left in that list throws every frame before UpdateUnits.
+                // Run 16: this local patch is NOT the protection - the real fix is at the source,
+                // deer.Clear() in BattleManager.StartMatch and in GameBootstrap.BuildArena, where
+                // the world is torn down. This line stays only because this tool removes entities
+                // without going through either of those.
                 game.battle.RemoveEntityForTest(e); removed++;
             }
         }

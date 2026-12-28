@@ -1810,6 +1810,12 @@ public class BattleManager : MonoBehaviour
         }
         mana[0]=Mathf.Min(ManaCap,mana[0]+dt*1.1f);
         mana[1]=Mathf.Min(ManaCap,mana[1]+dt*1.1f);
+        // Adam 13:28 (28 Dec): the match trickles 1.2 elixir per second to each side, on top of
+        // mine income and under the same gold cap. He named the number when he set the 1500
+        // start, so it is an instruction and not a balance guess. Mana above is deliberately
+        // untouched and unrelated: do not couple the two rates.
+        if(elixirP<GoldCap(0)) elixirP=Mathf.Min(GoldCap(0),elixirP+dt*1.2f);
+        if(elixirC<GoldCap(1)) elixirC=Mathf.Min(GoldCap(1),elixirC+dt*1.2f);
         foreach(var w in wells){
             int near0=0,near1=0;
             foreach(var e in entities){
@@ -2029,7 +2035,12 @@ public class BattleManager : MonoBehaviour
         // v2.2 natural deer: smooth wander steering + acceleration, head leads,
         // no rotation snaps, no teleport clamps, never enters the river
         foreach(var d in deer){
-            if(!d.Alive) continue;
+            // Run 16: this threw NullReferenceException at Entity.get_Pos once per frame,
+            // 4,067 times in one proof pass, from 12:01 onward - a destroyed Entity still in
+            // the deer list. Alive is a field and stays true on a destroyed object, so the old
+            // guard let it through and d.Pos (transform) blew up. Unity's fake-null makes the
+            // first test catch a destroyed object.
+            if(d==null||!d.Alive) continue;
             d.stateT-=dt;
             float side=d.Pos.x>=0?1f:-1f;
             if(d.stateT<=0){
@@ -2473,7 +2484,14 @@ public class BattleManager : MonoBehaviour
 
     public void StartMatch()
     {
-        entities.Clear(); battalions.Clear(); obstacles.Clear(); queues.Clear(); trainProgress.Clear(); trainBars.Clear(); pendingHits.Clear();
+        // Run 16: deer are Entities that live in BOTH lists (SpawnDeer adds to entities and to
+        // deer), and this reset cleared entities but not deer. The arena teardown destroys every
+        // world child, so each deer Entity became a destroyed object still sitting in `deer`, and
+        // UpdateDeer dereferenced it every frame - 4,067 NullReferenceExceptions in one proof
+        // pass, starting the moment the proof restarted a dead match. Clear every list that holds
+        // Entity references here, together, so a new parallel list cannot be forgotten again.
+        entities.Clear(); deer.Clear();
+        battalions.Clear(); obstacles.Clear(); queues.Clear(); trainProgress.Clear(); trainBars.Clear(); pendingHits.Clear();
         aiDropped.Clear(); aiDroppedAt.Clear(); aiBlockedIdx=-1; aiBlockedCount=0; cpuFirstTowerStood=false; aiBuildT=6f; // 187512: build pulse restarts with the match, no leftover from the last one
         running=true; over=false;
         BuildBuildMask();
@@ -5351,6 +5369,17 @@ public class BattleManager : MonoBehaviour
             if(ctrl!=null) e.anim.runtimeAnimatorController=ctrl; e.anim.applyRootMotion=false; }
         e.MakeBar(1.2f,2.05f);
         AddTeamRing(e,0.78f,0.03f); // same disc as SpawnUnit, via the one builder
+        // Instinct 189900 (Adam 28 Dec): the enemy medic spawned with its back to the player. It
+        // was the only spawner that never set a rotation, while SpawnShip sets one explicitly at
+        // spawn. A healer turned toward its own hospital reads as doing its job; if the hospital
+        // sits right on top of him and the direction is degenerate, face the camera side rather
+        // than leaving him at identity. Model forward is +Z, the same convention the ship uses.
+        {
+            Vector3 faceDir = hospital != null ? hospital.Pos - go.transform.position : Vector3.zero;
+            faceDir.y = 0f;
+            if (faceDir.sqrMagnitude < 0.01f) faceDir = Vector3.back;
+            go.transform.rotation = Quaternion.LookRotation(faceDir.normalized);
+        }
         WrapFluid(e); CacheRig(e);
         entities.Add(e); return e;
     }
@@ -5690,7 +5719,14 @@ public class BattleManager : MonoBehaviour
     {
         if(what=="armor") armorLvl[team]++; else if(what=="weapon") weaponLvl[team]++; else if(what=="bow") bowLvl[team]++; else shieldLvl[team]++;
         foreach(var e in entities){
-            if(!e.isUnit||e.team!=team||!e.Alive||e.def==null) continue;
+            // Instinct 189900 (Adam 28 Dec): the medic and the ship are the only units that
+            // hand-roll their spawn, and they carry def == null, so this filter excluded them
+            // from every forge card - no damage, no hp. The filter was over-broad: nothing in
+            // this loop reads e.def at all (the trim below only touches model materials, and
+            // the stat maths uses e.ranged), so there is nothing to split off. A medic's dmg is
+            // 0, so the weapon card scales zero and the armour card gives it the hp it should
+            // have had all along.
+            if(!e.isUnit||e.team!=team||!e.Alive) continue;
             if(what=="weapon"&&!e.ranged) e.dmg*=1.12f;       // sword card: melee
             else if(what=="bow"&&e.ranged) e.dmg*=1.12f;      // bow card: ranged
             else if(what=="armor"||what=="shield") { e.maxHp*=what=="armor"?1.12f:1.08f; e.hp*=what=="armor"?1.12f:1.08f; }

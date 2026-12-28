@@ -1129,7 +1129,10 @@ public class GameBootstrap : MonoBehaviour
         DecorBlockedCount=0;
         decorTrees.Clear(); decorTreePos.Clear(); // world children are destroyed below
         foreach(Transform child in world) Destroy(child.gameObject);
-        if(bm!=null) bm.entities.Clear();
+        // Run 16: the world teardown destroys every entity GameObject, so every list holding an
+        // Entity reference has to be emptied with it. entities was cleared and deer was not, which
+        // left destroyed deer in UpdateDeer's list forever.
+        if(bm!=null){ bm.entities.Clear(); bm.deer.Clear(); }
 
         // 2026-12-26 grid-lite UI proof (GRID-LITE-PROOF-2026-12-26.md),
         // DEFAULT OFF: TKSidebarProof.LiteProof is only set by the
@@ -2330,16 +2333,26 @@ public class GameBootstrap : MonoBehaviour
         var keepLive=new HashSet<MeshRenderer>();
         int idleWant=0;
         if(idleLive){
-            foreach(var r in all) if(BuildingIdle.WillDrive(r)) idleWant++;
-            foreach(var r in all){
-                if(keepLive.Count>=MaxIdleLive) break;
-                if(r.gameObject.name.StartsWith("Anim_",System.StringComparison.OrdinalIgnoreCase)
-                    &&BuildingIdle.WillDrive(r)) keepLive.Add(r);
-            }
-            foreach(var r in all){
-                if(keepLive.Count>=MaxIdleLive) break;
-                if(!keepLive.Contains(r)&&BuildingIdle.WillDrive(r)) keepLive.Add(r);
-            }
+            // Which parts survive the cap matters as much as the cap: the sawmill is about to
+            // arrive with saw_blade, water_wheel and a hanging lantern as named objects, and a
+            // hierarchy-order cap could keep three banners and drop the blade. Priority order:
+            // Anim_ first (the author's explicit intent), then the parts whose motion IS the
+            // building's function (blade/saw, then wheel/gear/mill), then doors and carts, then
+            // cloth and lanterns, then everything else.
+            System.Func<MeshRenderer,int> pri=(r)=>{
+                string n=r.gameObject.name.ToLowerInvariant();
+                if(n.StartsWith("anim_")) return 0;
+                if(n.Contains("blade")||n.Contains("saw")) return 1;
+                if(n.Contains("wheel")||n.Contains("gear")||n.Contains("mill")||
+                   n.Contains("fan")||n.Contains("paddle")||n.Contains("turbine")) return 2;
+                if(n.Contains("door")||n.Contains("cart")||n.Contains("trolley")) return 3;
+                if(n.Contains("banner")||n.Contains("flag")||n.Contains("lantern")) return 4;
+                return 5;
+            };
+            var cand=new List<MeshRenderer>();
+            foreach(var r in all) if(BuildingIdle.WillDrive(r)){ idleWant++; cand.Add(r); }
+            cand.Sort((a,b)=>pri(a).CompareTo(pri(b)));
+            for(int i=0;i<cand.Count&&keepLive.Count<MaxIdleLive;i++) keepLive.Add(cand[i]);
         }
         foreach(var r in all){
             if(keepLive.Contains(r)){ idleKept++; continue; }
@@ -5353,13 +5366,21 @@ public class GameBootstrap : MonoBehaviour
         return true;
     }
     public Vector3 PanDeltaForFinger(Vector2 from,Vector2 to){
+        // 2026-12-28 (Kesho, latest): the WORLD follows the finger - drag right and the ground
+        // slides right under it, like sliding a map. This is the opposite of the 189402/189403
+        // instruction that is still quoted above, which had the CAMERA follow the finger (the
+        // island slid the other way). The history matters here: 188399 was grab-the-world, 189402
+        // flipped it to camera-follows, and this flips it back. The newest instruction wins, and
+        // the sign lives here, in one place, because both touch paths go through this function:
+        // the one-finger pan and the two-finger midpoint pan, and the inertia (camVel) is derived
+        // from the returned move so it inherits the flip without its own change.
         Vector3 g0,g1;
         if(GroundUnder(from,out g0)&&GroundUnder(to,out g1)){
-            Vector3 d=g1-g0; d.y=0f;
+            Vector3 d=g0-g1; d.y=0f;            // negated: the ground chases the finger
             if(d.sqrMagnitude>1e-8f) return d;
         }
-        // finger off the ground plane (over the horizon): keep the old mapping
-        return SwipeToGround(to-from,CamFwdXZ(),camZoom,Screen.height);
+        // finger off the ground plane (over the horizon): the old mapping, same flip
+        return -SwipeToGround(to-from,CamFwdXZ(),camZoom,Screen.height);
     }
     public bool BattleHudVisible { get { return battleHud!=null && battleHud.activeSelf; } }
     public bool CivVisible { get { return civScreen!=null && civScreen.activeSelf; } }
@@ -8475,8 +8496,14 @@ public static class PreviewRenderer
                     // 12-degree camera a building's front-bottom edge sits
                     // lower in frame than its back one, by depth*sin12, so the
                     // old pin-to-zero read 92-97% on 15 of 18 buildings.
+                    // Run 16: the first cut of this measured u from the WORLD
+                    // origin instead of from the camera's aim point, so every
+                    // card and building was shifted down by aimY*cos12 and read
+                    // ground=100% with the subject clipped (h collapsed to 32-54%).
+                    // u is relative to the aim, so subtract its height first.
                     ProjectBox(b,up,out uMin,out uMax,out xMin,out xMax);
-                    float dy=(-0.76f-uMin)/cos12;
+                    float aimU=0.777f*cos12;
+                    float dy=(-0.76f-(uMin-aimU))/cos12;
                     model.transform.position+=new Vector3(
                         stage.transform.position.x-b.center.x,
                         dy,
