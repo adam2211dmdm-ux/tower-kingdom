@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.UI;
 using System.Collections.Generic;
 
@@ -6650,7 +6650,11 @@ public static class BuildingArt
         Vector3 size,centre;
         Measure(e,out size,out centre);
         int lvl=Mathf.Clamp(e.buildingLevel,1,3);
-        if(e.kind=="goldmine") Mine(root.transform,size,centre,lvl);
+        // goldmine v2 is a complete mine: cart, lantern and banner are in the model and
+        // BuildingIdle drives them, so the procedural headframe/cart/tower is not built over it.
+        // The old rock still gets it, which keeps the old path behind the new one for a bundle.
+        if(e.kind=="goldmine"&&Models.Building("goldmine",e.team,0)=="rock_detailed_a")
+            Mine(root.transform,size,centre,lvl);
         else if(e.kind=="goldstore") Store(root.transform,size,centre,lvl);
         else if(e.kind=="waterworks") Water(root.transform,size,centre,lvl);
         // Instinct 1897xx (Kesho): every building and store gets the one name-driven idle system

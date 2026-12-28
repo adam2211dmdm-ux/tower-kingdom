@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using System.Collections.Generic;
 
 // Real KayKit models (CC0) loaded from Resources/Models. FBX prefabs imported by Unity.
@@ -218,10 +218,12 @@ public static class Models
             // swapped to blue for the player's side in GameBootstrap.AddStructure;
             // the v2 gold_store_* files are gone (git history keeps them).
             case "goldstore": return "elixir_store_"+c;
-            // the mine has no art of its own: a rock face is the hill, and
-            // BuildingArt builds the timber frame, carts, headframe and tower
-            // on top of it per level (procedural, no new models).
-            case "goldmine": return "rock_detailed_a";
+            // goldmine v2 (2026-12-28, Muse, Kesho approved): a real mine at last - entrance,
+            // cart on its own siding spur, lantern, elixir veins and a team banner. The procedural
+            // headframe BuildingArt used to build over the old rock is not added any more; the
+            // model's banner, cart and lantern are separate objects with their own pivots and
+            // BuildingIdle drives them by name (Sway, Roll, Swing).
+            case "goldmine": return "gm_v2/gm_v2";
             case "meatstore": return "meat_store_"+c; // v1.9 harbor model
             default: return "building_home_A_"+c;
         }

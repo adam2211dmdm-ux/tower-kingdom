@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
 using System.Collections;
@@ -2585,6 +2585,7 @@ public class GameBootstrap : MonoBehaviour
             if(kind=="cookhouse"&&team==0) BlueBanner(model);  // cookhouse v4 carries the red banner
             if(kind=="forge"&&team==0) BlueBanner(model);      // forge v7: team_red -> team_blue
             if(kind=="waterworks"&&team==0) BlueBanner(model); // waterworks v3 carries the red banner
+            if(kind=="goldmine"&&team==0) BlueBanner(model);   // goldmine v2 carries the red banner and team_red cloth
             if(kind=="princess") BuildArcherPlatform(go,model,civ2);
             if(kind=="farm" && bm!=null){
                 float fs=team==0?-1f:1f;
@@ -6626,7 +6627,7 @@ public class GameBootstrap : MonoBehaviour
             case "archery": return 2.0005f;
             case "knighthall": return 8.05f;    // knighthall v5, authored in metres: 8.05 to the flag finial
             case "goldstore": return 6.54f;   // elixir_store v3, authored in metres: 6.54 full height incl pennant finials (body 6.27)
-            case "goldmine": return 1.3172f;   // rock_detailed_a
+            case "goldmine": return 6.40f;   // goldmine v2, authored in metres: 6.40 to the peak
             case "meatstore": return 1.8404f;
              case "waterworks": return 7.96f;   // waterworks v3, authored in metres // Blender said 1.561 (blades)
             case "fishery": return 1.9705f;
