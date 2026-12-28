@@ -5277,7 +5277,15 @@ public class BattleManager : MonoBehaviour
             if(raid!=null && AiTrainAttack(raid,-1,pushTarget)){
                 foreach(var e in entities)
                     if(e.isUnit&&e.team==1&&e.Alive&&e.lane==-1&&e.Pos.z>14f) e.lane=-1;
-                game.ShowAlert(Loc.T("bn.wave"),new Vector3(-8.7f,0,10f));
+                // 2026-12-28 (Kesho, voice 284898473): the alert carries the place the
+                // attack is going, not a lane midpoint near the river - tapping a wave
+                // alert used to jump the camera to the middle of the map. The raid's
+                // objective is the player's hunters, so that is where it points.
+                Entity raidSpot=null;
+                foreach(var h in entities)
+                    if(h.team==0&&h.Alive&&h.kind=="hunter"){ raidSpot=h; break; }
+                if(raidSpot==null) raidSpot=FindBuilding(0,"hunterhut");
+                game.ShowAlert(Loc.T("bn.wave"),raidSpot!=null?raidSpot.Pos:new Vector3(-8.7f,0,10f));
                 return;
             }
         }
@@ -5292,7 +5300,7 @@ public class BattleManager : MonoBehaviour
         if(canAttack && cpuLevel>=2 && elixirC>=640f && rng.NextDouble()<0.5){
             var cav=byKind("cavalry")??byKind("darkcavalry");
             if(cav!=null && AiTrainAttack(cav,-pushLane,pushTarget)){
-                game.ShowAlert(Loc.T("bn.flank"),new Vector3(-pushLane*16.5f,0,8f));
+                game.ShowAlert(Loc.T("bn.flank"),pushTarget!=null?pushTarget.Pos:new Vector3(-pushLane*16.5f,0,8f));
                 return;
             }
         }
@@ -5315,7 +5323,7 @@ public class BattleManager : MonoBehaviour
                 ordered=AiTrainAttack(tank,pushLane,pushTarget);
             if(ordered){
                 aiPlanNext=rangedDef; aiPlanLane=pushLane; aiPlanTarget=pushTarget;
-                game.ShowAlert(Loc.T("bn.wave"),new Vector3(pushLane*16.5f,0,8f));
+                game.ShowAlert(Loc.T("bn.wave"),pushTarget!=null?pushTarget.Pos:new Vector3(pushLane*16.5f,0,8f));
             } else if(swarmDef!=null && elixirC>=260f){
                 AiTrainAttack(swarmDef,pushLane,pushTarget);
             }

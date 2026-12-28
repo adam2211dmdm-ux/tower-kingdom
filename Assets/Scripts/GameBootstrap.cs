@@ -4783,8 +4783,15 @@ public class GameBootstrap : MonoBehaviour
         alertEdge.raycastTarget=false;
         var ab=UiFactory.MakeButton(root.transform,"",29,new Color(0.85f,0.16f,0.12f),Color.white,
             new Vector2(.5f,1),new Vector2(0,-162),new Vector2(920,84),()=>{
+                // 2026-12-28 (Kesho, voice 284898473): the alert tap has to land on the
+                // place the alert is about. Two things stopped that: a fling left over
+                // from the drag before the tap kept panning the moment the jump was
+                // applied (camVel was never cleared), and the pan was set without the
+                // clamp, so the next frame's ClampPan could move it again.
+                camVel=Vector3.zero;
                 camPan=new Vector3(Mathf.Clamp(alertPos.x,-(BattleManager.MapHalfX-8f),BattleManager.MapHalfX-8f),0,
                     Mathf.Clamp(alertPos.z+6f,-(BattleManager.MapHalfZ-8f),BattleManager.MapHalfZ-8f));
+                ClampPan();
                 AudioManager.PlayId("ui_click");
             });
         ab.gameObject.name="AlertBar";
@@ -7177,6 +7184,8 @@ public class GameBootstrap : MonoBehaviour
             if(e.selRing!=null) e.selRing.SetActive(sel);
         }
     }
+    // proof hook: the real alert bar button, so a test taps what the finger taps
+    public GameObject AlertBarForTest{ get{ return alertBar; } }
     public void ShowAlert(string text,Vector3 pos)
     {
         if(!HunterNotice(text)) return; // Adam: alerts only for hunters

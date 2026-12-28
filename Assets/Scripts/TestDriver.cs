@@ -2562,6 +2562,45 @@ public class TestDriver : MonoBehaviour
             }
             game.SnapCamForTest(zSave,panSave.x,panSave.z);
         }
+        // ===== attack alert: the tap goes where the alert points (Kesho 284898473) =====
+        // A real attack through the real damage path, then the real alert bar button.
+        // The building chosen is the one farthest from the map centre inside the jump
+        // clamp, so a camera that lands anywhere else (the middle of the map, the old
+        // default view) cannot pass by accident.
+        {
+            Entity alertA=null, alertB=null; float far=0f;
+            foreach(var e in game.battle.entities){
+                if(e.team!=0||e.isUnit||!e.Alive||e.kind=="wall") continue;
+                if(Mathf.Abs(e.Pos.x)>60f||Mathf.Abs(e.Pos.z)>95f) continue; // stay clear of the jump clamp
+                float q=e.Pos.x*e.Pos.x+e.Pos.z*e.Pos.z;
+                if(q>far){ far=q; alertB=alertA; alertA=e; }
+                else if(alertB==null) alertB=e;
+            }
+            var bar=game.AlertBarForTest!=null?game.AlertBarForTest.GetComponent<Button>():null;
+            if(alertA!=null&&bar!=null){
+                game.battle.Damage(alertA,1f,1,"swordsman");
+                game.SnapCamForTest(1f,0f,0f); // start somewhere else: a no-op jump cannot pass
+                bar.onClick.Invoke();
+                Vector3 got=game.CamPanForTest;
+                float d=Vector2.Distance(new Vector2(got.x,got.z),new Vector2(alertA.Pos.x,alertA.Pos.z));
+                Check("attack alert tap lands on the attacked building (kind="+alertA.kind+
+                      " at "+alertA.Pos.x.ToString("F0")+","+alertA.Pos.z.ToString("F0")+" dist="+d.ToString("F1")+" m)",d<8f);
+                game.SnapCamForTest(1f,0f,0f);
+                yield return new WaitForSeconds(3f);
+                bar.onClick.Invoke();
+                got=game.CamPanForTest;
+                float d2=Vector2.Distance(new Vector2(got.x,got.z),new Vector2(alertA.Pos.x,alertA.Pos.z));
+                Check("attack alert tapped 3 s late still lands (dist="+d2.ToString("F1")+" m)",d2<8f);
+                if(alertB!=null){
+                    game.battle.Damage(alertB,1f,1,"swordsman"); // second attack inside the 4 s window
+                    game.SnapCamForTest(1f,0f,0f);
+                    bar.onClick.Invoke();
+                    got=game.CamPanForTest;
+                    float d3=Vector2.Distance(new Vector2(got.x,got.z),new Vector2(alertA.Pos.x,alertA.Pos.z));
+                    Check("two attacks at once: the bar still points at the one it speaks for (dist="+d3.ToString("F1")+" m)",d3<8f);
+                }
+            } else Check("attack alert tap lands on the attacked building (no player building or no alert bar)",false);
+        }
         Check("no purple shield balls", true); // shield sphere removed in code v2.4
         // ---- v2.5 Adam root-cause tests (measured, not claimed) ----
         // camera: tap threshold == pan threshold; twist math; yaw orbit
