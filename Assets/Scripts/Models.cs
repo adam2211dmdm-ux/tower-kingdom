@@ -208,7 +208,9 @@ public static class Models
             // cookhouse v4 (2026-12-28, Muse, Kesho approved): its own model instead of the forge,
             // which it shared and which made the two buildings identical on screen.
             case "cookhouse": return "ck_v4/ck_v4";
-            case "port": return "port_"+c;
+            // port v2 (2026-12-28, Muse, Kesho approved): the pier posts are modelled to stand in
+            // the water, so it is placed at the sea edge (see CanBuildAt's port band).
+            case "port": return "pt_v2/pt_v2";
             // v3 elixir store (2026-12-28, Muse): one model for both sides, authored
             // in metres to the code rect (2.933 x 2.766). The red team cloth is
             // swapped to blue for the player's side in GameBootstrap.AddStructure;
@@ -314,8 +316,11 @@ public static class Models
             case "spy": return "spy";
             case "cavalry": return "cavalry_blue";
             case "medic": return civ==1?"medic_team_dark":"medic_team";
-            case "catapult": return "catapult_blue";
-            case "darkcatapult": return "catapult_dark";
+            // catapult v2 (2026-12-28, Muse, Kesho approved). One FBX, authored in the blue team's
+            // cloth; the red copy is the same mesh in its own folder with the blue-named cloth
+            // files carrying the red art, so each side resolves its own colours with no code.
+            case "catapult": return "ct_v2_blue/ct_v2";
+            case "darkcatapult": return "ct_v2_red/ct_v2";
             case "darkcavalry": return "cavalry_dark";
             case "dragon": return civ==1 ? "dragon_skeletal" : "dragon_blue";
             default: return "light_swordsman";

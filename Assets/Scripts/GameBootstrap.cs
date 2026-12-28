@@ -6594,7 +6594,7 @@ public class GameBootstrap : MonoBehaviour
             case "wall": return 3.4f; // Instinct 186578: merlon top; walk 2.30, parapet 2.80
             case "goldstore": case "goldmine": case "meatstore": return 6f;
             case "farm": case "fishery": case "hunterhut": case "sawmill": return 7.5f;
-            case "port": case "waterworks": case "archery": case "knighthall": return 8f;
+            case "port": case "waterworks": case "archery": case "knighthall": return 8f; // port v2: 8.0 m building/crane (9.58 with smoke)
             case "hospital": case "barracks": case "forge": return 9f;
             case "cookhouse": return 8.32f; // cookhouse v4, authored height: it stands at its own size
             case "princess": case "dragonroost": return 14f;
@@ -6893,8 +6893,11 @@ public class GameBootstrap : MonoBehaviour
             // centre stands between the castle and the map edge, so its seaward half (the dock)
             // overhangs the sea and every other sample is dry land. The old band was the river:
             // RiverHalf+1.3 to RiverHalf+4.6.
-            float castleZ=46f+BattleManager.BaseShift;
-            if(sign*pos.z<castleZ) return false;                       // never in front of the castle
+            // 2026-12-28 (port v2): the pier posts are modelled to stand in the water, so the port
+            // may not stand 40 m inland with its pilings on dry grass. The seaward edge of its rect
+            // (half 5.314) has to reach past the shore, which leaves a band 6 m to 1 m from the map
+            // edge. Anything further in is refused, and the proof probe below tests exactly that.
+            if(sign*pos.z<BattleManager.MapHalfZ-6.0f) return false;   // seaward edge must reach the sea
             if(sign*pos.z>BattleManager.MapHalfZ-1.0f) return false;   // and still on the island
         }
         if(kind=="fishery" && !battle.IsTenBase && sign*pos.z>BattleManager.RiverHalf+7.1f) return false; // the fishery stays on the river (1v1; no river in 5v5)

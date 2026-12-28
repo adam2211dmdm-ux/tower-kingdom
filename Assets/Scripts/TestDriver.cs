@@ -3447,17 +3447,21 @@ public class TestDriver : MonoBehaviour
         // MEASURED from its own renderers - the model file's claim is printed beside the
         // measurement, so a scale or import mistake shows as a number, not as a look.
         {
-            string[] mk={"farm","knighthall","cookhouse","forge"};
+            string[] mk={"farm","knighthall","cookhouse","forge","port"};
             string[] msrc={
                 "farm-v5-atlas_LOD0.fbx -> Resources/Models/farm_v5/farm_v5.fbx",
                 "knighthall-atlas_LOD0.fbx -> Resources/Models/kh_v5/kh_v5.fbx",
                 "cookhouse-atlas_LOD0.fbx -> Resources/Models/ck_v4/ck_v4.fbx",
-                "forge-v7_LOD0.fbx -> Resources/Models/fg_v7/fg_v7.fbx"};
-            float[] mH={7.52f,8.05f,8.32f,9.02f};
-            float[] mX={4.49f,8.00f,9.20f,13.01f};
-            float[] mZ={5.08f,7.06f,7.95f,14.59f};
+                "forge-v7_LOD0.fbx -> Resources/Models/fg_v7/fg_v7.fbx",
+                "port_LOD0.fbx -> Resources/Models/pt_v2/pt_v2.fbx"};
+            float[] mH={7.52f,8.05f,8.32f,9.02f,9.58f};
+            float[] mX={4.49f,8.00f,9.20f,13.01f,8.13f};
+            float[] mZ={5.08f,7.06f,7.95f,14.59f,8.40f};
             for(int mi=0;mi<mk.Length;mi++){
-                Vector3 mp=ClearFxSpot()+new Vector3(mi*18f-18f,0f,0f);
+                // the port goes on the sea edge, where its pilings are meant to stand in water
+                Vector3 mp=mk[mi]=="port"
+                    ? new Vector3(14f,0f,-(BattleManager.MapHalfZ-3f))
+                    : ClearFxSpot()+new Vector3(mi*18f-18f,0f,0f);
                 var me=game.PlaceBuilding(0,mk[mi],mp);
                 if(me==null){
                     Debug.Log("[TKMODEL] FAIL could not place a "+mk[mi]+" to measure");
@@ -3496,6 +3500,47 @@ public class TestDriver : MonoBehaviour
                 game.SnapCamForTest(1.0f,mp.x,mp.z);
                 yield return new WaitForSeconds(0.4f);
                 Capture("tk32-"+mk[mi]+"-gameplay-zoom1");
+            }
+            // ===== catapult v2: a unit, so it is spawned through the real unit spawner =====
+            {
+                var cdef=BattleManager.Get("catapult");
+                Vector3 cp=ClearFxSpot()+new Vector3(0f,0f,12f);
+                var cu=game.battle.SpawnUnit(0,cdef,cp);
+                if(cu==null){
+                    Debug.Log("[TKMODEL] FAIL could not spawn a catapult to measure");
+                    Check("catapult v2 spawns in game",false);
+                } else {
+                    yield return new WaitForSeconds(0.5f);
+                    Bounds? cb=null; int crends=0; var cmats=new List<string>();
+                    foreach(var r in cu.gameObject.GetComponentsInChildren<Renderer>(true)){
+                        if(r==null) continue;
+                        crends++;
+                        if(cb==null) cb=r.bounds; else { var b2=cb.Value; b2.Encapsulate(r.bounds); cb=b2; }
+                        foreach(var m in r.sharedMaterials) if(m!=null&&!cmats.Contains(m.name)) cmats.Add(m.name);
+                    }
+                    Debug.Log("[TKMODEL] catapult source=catapult_LOD0.fbx -> Resources/Models/ct_v2_blue/ct_v2.fbx"+
+                              " measured height="+(cb!=null?cb.Value.size.y:0f).ToString("F2")+"m footprint="+
+                              (cb!=null?cb.Value.size.x:0f).ToString("F2")+"x"+(cb!=null?cb.Value.size.z:0f).ToString("F2")+
+                              "m renderers="+crends+" materials=["+string.Join(",",cmats.ToArray())+"]");
+                    Check("catapult v2 stands in game (measured "+(cb!=null?cb.Value.size.y:0f).ToString("F2")+
+                          "m tall, "+(cb!=null?cb.Value.size.x:0f).ToString("F2")+"x"+
+                          (cb!=null?cb.Value.size.z:0f).ToString("F2")+"m)",
+                          cb!=null&&cb.Value.size.y>1.2f&&cb.Value.size.y<6f);
+                    var hudC=GameObject.Find("BattleHud");
+                    bool hudCWas=hudC!=null&&hudC.activeSelf;
+                    if(hudC!=null) hudC.SetActive(false);
+                    Vector3 cLook;
+                    game.camOverride=true;
+                    game.camOverridePos=ClearCamSpot(cp,new Vector3(0.5f,0f,-0.87f),7f,3.2f,out cLook);
+                    game.camOverrideLook=cLook;
+                    yield return new WaitForSeconds(0.4f);
+                    Capture("tk32-catapult-v2-closeup");
+                    if(hudC!=null) hudC.SetActive(hudCWas);
+                    game.camOverride=false;
+                    game.SnapCamForTest(1.0f,cp.x,cp.z);
+                    yield return new WaitForSeconds(0.4f);
+                    Capture("tk32-catapult-v2-gameplay-zoom1");
+                }
             }
         }
         Check("no purple shield balls", true); // shield sphere removed in code v2.4
@@ -3866,7 +3911,7 @@ Capture("05-battle-mid");
         // allowed behind the castle near the map edge, refused on the river bank where it used to
         // stand, and refused in the river. The old assertion tested the river band.
         Check("port goes behind the base on the sea shore, not on the river",
-              game.CanBuildAt(0,"port",new Vector3(-18f,0,-104f))
+              game.CanBuildAt(0,"port",new Vector3(-18f,0,-108f))
               && !game.CanBuildAt(0,"port",new Vector3(-18f,0,-12f))
               && !game.CanBuildAt(0,"port",new Vector3(-8.5f,0,-1f)));
         // 2026-12-26: assertion was stale — it looked for ResIcon_energy/food,
