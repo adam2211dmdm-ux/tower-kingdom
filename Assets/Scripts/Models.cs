@@ -329,7 +329,11 @@ public static class Models
             case "wall": return "stone_wall";
             case "gate": return "gate"; // 188306: wall segment with a gate (kind stays "wall", Entity.isGate)
             case "bowworkshop": return "bow_workshop_"+c;
-            case "sawmill": return "sawmill_"+c;
+            // sawmill v10 (2026-12-29, Muse, Kesho approved): one model for both sides, dark steel
+            // blade disc with rim teeth and 15 large warm chips. The package ships per-LOD files,
+            // so the name carries the _LOD0 suffix - a bare "sm_v10/sawmill-v10" loads nothing and
+            // the entity falls back to its own label (that is what happened to the forge and port).
+            case "sawmill": return "sm_v10/sawmill-v10-atlas_LOD0";
             // forge v7 (2026-12-28, Muse, Kesho approved): replaces the kit model. The mesh carries
             // its own flagstone apron out front, which is scenery - the collision rect stays the
             // building body, the one placement spacing was tuned against.
