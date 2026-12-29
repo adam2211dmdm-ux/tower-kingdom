@@ -15,6 +15,8 @@ FONTS = "/workspace/tk/Assets/Resources/Fonts/"
 NAVY_TOP, NAVY_MID, NAVY_BOT = (0x32, 0x43, 0x69), (0x1E, 0x2A, 0x47), (0x10, 0x16, 0x28)
 RIM = (0x92, 0x6C, 0x36)
 KEY = (0x08, 0x06, 0x05)
+RIM_IN = (0x5A, 0x3F, 0x1C)
+GOLD_HI, GOLD_DEEP = (0xF2, 0xD0, 0x89), (0x8F, 0x5F, 0x22)
 GOLD, GOLD_D = (0xEE, 0xCA, 0x84), (0xA8, 0x78, 0x30)
 TEXT, TEXT_DIM, INK = (0xF0, 0xE8, 0xD6), (0xB0, 0xA8, 0x98), (0x0A, 0x08, 0x05)
 NAVY_HI, NAVY_LO = (0x2E, 0x3E, 0x62), (0x0E, 0x14, 0x24)
@@ -59,25 +61,28 @@ def rounded_mask(w, h, radius):
     return m
 
 
-def kit_panel(canvas, box, radius=14, shadow=(0, -6)):
-    """Kit panel: gradient body, 1.5 px rim at 120/255, 2 px keyline at 210/255, soft shadow."""
+def kit_panel(canvas, box, radius=14, shadow=(0, -6), alpha=255):
+    """Kit panel: gradient body, rim at 210/255, a 5A3F1C inner line, soft shadow."""
     x0, y0, x1, y1 = box
     w, h = x1 - x0, y1 - y0
-    mask = rounded_mask(w, h, radius)
+    mask = rounded_mask(w, h, radius).point(lambda v: v * alpha // 255)
     body = gradient_panel(w, h, NAVY_TOP, NAVY_MID, NAVY_BOT).convert("RGBA")
     body.putalpha(mask)
     if shadow:
         sh = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
         sm = rounded_mask(w, h, radius)
-        layer = Image.new("RGBA", (w, h), (0, 0, 0, 150))
+        layer = Image.new("RGBA", (w, h), (0, 0, 0, 150 * alpha // 255))
         sh.paste(layer, (x0 + shadow[0], y0 - shadow[1]), sm)
         canvas.alpha_composite(sh)
     canvas.alpha_composite(body, (x0, y0))
     edge = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
     de = ImageDraw.Draw(edge)
-    de.rounded_rectangle([x0, y0, x1 - 1, y1 - 1], radius=radius, outline=RIM + (120,), width=2)
+    a = lambda v: v * alpha // 255
+    de.rounded_rectangle([x0, y0, x1 - 1, y1 - 1], radius=radius, outline=RIM + (a(210),), width=2)
+    de.rounded_rectangle([x0 + 2, y0 + 2, x1 - 3, y1 - 3], radius=max(1, radius - 2),
+                         outline=RIM_IN + (a(255),), width=1)
     de.rounded_rectangle([x0 + 3, y0 + 3, x1 - 4, y1 - 4], radius=max(1, radius - 3),
-                         outline=KEY + (210,), width=2)
+                         outline=KEY + (a(210),), width=2)
     canvas.alpha_composite(edge)
 
 
@@ -143,9 +148,22 @@ fill_w = int(BAR_W * 0.42)
 fill = np.zeros((BAR_H, fill_w, 3), np.float32)
 t = np.linspace(0, 1, fill_w)[None, :]
 for i in range(3):
-    fill[:, :, i] = GOLD[i] + (GOLD_D[i] - GOLD[i]) * t
+    fill[:, :, i] = GOLD_HI[i] + (GOLD_DEEP[i] - GOLD_HI[i]) * t
 fill_im = Image.fromarray(fill.astype(np.uint8)).convert("RGBA")
-fill_im.putalpha(rounded_mask(fill_w, BAR_H, 8))
+
+# a soft vertical sheen across the top of the fill, so the gold reads as metal
+sheen = np.zeros((BAR_H, fill_w, 4), np.uint8)
+for y in range(BAR_H):
+    a = int(64 * max(0.0, 1.0 - y / (BAR_H * 0.55)))
+    sheen[y, :, :] = (255, 255, 255, a)
+sheen_im = Image.fromarray(sheen, "RGBA")
+fill_im = Image.alpha_composite(fill_im, sheen_im)
+
+# --- 4) the leading edge fades over its last 6 px instead of ending in a hard block ---
+mask = np.asarray(rounded_mask(fill_w, BAR_H, 8)).astype(np.float32)
+for x in range(fill_w - 6, fill_w):
+    mask[:, x] *= (fill_w - 1 - x) / 6.0
+fill_im.putalpha(Image.fromarray(mask.astype(np.uint8)))
 canvas.alpha_composite(fill_im, (bx0, bar_top))
 d = ImageDraw.Draw(canvas)
 d.line([bx0 + 6, bar_top + 1, bx0 + fill_w - 6, bar_top + 1], fill=TEXT + (102,), width=1)
@@ -160,7 +178,13 @@ d.text((bx0 + BAR_W - 24 - pw, bar_top + (BAR_H - (asc + desc)) / 2.0), pct, fon
 tip = "Building the castles and walls"
 tw = d.textlength(tip, font=regular28)
 tip_y = bar_top - PAD - 40 - 34
-d.text(((W - tw) / 2 + 1, tip_y + 1), tip, font=regular28, fill=(0, 0, 0, 170))
+asc28, desc28 = regular28.getmetrics()
+tip_h = asc28 + desc28 + 16
+tip_w = tw + 44
+tx0 = (W - tip_w) / 2
+kit_panel(canvas, (int(tx0), int(tip_y - 8), int(tx0 + tip_w), int(tip_y - 8 + tip_h)),
+          radius=8, shadow=None, alpha=200)
+d = ImageDraw.Draw(canvas)
 d.text(((W - tw) / 2, tip_y), tip, font=regular28, fill=TEXT_DIM)
 
 out = "/downloads/loading-mockup-1920x1080.png"

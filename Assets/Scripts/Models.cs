@@ -548,7 +548,10 @@ public static class Models
             case "princess": return "building_tower_A_"+c;
             case "king":     return "building_castle_"+c;
             case "hunterhut": return "hunter_hut_"+c;
-            case "hospital": return "hospital_blue"; // Instinct 188278#8: ONE model for both teams; team colour comes from the banner (TeamMark), not the model
+            // hospital v3 (2026-12-29, Muse, Kesho approved): the atlas variant, per-LOD, and the
+            // team ribbon is baked into atlases/atlas_cloth.png, so each side keeps its own folder.
+            // Blue is the player/light side everywhere in the game; red is the dark side.
+            case "hospital": return "hp_v3/"+(team==0?"blue":"red")+"/hospital-v3-atlas_LOD0";
             case "wall": return "stone_wall";
             // gate v1 (2026-12-29, Muse, Kesho approved): a real gate that slots into a wall run.
             // 10.00 m across, the same strip width as the plain wall, so the run has no break. The
@@ -568,7 +571,7 @@ public static class Models
             // shipped in the package under the material names. Per-LOD files, so the name carries
             // the _LOD0 suffix.
             case "forge": return "fg_v11/forge-v11_LOD0";
-            case "hospital2": return "hospital_blue"; // Instinct 188278#8: same single model
+            case "hospital2": return "hp_v3/"+(team==0?"blue":"red")+"/hospital-v3-atlas_LOD0";
             // farm v5 (2026-12-28, Muse, Kesho approved): one model for both sides, authored in
             // metres (4.49 x 5.08 x 7.52), with the team cloth on a banner material the player's
             // side has swapped to blue. The v4 building_home_A_* files stay for the menu backdrop
