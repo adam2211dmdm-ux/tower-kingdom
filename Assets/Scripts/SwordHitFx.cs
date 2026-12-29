@@ -52,6 +52,7 @@ public class SwordHitInstance : MonoBehaviour
                 if(tex!=null) m.mainTexture=tex;
                 m.color=Color.white;
                 m.renderQueue=3100;               // the cards draw over the world, never behind it
+                LogBind(p.r.sharedMaterial!=null?p.r.sharedMaterial.name:"none",tex,m);
                 p.r.sharedMaterial=m;
                 p.r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
                 p.r.receiveShadows=false;
@@ -152,7 +153,7 @@ public static class SwordHitFx
 {
     public const int SlotsPerLod=6;
     static readonly string[] lodPath={
-        "Models/sh_v5/sword_hit_LOD0","Models/sh_v5/sword_hit_LOD1","Models/sh_v5/sword_hit_LOD2"};
+        "Models/sh_v6/sword_hit_LOD0","Models/sh_v6/sword_hit_LOD1","Models/sh_v6/sword_hit_LOD2"};
     static readonly GameObject[] prefab=new GameObject[3];
     static readonly float[] lodH=new float[3];   // authored height per LOD, for the screen-scale rule
     static readonly List<SwordHitInstance>[] pool={
@@ -164,22 +165,46 @@ public static class SwordHitFx
 
     static Texture2D LoadTex(string n)
     {
-        var t=Resources.Load<Texture2D>("Models/sh_v5/"+n);
-        if(t==null) Debug.LogError("SWORD HIT TEXTURE MISSING: Models/sh_v5/"+n);
+        var t=Resources.Load<Texture2D>("Models/sh_v6/"+n);
+        if(t==null) Debug.LogError("SWORD HIT TEXTURE MISSING: Models/sh_v6/"+n);
         return t;
     }
+    // sword-hit v6 (Echo, 191481): every card material is named exactly after its texture, so a
+    // card whose texture did not come through shows up here instead of as a solid quad on screen.
+    public static int MissingTex;
+    static bool texLogged;
+    static void LogBind(string matName,Texture2D t,Material m)
+    {
+        if(t==null) MissingTex++;
+        if(texLogged) return;
+        texLogged=true;
+        Debug.Log("[TKTEX] sh_v6: "+matName+" -> "+(t!=null?t.name:"NONE")+
+                  " shader="+(m!=null?m.shader.name:"none")+" queue="+(m!=null?m.renderQueue:-1)+
+                  " alphaBlend="+(m!=null&&(m.shader.name.IndexOf("Sprites")>=0||m.renderQueue>=3000)));
+    }
+
     static Texture2D SparkTex(){ if(texSpark==null) texSpark=LoadTex("tex_spark_directional"); return texSpark; }
     static Texture2D FlashTex(){ if(texFlash==null) texFlash=LoadTex("tex_flash"); return texFlash; }
     static Texture2D GlowTex(){ if(texGlow==null) texGlow=LoadTex("tex_ground_glow"); return texGlow; }
     static Texture2D Atlas(){ if(texAtlas==null) texAtlas=LoadTex("atlas_sword_hit"); return texAtlas; }
 
     // the asset's own material names, mapped to the textures it shipped with
+    // v6 names every card material exactly after its texture (tex_flash, tex_ground_glow,
+    // tex_spark_directional): match on the normalised name, because "tex_flash" contains no
+    // capital "Flash" and the old test silently fell through to the atlas.
+    static string NormName(string n)
+    {
+        var sb=new System.Text.StringBuilder();
+        foreach(char c in n.ToLowerInvariant()) if(c>='a'&&c<='z') sb.Append(c);
+        return sb.ToString();
+    }
     public static Texture2D TexFor(string matName)
     {
         if(string.IsNullOrEmpty(matName)) return Atlas();
-        if(matName.IndexOf("Flash")>=0) return FlashTex();
-        if(matName.IndexOf("Glow")>=0) return GlowTex();
-        if(matName.IndexOf("Spark")>=0) return SparkTex();
+        string n=NormName(matName);
+        if(n.Contains("flash")) return FlashTex();
+        if(n.Contains("glow")) return GlowTex();
+        if(n.Contains("spark")) return SparkTex();
         return Atlas();
     }
 

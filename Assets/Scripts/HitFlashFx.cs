@@ -46,6 +46,7 @@ public class HitFlashInstance : MonoBehaviour
             if(p.r!=null){
                 var m=sh!=null?new Material(sh):Models.SafeMaterial("Unlit/Color");
                 if(tex!=null) m.mainTexture=tex;
+                LogBind(p.r.sharedMaterial!=null?p.r.sharedMaterial.name:"none",tex,m);
                 // the CHANGES gives each class its own texture strength; the material colour is
                 // where that strength lives, so one texture serves all three
                 float strength=p.cls==Hot?2.4f:p.cls==Card?1.25f:1f;
@@ -165,7 +166,7 @@ public static class HitFlashFx
 {
     public const int SlotsPerLod=6;
     static readonly string[] lodPath={
-        "Models/hf_v3/hit_flash_LOD0","Models/hf_v3/hit_flash_LOD1","Models/hf_v3/hit_flash_LOD2"};
+        "Models/hf_v4/hit_flash_LOD0","Models/hf_v4/hit_flash_LOD1","Models/hf_v4/hit_flash_LOD2"};
     static readonly GameObject[] prefab=new GameObject[3];
     static readonly float[] lodH=new float[3];   // authored height per LOD, for the screen-scale rule
     static readonly List<HitFlashInstance>[] pool={
@@ -174,6 +175,20 @@ public static class HitFlashFx
     public static int Spawned,Reused,PartsLod0,LastLod=-1;
 
     public static void ResetCounters(){ Spawned=0; Reused=0; PartsLod0=0; LastLod=-1; }
+
+    // hit flash v4 (Echo, 191481): the cards are named after their texture, so a card that lost
+    // its texture is counted here rather than discovered as a solid quad on screen.
+    public static int MissingTex;
+    static bool texLogged;
+    static void LogBind(string matName,Texture2D t,Material m)
+    {
+        if(t==null) MissingTex++;
+        if(texLogged) return;
+        texLogged=true;
+        Debug.Log("[TKTEX] hf_v4: "+matName+" -> "+(t!=null?t.name:"NONE")+
+                  " shader="+(m!=null?m.shader.name:"none")+" queue="+(m!=null?m.renderQueue:-1)+
+                  " alphaBlend="+(m!=null&&(m.shader.name.IndexOf("Sprites")>=0||m.renderQueue>=3000)));
+    }
 
     static Texture2D whiteCore;
     // A plain white radial dot, generated: the hot core's own texture is the asset's warm card,
@@ -198,9 +213,9 @@ public static class HitFlashFx
     public static Texture2D Tex()
     {
         if(tex==null){
-            tex=Resources.Load<Texture2D>("Models/hf_v3/tex_flash_strike");
-            if(tex==null) tex=Resources.Load<Texture2D>("Models/hf_v3/atlas_hit_flash");
-            if(tex==null) Debug.LogError("HIT FLASH TEXTURE MISSING: Models/hf_v3/tex_flash_strike");
+            tex=Resources.Load<Texture2D>("Models/hf_v4/tex_flash_strike");
+            if(tex==null) tex=Resources.Load<Texture2D>("Models/hf_v4/atlas_hit_flash");
+            if(tex==null) Debug.LogError("HIT FLASH TEXTURE MISSING: Models/hf_v4/tex_flash_strike");
         }
         return tex;
     }

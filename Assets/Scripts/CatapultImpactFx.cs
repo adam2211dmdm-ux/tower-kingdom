@@ -49,6 +49,7 @@ public class CatapultImpactInstance : MonoBehaviour
                 // onto a rock
                 var tex=CatapultImpactFx.TexFor(orig!=null?orig.name:"");
                 if(tex!=null){ m.mainTexture=tex; m.color=Color.white; }
+                CatapultImpactFx.LogBind(orig!=null?orig.name:"none",tex,m);
                 else if(orig!=null) m.color=orig.color;
                 m.renderQueue=3090;
                 p.r.sharedMaterial=m;
@@ -149,7 +150,7 @@ public static class CatapultImpactFx
 {
     public const int SlotsPerLod=4;                  // one impact is rare; a siege volley is not
     static readonly string[] lodPath={
-        "Models/ci_v2/catapult_impact_LOD0","Models/ci_v2/catapult_impact_LOD1","Models/ci_v2/catapult_impact_LOD2"};
+        "Models/ci_v3/catapult_impact_LOD0","Models/ci_v3/catapult_impact_LOD1","Models/ci_v3/catapult_impact_LOD2"};
     static readonly GameObject[] prefab=new GameObject[3];
     static readonly float[] lodH=new float[3];   // authored height per LOD, for the screen-scale rule
     static readonly List<CatapultImpactInstance>[] pool={
@@ -161,17 +162,39 @@ public static class CatapultImpactFx
 
     static Texture2D Load(string n)
     {
-        var t=Resources.Load<Texture2D>("Models/ci_v2/"+n);
-        if(t==null) Debug.LogError("CATAPULT IMPACT TEXTURE MISSING: Models/ci_v2/"+n);
+        var t=Resources.Load<Texture2D>("Models/ci_v3/"+n);
+        if(t==null) Debug.LogError("CATAPULT IMPACT TEXTURE MISSING: Models/ci_v3/"+n);
         return t;
+    }
+    // v3 names every card material exactly after its texture (tex_dust_ring, tex_dust_big,
+    // tex_crack), so the match is on the normalised name, not on a capitalised substring: the old
+    // "DustRing" test could never match "tex_dust_ring" and every card would have fallen through
+    // to the stone path with no texture at all.
+    static string Norm(string n)
+    {
+        var sb=new System.Text.StringBuilder();
+        foreach(char c in n.ToLowerInvariant()) if(c>='a'&&c<='z') sb.Append(c);
+        return sb.ToString();
     }
     public static Texture2D TexFor(string matName)
     {
         if(string.IsNullOrEmpty(matName)) return null;
-        if(matName.IndexOf("DustRing")>=0){ if(tDustRing==null) tDustRing=Load("tex_dust_ring"); return tDustRing; }
-        if(matName.IndexOf("DustBig")>=0||matName.IndexOf("Dust")>=0){ if(tDustBig==null) tDustBig=Load("tex_dust_big"); return tDustBig; }
-        if(matName.IndexOf("Crack")>=0){ if(tCrack==null) tCrack=Load("tex_crack"); return tCrack; }
+        string n=Norm(matName);
+        if(n.Contains("dustring")){ if(tDustRing==null) tDustRing=Load("tex_dust_ring"); return tDustRing; }
+        if(n.Contains("dust")){ if(tDustBig==null) tDustBig=Load("tex_dust_big"); return tDustBig; }
+        if(n.Contains("crack")){ if(tCrack==null) tCrack=Load("tex_crack"); return tCrack; }
         return null;                                  // stone parts: the material's own colour
+    }
+    public static int MissingTex;
+    static bool texLogged;
+    public static void LogBind(string matName,Texture2D t,Material m)
+    {
+        if(t==null&&(Norm(matName).Contains("dust")||Norm(matName).Contains("crack"))) MissingTex++;
+        if(texLogged) return;
+        texLogged=true;
+        Debug.Log("[TKTEX] ci_v3: "+matName+" -> "+(t!=null?t.name:"NONE")+
+                  " shader="+(m!=null?m.shader.name:"none")+" queue="+(m!=null?m.renderQueue:-1)+
+                  " alphaBlend="+(m!=null&&(m.shader.name.IndexOf("Sprites")>=0||m.renderQueue>=3000)));
     }
 
     public static int LodFor(float camDist){ return camDist>26f?2:camDist>13f?1:0; }
