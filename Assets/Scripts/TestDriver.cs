@@ -523,6 +523,59 @@ public class TestDriver : MonoBehaviour
         Debug.Log("[TKCREATURE] portraits done");
     }
 
+    // ===== gameplay-camera shots of the buildings and creatures the art handoff names =====
+    // Same camera the player uses (SnapCamForTest drives the real gameplay camera), so a frame
+    // here is what the player sees, not a framed studio shot (Kesho via main, 2026-12-29).
+    // archery both teams, the castle both teams, the dragon both teams.
+    IEnumerator GameplayShots()
+    {
+        var hudG=GameObject.Find("BattleHud");
+        bool hudGWas=hudG!=null&&hudG.activeSelf;
+        if(hudG!=null) hudG.SetActive(false);
+        // archery: one per team, on open ground near each base
+        for(int t=0;t<2;t++){
+            var b=game.battle.FindBuilding(t,"archery");
+            if(b==null){
+                Vector3 spot=t==0?new Vector3(30f,0,-46f):new Vector3(30f,0,58f);
+                b=game.PlaceBuilding(t,"archery",spot);
+            }
+            if(b!=null){ b.constructT=0f; b.hp=b.maxHp; }
+            yield return new WaitForSeconds(0.4f);
+            if(b==null){ Debug.Log("[TKGAME] archery team="+t+" NOT PLACED"); continue; }
+            game.SnapCamForTest(0.55f,b.Pos.x,b.Pos.z);
+            yield return new WaitForSeconds(0.5f);
+            Debug.Log("[TKGAME] archery team="+t+" at "+b.Pos.x.ToString("F1")+","+b.Pos.z.ToString("F1")+
+                      " model="+(b.model!=null?b.model.name:"-"));
+            Capture("44-archery-"+(t==0?"blue":"red"));
+        }
+        // castle: the king building each side starts with
+        for(int t=0;t<2;t++){
+            Entity king=null;
+            foreach(var e in game.battle.entities) if(e!=null&&e.kind=="king"&&e.team==t){ king=e; break; }
+            if(king==null){ Debug.Log("[TKGAME] castle team="+t+" NOT FOUND"); continue; }
+            game.SnapCamForTest(1.7f,king.Pos.x,king.Pos.z);
+            yield return new WaitForSeconds(0.5f);
+            Debug.Log("[TKGAME] castle team="+t+" at "+king.Pos.x.ToString("F1")+","+king.Pos.z.ToString("F1")+
+                      " model="+(king.model!=null?king.model.name:"-"));
+            Capture("44-castle-"+(t==0?"blue":"red"));
+        }
+        // dragon: one per team, out of the roosts CreaturePortraits already brought to level 2
+        for(int t=0;t<2;t++){
+            var dr=game.battle.SpawnDragon(t);
+            if(dr==null){ Debug.Log("[TKGAME] dragon team="+t+" NOT SPAWNED"); continue; }
+            dr.hp=dr.maxHp=100000f;
+            yield return new WaitForSeconds(0.6f);
+            game.SnapCamForTest(0.45f,dr.Pos.x,dr.Pos.z);
+            yield return new WaitForSeconds(0.5f);
+            Debug.Log("[TKGAME] dragon team="+t+" at "+dr.Pos.x.ToString("F1")+","+dr.Pos.z.ToString("F1")+
+                      " model="+(dr.model!=null?dr.model.name:"-"));
+            Capture("44-dragon-"+(t==0?"blue":"red"));
+            if(dr.Alive) game.battle.ForceKill(dr);
+        }
+        if(hudG!=null) hudG.SetActive(hudGWas);
+        Debug.Log("[TKGAME] gameplay shots done");
+    }
+
     Vector3 ClearCamSpot(Vector3 target, Vector3 dir, float dist, float height, out Vector3 look)
     {
         look=target+Vector3.up*Mathf.Max(0.9f,height*0.45f);
@@ -5737,6 +5790,7 @@ Capture("05-battle-mid");
             }
         }
         yield return CreaturePortraits();
+        yield return GameplayShots();
         // v2.2 movement audit: ship bow-first, deer head-first, no unit jumps
         var auditShip=game.battle.SpawnShip(0);
         yield return new WaitForSeconds(1.2f);
