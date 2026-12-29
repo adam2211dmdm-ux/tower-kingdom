@@ -831,6 +831,9 @@ public static class Models
             case "hero": return "hero";
             case "spy": return "spy";
             case "medic": return "medic";
+            // the light octopus is a Castle Guard body with the doc arms on it (2026-12-29); the
+            // dark creature shares the kind and gets its own role from the model name
+            case "octo": return "soldier";
             default: return null;
         }
     }

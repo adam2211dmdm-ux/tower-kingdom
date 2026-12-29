@@ -790,15 +790,46 @@ public class BattleManager : MonoBehaviour
         if(e==null||e.model==null) return;
         e.anim=e.model.GetComponentInChildren<Animator>();
         if(e.anim==null){ e.uanim=null; return; }
+        // the model decides first: kind is octo for both the octopus (a Castle Guard body) and
+        // the beast, and only the model tells them apart (2026-12-29)
         string role=Models.MixamoRole(kind,e!=null?e.team:0);
-        // the dark creature fills the octo slot, so its role comes from the model and not the
-        // kind: kind is octo for both the octopus and the beast (2026-12-29)
-        if(role==null&&modelName!=null&&modelName.IndexOf("Warrok_dark_beast")>=0) role="beast";
+        if(modelName!=null&&modelName.IndexOf("Warrok_dark_beast")>=0) role="beast";
         string ctrlName=(role!=null&&Models.MixamoReady(role))?"mx_"+role:modelName;
         var ctrl=Resources.Load<RuntimeAnimatorController>("Controllers/"+ctrlName);
         if(ctrl!=null) e.anim.runtimeAnimatorController=ctrl;
         e.anim.applyRootMotion=false;
         e.uanim=UnitAnimator.Attach(e);
+    }
+    // Doc arms v2 (Kesho approved, 2026-12-29): the arm rig is its own file with no body in it, and
+    // one mount bone - mixamorig:DocMount on the back. It is parented to that bone so it moves with
+    // the character, and the body is tinted away from the swordsman's colour so the two read as two
+    // units. A body without the bone is said out loud rather than shipped with the arms at its feet.
+    public void AttachDocArms(GameObject body,int team)
+    {
+        if(body==null) return;
+        var arms=Resources.Load<GameObject>("Models/da_v2/doc_arms_LOD0");
+        if(arms==null){ Debug.LogError("[TKOCTO] Models/da_v2/doc_arms_LOD0 is not in the build - the octopus has no arms"); return; }
+        Transform mount=null;
+        foreach(var t in body.GetComponentsInChildren<Transform>(true)){
+            if(t==null) continue;
+            if(t.name.ToLowerInvariant().Contains("docmount")){ mount=t; break; }
+        }
+        if(mount==null){ Debug.LogError("[TKOCTO] "+body.name+" has no mixamorig:DocMount bone - the arms are not mounted"); return; }
+        var go=Object.Instantiate(arms,mount,false);
+        go.transform.localPosition=Vector3.zero;
+        go.transform.localRotation=Quaternion.identity;
+        Debug.Log("[TKOCTO] doc arms mounted on "+mount.name+" of "+body.name);
+        foreach(var r in body.GetComponentsInChildren<Renderer>(true)){
+            if(r==null) continue;
+            var mats=r.sharedMaterials; bool ch=false;
+            for(int i=0;i<mats.Length;i++){
+                var m=mats[i]; if(m==null) continue;
+                var nm=new Material(m);
+                nm.color=Color.Lerp(nm.color,new Color(0.55f,0.35f,0.85f),0.45f);
+                mats[i]=nm; ch=true;
+            }
+            if(ch) r.sharedMaterials=mats;
+        }
     }
     public void SwapModel(Entity e,string modelName,float scale)
     {
@@ -1100,7 +1131,12 @@ public class BattleManager : MonoBehaviour
         bool beastInBuild=Resources.Load<GameObject>("Models/wb_v1/Warrok_dark_beast")!=null;
         if(dark&&!beastInBuild)
             Debug.LogError("[TKBEAST] Models/wb_v1/Warrok_dark_beast is not in the build - the dark creature shows the octopus stand-in");
-        SwapModel(e,dark&&beastInBuild?"Models/wb_v1/Warrok_dark_beast":"octo_warrior",dark?1f:1.05f);
+        // the light octopus is a real body with the doc arms mounted on it (Kesho approved,
+        // 2026-12-29), and its own colour so it never reads as the swordsman beside it
+        if(!dark){
+            SwapModel(e,"Characters/Castle_Guard_01_Tpose",1f);
+            AttachDocArms(e.model,e.team);
+        } else SwapModel(e,beastInBuild?"Models/wb_v1/Warrok_dark_beast":"octo_warrior",1f);
         e.MakeBar(1.6f,2.6f);
         Burst(e.Pos,new Color(0.6f,0.3f,1f),40); AudioManager.PlayId("cbt_octo_arrive");
         if(team==0) game.ShowBanner(CivOf(team)==1?Loc.T("bn.reaper"):Loc.T("bn.octo"));
