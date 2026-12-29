@@ -202,9 +202,67 @@ public static class Models
     // and is not invented: the kit's own models have no LOD variants at all.
     public class LodChild : MonoBehaviour { }   // marks the instantiated LOD1/LOD2 copies
     static readonly HashSet<string> lodReported = new HashSet<string>();
+    // Kit models ship one mesh. The editor step (LodGenerator) writes decimated LOD1/LOD2 meshes
+    // for them under Resources/ModelsGenerated; this builds the same three-level LODGroup from
+    // those meshes by cloning each renderer with the lighter mesh (Kesho, 2026-12-29).
+    static int AttachGeneratedLods(GameObject go,string stem)
+    {
+        var l1=new List<Renderer>(); var l2=new List<Renderer>();
+        var filters=go.GetComponentsInChildren<MeshFilter>(true);
+        foreach(var mf in filters){
+            if(mf==null||mf.sharedMesh==null||mf.sharedMesh.subMeshCount!=1) continue;
+            var mr=mf.GetComponent<MeshRenderer>();
+            if(mr==null) continue;
+            string baseName=stem+(mf.name==stem?"":"_"+mf.name);
+            var m1=Resources.Load<Mesh>("ModelsGenerated/"+baseName+"_LOD1");
+            if(m1==null) continue;
+            var m2=Resources.Load<Mesh>("ModelsGenerated/"+baseName+"_LOD2");
+            l1.Add(CloneWithMesh(mf,mr,m1,"_lod1"));
+            if(m2!=null) l2.Add(CloneWithMesh(mf,mr,m2,"_lod2"));
+        }
+        if(l1.Count==0) return 0;
+        var own=new List<Renderer>();
+        foreach(var r in go.GetComponentsInChildren<Renderer>(true))
+            if(r!=null&&r.GetComponent<LodChild>()==null) own.Add(r);
+        var levels=new List<Renderer[]>();
+        levels.Add(own.ToArray());
+        levels.Add(l1.ToArray());
+        if(l2.Count>0) levels.Add(l2.ToArray());
+        var lg=go.GetComponent<LODGroup>();
+        if(lg==null) lg=go.AddComponent<LODGroup>();
+        var lods=new LOD[levels.Count];
+        for(int i=0;i<levels.Count;i++) lods[i]=new LOD(i==0?0.55f:i==1?0.18f:0.06f,levels[i]);
+        lg.SetLODs(lods);
+        lg.RecalculateBounds();
+        if(lodReported.Add(stem+"#gen")){
+            var sb=new System.Text.StringBuilder();
+            for(int i=0;i<levels.Count;i++) sb.Append(" lod"+i+"="+levels[i].Length);
+            Debug.Log("[TKLOD] "+stem+" generated lods="+levels.Count+sb.ToString());
+        }
+        return levels.Count;
+    }
+    static Renderer CloneWithMesh(MeshFilter mf,MeshRenderer mr,Mesh mesh,string suffix)
+    {
+        var clone=new GameObject(mf.name+suffix);
+        var t=clone.transform;
+        t.SetParent(mf.transform.parent,false);
+        t.localPosition=mf.transform.localPosition;
+        t.localRotation=mf.transform.localRotation;
+        t.localScale=mf.transform.localScale;
+        clone.AddComponent<MeshFilter>().sharedMesh=mesh;
+        var r=clone.AddComponent<MeshRenderer>();
+        r.sharedMaterials=mr.sharedMaterials;
+        clone.AddComponent<LodChild>();
+        return r;
+    }
+
     public static int AttachLods(GameObject go, string name)
     {
-        if(go==null||string.IsNullOrEmpty(name)||!name.EndsWith("_LOD0")) return 0;
+        if(go==null||string.IsNullOrEmpty(name)) return 0;
+        // two families: the Muse packages name their files <model>_LOD0 and ship LOD1/LOD2 beside
+        // them; the kit models have no variants at all and get the meshes the editor generated.
+        bool packed=name.EndsWith("_LOD0");
+        if(!packed&&name.StartsWith("Characters/")) return 0;   // Mixamo characters are skinned
         // a skinned model needs an animator per level to keep its pose; the horse has LOD files
         // but its animation is driven on the root, so its lower levels would stand still. Left
         // single-mesh on purpose until the pack ships LODs with their own rigs.
@@ -215,12 +273,15 @@ public static class Models
         }
         // a small prop or an effect (an arrow hit, a flash) is a few decimetres across: a second
         // and third copy of it would cost more to spawn than the triangles it saves
-        float span=0f;
-        foreach(var r in go.GetComponentsInChildren<Renderer>(true)) if(r!=null) span=Mathf.Max(span,r.bounds.size.magnitude);
-        if(span<3f) return 0;
-        string stem=name.Substring(0,name.Length-5);
+        if(packed){
+            float span=0f;
+            foreach(var r in go.GetComponentsInChildren<Renderer>(true)) if(r!=null) span=Mathf.Max(span,r.bounds.size.magnitude);
+            if(span<3f) return 0;   // an effect a few decimetres across: copies cost more than they save
+        }
+        string stem=packed?name.Substring(0,name.Length-5):name;
+        if(!packed) return AttachGeneratedLods(go,stem);
         var p1=Resources.Load<GameObject>("Models/"+stem+"_LOD1");
-        if(p1==null) return 0;
+        if(p1==null) return AttachGeneratedLods(go,stem);
         var p2=Resources.Load<GameObject>("Models/"+stem+"_LOD2");
         var root=go.transform;
         var levels=new List<Renderer[]>();

@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEditor;
 using UnityEditor.Animations;
@@ -60,6 +60,7 @@ public static class BuildScript
         // the four Mixamo characters' controllers (Kesho 2026-12-29): Idle/Walk/Run/Attack/Die
         // per role, from the clips in Assets/Resources/Characters/Clips
         MixamoControllers.CreateAll();
+        LodGenerator.GenerateAll();   // decimated LOD1/LOD2 for the kit models, which ship none
         CreateKingAnimator();
         CreateScene();
         ConfigurePlayer();
