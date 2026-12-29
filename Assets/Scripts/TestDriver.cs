@@ -3871,6 +3871,29 @@ public class TestDriver : MonoBehaviour
                               mh.x.ToString("F2")+" x +-"+mh.y.ToString("F2")+
                               (Mathf.Abs(ruleX-mh.x)<0.15f?" - rule agrees with the configured rect":
                                " - rule DISAGREES with the configured rect"));
+                    if(mk[mi]=="port"){
+                        // the one failure that sends port v3 back: a smoke material that came out of
+                        // the export opaque, which renders as a grey slab instead of a fading plume
+                        bool smokeSeen=false, smokeOk=false;
+                        foreach(var r in mroot.GetComponentsInChildren<MeshRenderer>(true)){
+                            if(r==null) continue;
+                            var sm=r.sharedMaterial;
+                            string sn=sm!=null?sm.name:"none";
+                            bool isSmoke=sn.ToLowerInvariant().Contains("smoke")||sn.ToLowerInvariant().Contains("plume");
+                            if(isSmoke){
+                                smokeSeen=true;
+                                bool blend=sm.IsKeywordEnabled("_ALPHABLEND_ON")||sm.renderQueue>=3000;
+                                bool hasTex=sm.mainTexture!=null;
+                                if(blend&&hasTex) smokeOk=true;
+                                Debug.Log("[TKPORT] smoke material '"+sn+"' shader="+sm.shader.name+
+                                          " queue="+sm.renderQueue+" alphaBlend="+blend+
+                                          " texture="+(hasTex?sm.mainTexture.name:"NONE"));
+                            }
+                        }
+                        Debug.Log("[TKPORT] port has a smoke material="+smokeSeen+
+                                  " and it is transparent="+smokeOk);
+                        Check("the port's smoke material is transparent, not an opaque cell",smokeSeen&&smokeOk);
+                    }
                     if(mk[mi]=="knighthall"){
                         foreach(var r in mroot.GetComponentsInChildren<Renderer>(true)){
                             if(r==null||r.gameObject.name.IndexOf("AtlasWood",System.StringComparison.OrdinalIgnoreCase)<0) continue;

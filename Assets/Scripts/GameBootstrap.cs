@@ -6599,7 +6599,7 @@ public class GameBootstrap : MonoBehaviour
             // Kesho 2026-12-29: the port stands at its own authored size. Its raw height below is
             // the measured 9.38 m (21.71 m in game at the old 2.315x multiplier), so target = raw
             // puts the scale at 1.0 and the multiplier stops being an opinion about the asset.
-            case "port": return 9.38f;
+            case "port": return 8.70f;
             case "waterworks": case "archery": case "knighthall": return 8f;
             case "hospital": case "barracks": case "forge": return 9f;
             case "cookhouse": return 8.32f; // cookhouse v4, authored height: it stands at its own size
@@ -6626,7 +6626,7 @@ public class GameBootstrap : MonoBehaviour
             case "forge": return 9.02f;     // forge v7, authored in metres (build-v7.log DIMS: 13.01 x 14.59 x 9.02)
             case "cookhouse": return 8.32f;   // cookhouse v4, authored in metres
             case "hunterhut": return 4.1704f;
-            case "port": return 9.38f;   // port v2, authored in metres: measured in game 21.71 m at the old 2.315x
+            case "port": return 8.70f;   // port v3, authored in metres: plume top 8.70 m above the ground datum
             case "barracks": return 2.1205f;
             case "archery": return 2.0005f;
             case "knighthall": return 8.05f;    // knighthall v5, authored in metres: 8.05 to the flag finial

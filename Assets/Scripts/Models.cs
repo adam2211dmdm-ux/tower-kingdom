@@ -207,10 +207,34 @@ public static class Models
                     string tn=tex.name.ToLowerInvariant();
                     if(tn.Contains("rock")||tn.Contains("gravel")||tn.Contains("dirt"))
                         nm.mainTextureScale=new Vector2(2f,2f);
+                    // A plume or smoke material must be TRANSPARENT or its card renders as a grey
+                    // slab. FBX does not carry Unity's blend mode, so the material is rebuilt as a
+                    // faded one here: alpha blend, no depth write, drawn after the opaque pass.
+                    string mn=m.name.ToLowerInvariant();
+                    if(mn.Contains("smoke")||mn.Contains("plume")||mn.Contains("fade")){
+                        var shStd=Shader.Find("Standard");
+                        if(shStd!=null){
+                            var tr=new Material(shStd);
+                            tr.mainTexture=tex;
+                            tr.color=new Color(1f,1f,1f,1f);
+                            tr.SetFloat("_Mode",2f);                       // Fade
+                            tr.SetInt("_SrcBlend",(int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                            tr.SetInt("_DstBlend",(int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                            tr.SetInt("_ZWrite",0);
+                            tr.DisableKeyword("_ALPHATEST_ON");
+                            tr.EnableKeyword("_ALPHABLEND_ON");
+                            tr.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+                            tr.renderQueue=3000;
+                            tr.mainTextureScale=new Vector2(1f,1f);
+                            nm=tr;
+                        }
+                    }
                     tmpTexMats[key]=nm;
                 }
                 mats[i]=nm; ch=true; bound++;
-                Debug.Log("[TKTEX] "+folder+": "+m.name+" -> "+tex.name);
+                Debug.Log("[TKTEX] "+folder+": "+m.name+" -> "+tex.name+
+                          " shader="+nm.shader.name+" queue="+nm.renderQueue+
+                          " alphaBlend="+nm.IsKeywordEnabled("_ALPHABLEND_ON"));
             }
             if(ch) r.sharedMaterials=mats;
         }
@@ -251,6 +275,7 @@ public static class Models
         if(n.Contains("elixir")) want=new[]{"elixirglow","crystal","glow"};
         else if(n.Contains("teamred")) want=new[]{"teamred"};
         else if(n.Contains("teamblue")) want=new[]{"teamblue"};
+        else if(n.Contains("banner")||n.Contains("team")) want=new[]{"bannerred","teamred","banner"};
         else if(n.Contains("bush")||n.Contains("grass")||n.Contains("leaf")) want=new[]{"grasskit","bush"};
         else if(n.Contains("gravel")) want=new[]{"gravel"};
         else if(n.Contains("flagstone")) want=new[]{"flagstone"};
@@ -324,7 +349,7 @@ public static class Models
             case "cookhouse": return "ck_v4/ck_v4";
             // port v2 (2026-12-28, Muse, Kesho approved): the pier posts are modelled to stand in
             // the water, so it is placed at the sea edge (see CanBuildAt's port band).
-            case "port": return "pt_v2/pt_v2";
+            case "port": return "pt_v3/pt_v3";
             // v3 elixir store (2026-12-28, Muse): one model for both sides, authored
             // in metres to the code rect (2.933 x 2.766). The red team cloth is
             // swapped to blue for the player's side in GameBootstrap.AddStructure;
