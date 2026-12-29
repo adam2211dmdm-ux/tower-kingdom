@@ -48,11 +48,23 @@ public class TKPerf : MonoBehaviour
     float AvgFps() { return sumDt > 0f ? frames / sumDt : 0f; }
     float MinFps() { return worstDt > 0f ? 1f / worstDt : 0f; }
 
+    int lastScans; float lastScanT;
+
     void LogNow(string tag)
     {
+        // the counters the optimisation work is judged on: real target scans per second, and how
+        // many minimap pixels one refresh writes (both used to be a full pass every frame)
+        int scans = BattleManager.TargetScans;
+        float dts = t - lastScanT;
+        float rate = dts > 0.01f ? (scans - lastScans) / dts : 0f;
+        lastScans = scans; lastScanT = t;
+        int units = UnitCount();
         Debug.Log("[TKPERF] " + tag + " fps avg=" + AvgFps().ToString("F1") +
                   " min=" + MinFps().ToString("F1") + " frames=" + frames +
-                  " hitches=" + hitches + " units=" + UnitCount());
+                  " hitches=" + hitches + " units=" + units +
+                  " targetScans=" + scans + " scansPerSec=" + rate.ToString("F1") +
+                  " scansIfEveryUnitEveryFrame=" + (units * AvgFps()).ToString("F0") +
+                  " minimapPixelsPerRefresh=" + GameBootstrap.MmPixelsTouched);
     }
 
     int UnitCount()

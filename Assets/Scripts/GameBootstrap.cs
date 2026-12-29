@@ -7994,20 +7994,32 @@ public class GameBootstrap : MonoBehaviour
         }
         return minimapBase;
     }
+    // The minimap used to copy the whole 75x112 backdrop and then call SetPixel once per pixel
+    // of every entity, every 0.4 s: 8,400 colours copied plus ~1,500 native calls per refresh,
+    // and every one of those pixels was redrawn whether it had changed or not.
+    // Now there is one persistent buffer: the pixels the last refresh drew are restored from the
+    // baked backdrop and only the current ones are written, straight into the array (2026-12-29).
+    Color32[] mmPix, mmBase32;
+    readonly System.Collections.Generic.List<int> mmDirty = new System.Collections.Generic.List<int>(2048);
+    public static int MmPixelsTouched;   // proof counter: pixels written per refresh
     void RefreshMinimap()
     {
         if(minimapTex==null) return;
         minimapT-=Time.deltaTime; if(minimapT>0) return; minimapT=0.4f;
-        minimapTex.SetPixels(MinimapBase());
-        // Instinct 187927: minimap read nearly empty - 1px dots on a
-        // bilinear texture. Buildings now square blocks on the square
-        // texels (king 7x7, building 5x5, unit 3x3 - same on-screen size
-        // as the old squashed blocks), bright team colours, buildings
-        // under units. 2026-12-27: constructing buildings blink gold and
-        // damaged buildings get a white core (audit glyph options), so
-        // state reads at a glance; king keeps its bigger block.
-        // Instinct 189518: no blinking anywhere -- constructing reads as
-        // steady gold, not a blink.
+        if(mmPix==null||mmPix.Length!=75*112){
+            mmPix=new Color32[75*112];
+            var b=MinimapBase();
+            mmBase32=new Color32[b.Length];
+            for(int i=0;i<b.Length;i++){ mmBase32[i]=b[i]; mmPix[i]=mmBase32[i]; }
+            mmDirty.Clear();
+        }
+        // Instinct 187927: minimap read nearly empty - 1px dots on a bilinear texture. Buildings
+        // are square blocks on square texels (king 7x7, building 5x5, unit 3x3), bright team
+        // colours, buildings under units. Constructing buildings read gold, damaged get a white
+        // core. Instinct 189518: no blinking anywhere.
+        int touched=0;
+        foreach(int i in mmDirty){ mmPix[i]=mmBase32[i]; touched++; }
+        mmDirty.Clear();
         for(int pass=0;pass<2;pass++) foreach(var e in battle.entities){
             if(!e.Alive||e.kind=="deer") continue;
             if((pass==0)==e.isUnit) continue;
@@ -8017,23 +8029,34 @@ public class GameBootstrap : MonoBehaviour
             if(!e.isUnit&&e.constructT>0f) mc=new Color(1f,0.78f,0.18f); // 189518 steady, no blink
             if(e.kind=="centralcastle") mc=new Color(1f,0.78f,0.15f); // neutral objective (team=2): UiFactory.Gold, never enemy red
             int mw=e.isUnit?3:(e.kind=="king"?(battle.IsTenBase?5:7):5), mh=mw; // ten smaller castles
-            for(int dy=0;dy<mh;dy++) for(int dx=0;dx<mw;dx++)
-                minimapTex.SetPixel(Mathf.Clamp(x+dx-mw/2,0,74),Mathf.Clamp(y+dy-mh/2,0,111),mc);
-            if(!e.isUnit&&e.constructT<=0f&&e.hp<e.maxHp)
-                minimapTex.SetPixel(x,y,Color.white); // damaged core
+            for(int dy=0;dy<mh;dy++) for(int dx=0;dx<mw;dx++){
+                int px=Mathf.Clamp(x+dx-mw/2,0,74), py=Mathf.Clamp(y+dy-mh/2,0,111);
+                int ix=py*75+px; mmPix[ix]=mc; mmDirty.Add(ix); touched++;
+            }
+            if(!e.isUnit&&e.constructT<=0f&&e.hp<e.maxHp){
+                int ix=y*75+x; mmPix[ix]=Color.white; mmDirty.Add(ix); touched++; // damaged core
+            }
         }
         // camera viewport outline (audit): visible-ground rect from the
         // same derivation ClampPan uses, drawn gold on top of entities.
-        if(cam==null){ minimapTex.Apply(); return; }
+        if(cam==null){ minimapTex.SetPixels32(mmPix); minimapTex.Apply(); MmPixelsTouched=touched; return; }
         float vMinX,vMaxX,vMinZ,vMaxZ; VisibleGroundRect(out vMinX,out vMaxX,out vMinZ,out vMaxZ);
         int vx0=Mathf.Clamp((int)((camPan.x+vMinX+BattleManager.MapHalfX)/(BattleManager.MapHalfX*2f)*75f),0,74);
         int vx1=Mathf.Clamp((int)((camPan.x+vMaxX+BattleManager.MapHalfX)/(BattleManager.MapHalfX*2f)*75f),0,74);
         int vy0=Mathf.Clamp((int)((camPan.z+vMinZ+BattleManager.MapHalfZ)/(BattleManager.MapHalfZ*2f)*112f),0,111);
         int vy1=Mathf.Clamp((int)((camPan.z+vMaxZ+BattleManager.MapHalfZ)/(BattleManager.MapHalfZ*2f)*112f),0,111);
-        var gold=new Color(1f,0.85f,0.30f);
-        for(int x=vx0;x<=vx1;x++){ minimapTex.SetPixel(x,vy0,gold); minimapTex.SetPixel(x,vy1,gold); }
-        for(int y=vy0;y<=vy1;y++){ minimapTex.SetPixel(vx0,y,gold); minimapTex.SetPixel(vx1,y,gold); }
+        var gold=new Color32(255,217,77,255);
+        for(int x=vx0;x<=vx1;x++){
+            int i0=vy0*75+x, i1=vy1*75+x;
+            mmPix[i0]=gold; mmDirty.Add(i0); mmPix[i1]=gold; mmDirty.Add(i1); touched+=2;
+        }
+        for(int y=vy0;y<=vy1;y++){
+            int i0=y*75+vx0, i1=y*75+vx1;
+            mmPix[i0]=gold; mmDirty.Add(i0); mmPix[i1]=gold; mmDirty.Add(i1); touched+=2;
+        }
+        minimapTex.SetPixels32(mmPix);
         minimapTex.Apply();
+        MmPixelsTouched=touched;
     }
     // Adam 189081: a camera drag may START on a non-interactive HUD panel
     // (army panel, top bar, selection sheet) - IsPointerOverGameObject

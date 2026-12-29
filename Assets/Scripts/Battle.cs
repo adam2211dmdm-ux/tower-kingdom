@@ -119,6 +119,7 @@ public class Entity : MonoBehaviour
     public float attackCd, deathT;
     public float releaseT; // perf (b): seconds since death, for dead-entity release
     public Entity target;
+    public Entity targetCache; public float targetCacheAt; // AcquireTarget's answer, reused for TargetRefresh seconds
     public Transform barRoot; public MeshRenderer barFg; public Transform barFgT;
     public float radius = 0.55f;
     public float footprintHalfX, footprintHalfZ; // measured building rect (castle 34x30); scale-fix: every building
@@ -2783,13 +2784,25 @@ public class BattleManager : MonoBehaviour
         engagedT -= dt;
         if(engagedT<=0f){
             engagedT=0.25f;
+            // the same grid the target search uses: every pair in the list became a 3x3 cell
+            // neighbourhood per unit (2026-12-29). The count is unchanged, the pass is not O(n^2).
+            EnsureTargetGrid();
             int engaged=0;
             foreach(var a in entities){
                 if(!a.Alive||a.downed||a.inHospital||!a.isUnit) continue;
-                foreach(var b in entities){
-                    if(b.team==a.team||!b.Alive||b.downed||b.inHospital||!b.isUnit) continue;
-                    if(Vector3.Distance(a.Pos,b.Pos)<4f){ engaged++; break; }
+                int gx=TgtIx(a.Pos.x), gz=TgtIz(a.Pos.z);
+                bool near=false;
+                for(int zz=gz-1;zz<=gz+1&&!near;zz++){
+                    if(zz<0||zz>=TgtH) continue;
+                    for(int xx=gx-1;xx<=gx+1&&!near;xx++){
+                        if(xx<0||xx>=TgtW) continue;
+                        foreach(var b in tgtBuckets[zz*TgtW+xx]){
+                            if(b.team==a.team||!b.Alive||b.downed||b.inHospital||!b.isUnit) continue;
+                            if(Vector3.Distance(a.Pos,b.Pos)<4f){ near=true; break; }
+                        }
+                    }
                 }
+                if(near) engaged++;
             }
             AudioManager.BattleEngaged=engaged;
             bool galloping=false;
@@ -3410,51 +3423,97 @@ public class BattleManager : MonoBehaviour
 
     static bool IsCavalry(string k){ return k=="cavalry"||k=="darkcavalry"; }
     static bool IsTank(string k){ return k=="knight"||k=="shadowknight"||k=="hero"||k=="octo"; }
+    // ---- target search: spatial hash + refresh interval (2026-12-29) ----
+    // Before: every unit scanned the whole entity list every frame, and for every candidate it
+    // scanned the whole list AGAIN to find the team's princess. At 60 units that is up to 3,600
+    // full-list passes a second. Now the answer comes from a 4 m grid (the 3x3 neighbourhood
+    // spans 12 m, wider than the widest aggro of 8 m), the tower list is built once with the
+    // grid, and an answer is reused for TargetRefresh seconds. A dead target is re-acquired at
+    // once, never served from the cache.
+    const float TgtCell=4f;
+    const float TargetRefresh=0.25f;
+    static int TgtW{ get{ return Mathf.CeilToInt((MapHalfX-3.5f)*2f/TgtCell)+1; } }
+    static int TgtH{ get{ return Mathf.CeilToInt((MapHalfZ-3.5f)*2f/TgtCell)+1; } }
+    List<Entity>[] tgtBuckets;
+    readonly List<Entity>[] tgtPrincess=new List<Entity>[10];
+    int tgtFrame=-1;
+    public static int TargetScans;   // proof counter: real scans, not units x frames
+    int TgtIx(float x){ int i=Mathf.FloorToInt((x+(MapHalfX-3.5f))/TgtCell); return i<0?0:(i>=TgtW?TgtW-1:i); }
+    int TgtIz(float z){ int i=Mathf.FloorToInt((z+(MapHalfZ-3.5f))/TgtCell); return i<0?0:(i>=TgtH?TgtH-1:i); }
+    void EnsureTargetGrid()
+    {
+        if(tgtFrame==Time.frameCount) return;
+        tgtFrame=Time.frameCount;
+        if(tgtBuckets==null||tgtBuckets.Length!=TgtW*TgtH){
+            tgtBuckets=new List<Entity>[TgtW*TgtH];
+            for(int i=0;i<tgtBuckets.Length;i++) tgtBuckets[i]=new List<Entity>(4);
+        }
+        for(int i=0;i<tgtBuckets.Length;i++) tgtBuckets[i].Clear();
+        for(int t=0;t<10;t++){ if(tgtPrincess[t]==null) tgtPrincess[t]=new List<Entity>(2); else tgtPrincess[t].Clear(); }
+        foreach(var e in entities){
+            if(!e.Alive) continue;
+            tgtBuckets[TgtIz(e.Pos.z)*TgtW+TgtIx(e.Pos.x)].Add(e);
+            if(e.team>=0&&e.team<10&&e.kind=="princess") tgtPrincess[e.team].Add(e);
+        }
+    }
     Entity AcquireTarget(Entity e)
     {
         if(e.lastAttacker!=null&&e.lastAttacker.Alive&&Time.time<e.provokedUntil&&
            e.lastAttacker.isUnit&&Vector3.Distance(e.Pos,e.lastAttacker.Pos)<13f)
             return e.lastAttacker; // shot at: answer the shooter (v2.6)
+        // a live answer from the last quarter second is reused; a dead one never is
+        if(Time.time-e.targetCacheAt<TargetRefresh&&(e.targetCache==null||e.targetCache.Alive))
+            return e.targetCache;
+        EnsureTargetGrid();
+        TargetScans++;
         Entity best=null; float bestD=1e9f;
-        // v2.6 Adam: enemy shot his soldiers and they passed by with no
-        // reaction. Root cause: aggro was own range+2.4 (melee 3.55) while
-        // a ranged enemy shoots from 5.8 — he was hit from OUTSIDE his
-        // aggro and Damage() never told him who shot him. Defensive zone
-        // is now at least 7 (still leashed to the anchor, no auto-march),
-        // and whoever actually hit him is acquired first.
+        // v2.6 Adam: enemy shot his soldiers and they passed by with no reaction.
+        // Defensive zone is at least 7 (leashed to the anchor, no auto-march).
         float aggro = Mathf.Max(e.range+2.4f,7f);
-        foreach(var o in entities){
-            if(o.team==e.team||!o.Alive) continue;
-            float d=SurfaceDistance(o.Pos,e); // range from the wall surface, not castle centre
-            if(o.kind=="deer"||o.kind=="goldendeer"||o.kind=="hunter"||o.kind=="fisherman"||o.kind=="cook"||o.kind=="medic"||o.inHospital) continue; // workers are not defensive targets (v2.6 wider zone must not chase them)
-            if(o.downed && d>4f) continue; // only finish downed enemies up close
-            if(!e.ranged && (o.kind=="ship"||o.kind=="dragon")) continue; // melee never chases into water/air
-            if(!o.isUnit || d>=aggro) continue;
-            // think like a soldier: score = distance adjusted by counter matchup,
-            // focus fire on wounded, and rush enemies attacking our own towers
-            float score=d;
-            if(IsCavalry(e.kind) && o.ranged) score-=4.5f;                    // cavalry hunts archers/mages
-            if(IsTank(e.kind) && IsCavalry(o.kind)) score-=3.5f;              // tanks intercept cavalry
-            if(e.kind=="swordsman" && o.ranged) score-=2.5f;                  // swarm rushes fragile
-            if(e.ranged && IsTank(o.kind)) score+=2.0f;                       // archers prefer softer targets
-            if(e.ranged && IsCavalry(o.kind)) score-=1.5f;                    // shoot charging cavalry first
-            score -= (1f-o.hp/Mathf.Max(1f,o.maxHp))*3.0f;                    // focus fire: finish wounded
-            foreach(var tw in entities)                                       // defend our towers
-                if(tw.team==e.team && tw.kind=="princess" && tw.Alive &&
-                   Vector3.Distance(o.Pos,tw.Pos)<9f){ score-=5f; break; }
-            if(score<bestD){ best=o; bestD=score; }
+        int ax=TgtIx(e.Pos.x), az=TgtIz(e.Pos.z);
+        var princess = (e.team>=0&&e.team<10)?tgtPrincess[e.team]:null;
+        for(int dz=-1;dz<=1;dz++) for(int dx=-1;dx<=1;dx++){
+            int gx=ax+dx, gz=az+dz;
+            if(gx<0||gz<0||gx>=TgtW||gz>=TgtH) continue;
+            foreach(var o in tgtBuckets[gz*TgtW+gx]){
+                if(o.team==e.team||!o.Alive) continue;
+                float d=SurfaceDistance(o.Pos,e); // range from the wall surface, not castle centre
+                if(o.kind=="deer"||o.kind=="goldendeer"||o.kind=="hunter"||o.kind=="fisherman"||o.kind=="cook"||o.kind=="medic"||o.inHospital) continue; // workers are not defensive targets (v2.6 wider zone must not chase them)
+                if(o.downed && d>4f) continue; // only finish downed enemies up close
+                if(!e.ranged && (o.kind=="ship"||o.kind=="dragon")) continue; // melee never chases into water/air
+                if(!o.isUnit || d>=aggro) continue;
+                // think like a soldier: score = distance adjusted by counter matchup,
+                // focus fire on wounded, and rush enemies attacking our own towers
+                float score=d;
+                if(IsCavalry(e.kind) && o.ranged) score-=4.5f;                    // cavalry hunts archers/mages
+                if(IsTank(e.kind) && IsCavalry(o.kind)) score-=3.5f;              // tanks intercept cavalry
+                if(e.kind=="swordsman" && o.ranged) score-=2.5f;                  // swarm rushes fragile
+                if(e.ranged && IsTank(o.kind)) score+=2.0f;                       // archers prefer softer targets
+                if(e.ranged && IsCavalry(o.kind)) score-=1.5f;                    // shoot charging cavalry first
+                score -= (1f-o.hp/Mathf.Max(1f,o.maxHp))*3.0f;                    // focus fire: finish wounded
+                if(princess!=null)
+                    foreach(var tw in princess)                                   // defend our towers
+                        if(tw.Alive && Vector3.Distance(o.Pos,tw.Pos)<9f){ score-=5f; break; }
+                if(score<bestD){ best=o; bestD=score; }
+            }
         }
-        if(best!=null) return best;
-        // v2.5 Adam: NO auto-march. A building is only a defensive target
-        // if it is already inside weapon range (attacking one across the
-        // map needs an explicit player/AI attack order).
-        foreach(var o in entities){
-            if(o.team==e.team||!o.Alive||o.isUnit) continue;
-            if(o.kind=="centralcastle") continue; // 188284(c): neutral objective, captured by presence; explicit attack order only
-            if(o.kind=="king" && KingShielded(o)) continue;
-            float d=SurfaceDistance(e.Pos,o);
-            if(d<=e.range+0.6f && d<bestD){ best=o; bestD=d; }
+        if(best==null){
+            // v2.5 Adam: NO auto-march. A building is only a defensive target
+            // if it is already inside weapon range (attacking one across the
+            // map needs an explicit player/AI attack order).
+            for(int dz=-1;dz<=1;dz++) for(int dx=-1;dx<=1;dx++){
+                int gx=ax+dx, gz=az+dz;
+                if(gx<0||gz<0||gx>=TgtW||gz>=TgtH) continue;
+                foreach(var o in tgtBuckets[gz*TgtW+gx]){
+                    if(o.team==e.team||!o.Alive||o.isUnit) continue;
+                    if(o.kind=="centralcastle") continue; // 188284(c): neutral objective, captured by presence; explicit attack order only
+                    if(o.kind=="king" && KingShielded(o)) continue;
+                    float d=SurfaceDistance(e.Pos,o);
+                    if(d<=e.range+0.6f && d<bestD){ best=o; bestD=d; }
+                }
+            }
         }
+        e.targetCache=best; e.targetCacheAt=Time.time;
         return best;
     }
 
@@ -3486,6 +3545,7 @@ public class BattleManager : MonoBehaviour
     }
     void UpdateUnits(float dt)
     {
+        EnsureTargetGrid(); // one grid per frame, shared by the target search and the engaged count
         foreach(var e in SnapshotEntities()){
             if(!e.isUnit||e.kind=="hunter"||e.kind=="deer"||e.kind=="ship"||e.kind=="spy"||e.kind=="medic"||e.downed||e.inHospital||e.garrisonTower!=null) continue; // ships sail in UpdatePhases
             if(IsFrozen(e)&&!e.dead) continue; // Instinct 188278#5: eliminated owner's units freeze in place
