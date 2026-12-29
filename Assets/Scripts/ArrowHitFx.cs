@@ -1,7 +1,7 @@
 ﻿using System.Collections.Generic;
 using UnityEngine;
 
-// Arrow hit v5 (Echo, 2026-12-29, engine-visibility fix 191470). Replaces the arrow impact
+// Arrow hit v6 (Echo, 2026-12-29, dust visibility fix 191547). Replaces the arrow impact
 // effect only.
 // v4's dust produced ZERO pixels in engine: its cards used a custom Blender shader that FBX
 // cannot carry, so the exported material named no texture and there was nothing to draw. v5
@@ -170,7 +170,7 @@ public static class ArrowHitFx
 {
     public const int SlotsPerLod=8;                  // arrows land far more often than anything else
     static readonly string[] lodPath={
-        "Models/ah_v5/arrow_hit_LOD0","Models/ah_v5/arrow_hit_LOD1","Models/ah_v5/arrow_hit_LOD2"};
+        "Models/ah_v6/arrow_hit_LOD0","Models/ah_v6/arrow_hit_LOD1","Models/ah_v6/arrow_hit_LOD2"};
     static readonly GameObject[] prefab=new GameObject[3];
     static readonly float[] lodH=new float[3];   // authored height per LOD, for the screen-scale rule
     static readonly List<ArrowHitInstance>[] pool={
@@ -189,8 +189,14 @@ public static class ArrowHitFx
         // silently miss by capitalisation.
         if(string.IsNullOrEmpty(matName)||matName.ToLowerInvariant().IndexOf("dust")<0) return null;
         if(tDust==null){
-            tDust=Resources.Load<Texture2D>("Models/ah_v5/tex_dust_column");
-            if(tDust==null) Debug.LogError("ARROW HIT TEXTURE MISSING: Models/ah_v5/tex_dust_column");
+            // v6 (Echo, 191547): the v5 texture's alpha peaked at 139/255 with a mean of 25, so no
+            // card of any size could draw a pixel. v6 ships tex_dust_column_dense (max 255, mean
+            // 54). The dense one is tried first and the old name kept as a fallback so a re-export
+            // under either name still binds.
+            tDust=Resources.Load<Texture2D>("Models/ah_v6/tex_dust_column_dense");
+            if(tDust==null) tDust=Resources.Load<Texture2D>("Models/ah_v6/tex_dust_column");
+            if(tDust==null) Debug.LogError("ARROW HIT TEXTURE MISSING: Models/ah_v6/tex_dust_column_dense");
+            else Debug.Log("[TKTEX] ah_v6: dust texture "+tDust.name+" "+tDust.width+"x"+tDust.height);
         }
         return tDust;
     }
