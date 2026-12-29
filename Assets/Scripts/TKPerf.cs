@@ -92,12 +92,12 @@ public class TKPerf : MonoBehaviour
     static Vector2Int MeshSize(Mesh m)
     {
         Vector2Int v;
-        if (meshCache.TryGetValue(m.GetInstanceID(), out v)) return v;
+        if (meshCache.TryGetValue(m.GetEntityId(), out v)) return v;
         int tris = 0;
         for (int i = 0; i < m.subMeshCount; i++)
             tris += (int)(m.GetIndexCount(i) / 3);
         v = new Vector2Int(m.vertexCount, tris);
-        meshCache[m.GetInstanceID()] = v;
+        meshCache[m.GetEntityId()] = v;
         return v;
     }
 
@@ -172,7 +172,7 @@ public class TKPerf : MonoBehaviour
         foreach (var e in g.battle.entities)
         {
             if (e == null || !e.Alive || e.model == null) continue;
-            if (!seen.Add(e.model.GetInstanceID())) continue;
+            if (!seen.Add(e.model.GetEntityId())) continue;
             string k = (string.IsNullOrEmpty(e.kind) ? "entity" : e.kind) + (e.isUnit ? " (unit)" : " (building)");
             Count c = CountOf(e.model);
             Count prev; if (groups.TryGetValue(k, out prev)) c = Add(prev, c);
