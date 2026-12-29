@@ -5780,6 +5780,33 @@ Capture("05-battle-mid");
                 Capture("15-idle-b");
                 Check("building idle drives parts on all three ("+cnt+" buildings)", cnt>=2);
             }
+            // What the driver decided, part by part, against Muse's 29 Dec spec: mode, amplitude,
+            // period, phase. And the five risk cases read off the run: parts the spec says hold
+            // still must not be in the driven list, a parked cart wheel must not be spinning.
+            {
+                int heldFound=0, heldDriven=0, spinWheels=0, partsSeen=0;
+                foreach(var kindA in new[]{"forge","waterworks","cookhouse","fishery","sawmill","goldmine","knighthall","farm"}){
+                    var bA=game.battle.FindBuilding(0,kindA);
+                    if(bA==null||bA.model==null) continue;
+                    var biA=bA.model.GetComponentInChildren<BuildingIdle>();
+                    Debug.Log("[TKIDLESPEC] "+kindA+" parts="+(biA!=null?biA.PartCount:0)+" "+
+                              (biA!=null?biA.Describe():"no component"));
+                    foreach(var trA in bA.model.GetComponentsInChildren<Transform>(true)){
+                        if(trA==null) continue;
+                        string ln=trA.name.ToLowerInvariant();
+                        if(BuildingIdle.IsHeldName(trA.name)){ heldFound++; if(biA!=null&&biA.Drives(trA)) heldDriven++; }
+                        // a cart wheel that is driven must be rocking (sway), never spinning
+                        if(ln.Contains("cartwheel")&&biA!=null&&biA.Drives(trA)){
+                            partsSeen++;
+                            if(biA.ModeOf(trA)==1) spinWheels++;   // BuildingIdle.Spin
+                        }
+                    }
+                }
+                Debug.Log("[TKIDLEHOLD] held-by-spec parts found="+heldFound+" of them driven="+heldDriven+
+                          " | driven cart wheels="+partsSeen+" still spinning="+spinWheels);
+                Check("idle spec: parts that must hold still are not driven ("+heldFound+" found, "+heldDriven+" driven)", heldDriven==0);
+                Check("idle spec: a parked cart wheel rocks, it never spins ("+partsSeen+" driven, "+spinWheels+" spinning)", spinWheels==0);
+            }
         }
         // ===== cookhouse: which prefab it actually loads (Kesho, 2026-12-29) =====
         {

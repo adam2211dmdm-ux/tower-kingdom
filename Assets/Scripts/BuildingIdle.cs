@@ -47,10 +47,58 @@ public class BuildingIdle : MonoBehaviour
         public MaterialPropertyBlock mpb;
         public Color baseCol;      // glow only: the emission the model already carries
         public bool scroll;        // legacy fallback: UV scroll instead of emission
+        public bool flicker;       // glow only: two summed sines (a flame), not one
     }
 
     Part[] parts;
     public int PartCount { get { return parts != null ? parts.Length : 0; } }
+
+    // Proof surface: what the driver decided for this building, part by part - mode, amplitude,
+    // period, phase. The run log carries it, so the spec reconciliation can be read off a build
+    // instead of argued from a diff. Also lets the proof check that a part the spec says must hold
+    // still is genuinely not being driven.
+    public bool Drives(Transform tr)
+    {
+        if (parts == null || tr == null) return false;
+        for (int i = 0; i < parts.Length; i++) if (parts[i].t == tr) return true;
+        return false;
+    }
+    public int ModeOf(Transform tr)
+    {
+        if (parts == null || tr == null) return -1;
+        for (int i = 0; i < parts.Length; i++) if (parts[i].t == tr) return parts[i].mode;
+        return -1;
+    }
+    public const int SpinMode = Spin;
+    public static bool IsHeldName(string nm)
+    {
+        return !string.IsNullOrEmpty(nm) && IsHold(nm.ToLowerInvariant());
+    }
+    static string ModeName(int m)
+    {
+        switch (m)
+        {
+            case Roll: return "roll"; case Spin: return "spin"; case Slew: return "slew";
+            case Swing: return "swing"; case Hinge: return "hinge"; case Sway: return "sway";
+            case Flap: return "flap"; case Glow: return "glow"; case Bob: return "bob";
+            case Jump: return "jump"; case Rise: return "rise"; default: return "?";
+        }
+    }
+    public string Describe()
+    {
+        if (parts == null) return "no parts";
+        var sb = new System.Text.StringBuilder(parts.Length * 28);
+        for (int i = 0; i < parts.Length; i++)
+        {
+            if (i > 0) sb.Append(' ');
+            sb.Append(parts[i].t != null ? parts[i].t.name : "gone").Append('=')
+              .Append(ModeName(parts[i].mode)).Append('/')
+              .Append(parts[i].amp.ToString("F2")).Append('/');
+            if (parts[i].freq > 0f) sb.Append((1f / parts[i].freq).ToString("F2")); else sb.Append('-');
+            sb.Append('/').Append(parts[i].phase.ToString("F2"));
+        }
+        return sb.ToString();
+    }
     float seed;
     int parity;
 
@@ -71,6 +119,60 @@ public class BuildingIdle : MonoBehaviour
         new[]{"smoke","water","fire","flame","bubble","glow","steam","dust"},
     };
     static readonly string[] FlatSpin = { "blade", "saw", "fan", "paddle" };
+
+    // IDLE-ANIMATION-SPEC-20261229 (Muse, 29 Dec) names parts that must HOLD STILL, and their
+    // names invite exactly the motion that would look wrong: a drying rack that "sways", a torch
+    // holder that "sways" while only its flame flickers, a parked cart wheel that "spins", the
+    // catapult's wheels. Matched by exact lower-case name, before every table, and never driven -
+    // which also leaves them in the static merge, where they belong.
+    static readonly string[] Hold = {
+        "anim_bob_boatdry",        // fishery v5: on trestles, must not bob
+        "anim_sway_dryingrack",    // fishery v5: the whole rack is structure
+        "anim_dryingrack",         // hunter hut v1: same
+        "anim_sway_torchleft",     // knighthall v5 / cookhouse v4: fixed holder, only the flame moves
+        "anim_sway_torchright",
+        "throw_arm",               // catapult: firing overrides; holds at idle
+        "wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr"   // catapult: parked
+    };
+
+    static bool IsHold(string lower)
+    {
+        for (int i = 0; i < Hold.Length; i++) if (lower == Hold[i]) return true;
+        return false;
+    }
+
+    // Twins are driven by ONE value: a lantern and its glow, a cauldron and its stew, a net and
+    // its floats, a winch drum and its crank/rope, a spit roast and its rod. The family key drops
+    // the type token and the twin-only tail, so both halves of a pair hash to the same phase.
+    static readonly string[] Types = { "spin", "sway", "bob", "pulse", "rise", "jump", "scroll", "glow" };
+    static string Family(string lower)
+    {
+        string s = lower;
+        if (s.StartsWith("anim_")) s = s.Substring(5);
+        int us = s.IndexOf('_');
+        if (us > 0)
+        {
+            string tok = s.Substring(0, us);
+            for (int i = 0; i < Types.Length; i++)
+                if (tok == Types[i]) { s = s.Substring(us + 1); break; }
+        }
+        string[] tails = { "stew", "floats", "iron", "crank", "rope", "rod", "roast", "glow" };
+        for (int i = 0; i < tails.Length; i++)
+            if (s.Length > tails[i].Length && s.EndsWith(tails[i]))
+            { s = s.Substring(0, s.Length - tails[i].Length); break; }
+        if (s == "forge") s = "bellows";   // the forge glow peaks with the bellows stroke
+        return s;
+    }
+
+    static float Hash01(string s)
+    {
+        unchecked
+        {
+            int h = 17;
+            for (int i = 0; i < s.Length; i++) h = h * 31 + s[i];
+            return (h & 0x7fffffff) % 997 / 997f;
+        }
+    }
 
     static readonly HashSet<string> logged = new HashSet<string>();
     static int instances;   // per-instance seed/parity; see Build()
@@ -97,6 +199,7 @@ public class BuildingIdle : MonoBehaviour
     {
         scroll = false;
         if (!lower.StartsWith("anim_")) return -1;
+        if (IsHold(lower)) return -1;
         string rest = lower.Substring(5);
         int us = rest.IndexOf('_');
         string type = us > 0 ? rest.Substring(0, us) : rest;
@@ -116,17 +219,40 @@ public class BuildingIdle : MonoBehaviour
     static int ModeForAnim(string lower, out bool scroll)
     {
         scroll = false;
+        if (IsHold(lower)) return -1;
         int typed = ModeForType(lower, out scroll);
-        if (typed >= 0) return typed;
+        if (typed >= 0) return Correct(lower, typed, scroll);
         for (int i = 0; i < Suffix.Length; i++)
-            if (lower.Contains(Suffix[i])) return SuffixMode[i];
+            if (lower.Contains(Suffix[i])) return Correct(lower, SuffixMode[i], scroll);
         // Muse names a part Anim_<Verb>_<Part>, so when the part itself is not in the table the
         // verb still says what it does. fishery v5 (2026-12-29) is what needs this: boats and a
         // buoy bob, a fish jumps, and the nets, drying rack, hoist load and hanging fish sway.
-        if (lower.Contains("bob")) return Bob;
-        if (lower.Contains("jump")) return Jump;
-        if (lower.Contains("sway")) return Sway;
+        if (lower.Contains("bob")) return Correct(lower, Bob, scroll);
+        if (lower.Contains("jump")) return Correct(lower, Jump, scroll);
+        if (lower.Contains("sway")) return Correct(lower, Sway, scroll);
         return -1;
+    }
+
+    // The spec's Motion column beats the word in the name. "Spin" in a part name is sometimes a
+    // lie: a parked wheel rocks and never spins, a valve is worked back and forth, a weathervane
+    // wanders, a log rocks on its rollers, a sluice gate breathes, a bellows is a hinge pump, an
+    // egg wobbles in the nest "despite the name". Corrected here, once, so IsAnimatedName and
+    // WillDrive (the static-combine pass) see the same answer Build does.
+    static int Correct(string part, int mode, bool scroll)
+    {
+        if (scroll) return mode;
+        if (mode == Spin)
+        {
+            if (part.Contains("cartwheel") || part.Contains("cart")) return Sway;
+            if (part.Contains("log") || part.Contains("valve") || part.Contains("weathervane")
+                || part.Contains("haycrane") || part.Contains("cranejib") || part.Contains("jib"))
+                return Slew;
+        }
+        if (mode == Jump && part.Contains("egg")) return Sway;
+        if (mode == Rise && part.Contains("sluice")) return Bob;
+        if (mode == Bob && part.Contains("bellows")) return Sway;
+        if (mode == Roll && part.Contains("cart")) return Sway;
+        return mode;
     }
 
     // Does this object name mean BuildingIdle will drive it? Same rule Build() uses, exposed so
@@ -169,6 +295,7 @@ public class BuildingIdle : MonoBehaviour
     static int ModeForWord(string lower, out bool scroll)
     {
         scroll = false;
+        if (IsHold(lower)) return -1;
         for (int m = 0; m < Words.Length; m++)
             for (int w = 0; w < Words[m].Length; w++)
                 if (lower.Contains(Words[m][w]))
@@ -231,10 +358,17 @@ public class BuildingIdle : MonoBehaviour
                     ok = baseCol.maxColorComponent > 0.01f;   // already emissive: only modulate
                 }
                 if (!ok && !scroll) continue;                  // nothing to pulse, nothing to scroll
+                // emission only, never a transform: three elixir-mine glows are single joined
+                // meshes spanning the building, so any scale or translate drags the glow across it
+                bool isFire = lower.Contains("fire") || lower.Contains("flame");
+                float gAmp = scroll ? 1f : lower.Contains("forgeglow") ? 0.20f : isFire ? 0.25f : 0.15f;
+                float gFreq = scroll ? 0.10f : lower.Contains("forgeglow") ? 1f / 2.2f
+                            : isFire ? 1f / 0.95f : 1f / 2.8f;
                 list.Add(new Part{
                     t = tr, mode = Glow, basePos = tr.localPosition, baseRot = tr.localRotation,
-                    axis = Vector3.up, amp = 1f, freq = scroll ? 0.10f : 0.35f,
-                    phase = 0.37f * list.Count, r = r, mpb = mpb, baseCol = baseCol, scroll = scroll
+                    axis = Vector3.up, amp = gAmp, freq = gFreq,
+                    phase = Hash01(Family(lower)), r = r, mpb = mpb, baseCol = baseCol,
+                    scroll = scroll, flicker = !scroll && isFire
                 });
                 continue;
             }
@@ -244,11 +378,13 @@ public class BuildingIdle : MonoBehaviour
             string part = lower;
             if (mode == Rise)
             {
-                float rt = part.Contains("spark") ? 1.2f : part.Contains("sawdust") ? 1.0f
-                         : part.Contains("bubble") ? 2.0f : part.Contains("ember") ? 2.4f : 3.0f;
-                float ra = part.Contains("spark") ? 0.5f : 0.8f;
+                // spec: sparks 0.55 m / 1.4 s, embers 0.55 / 1.4, sawdust 0.25 / 2.2, smoke 0.9 / 4.5
+                float rt = part.Contains("spark") || part.Contains("ember") ? 1.4f
+                         : part.Contains("sawdust") ? 2.2f : part.Contains("bubble") ? 2.0f : 4.5f;
+                float ra = part.Contains("sawdust") ? 0.25f
+                         : part.Contains("spark") || part.Contains("ember") ? 0.55f : 0.9f;
                 list.Add(new Part{ t = tr, mode = Rise, basePos = tr.localPosition, baseRot = tr.localRotation,
-                    axis = Vector3.up, amp = ra, freq = 1f / rt, phase = 0.37f * list.Count,
+                    axis = Vector3.up, amp = ra, freq = 1f / rt, phase = Hash01(Family(lower)),
                     r = tr.GetComponent<Renderer>(), mpb = new MaterialPropertyBlock(),
                     baseCol = Color.white, scroll = false });
                 continue;
@@ -260,47 +396,68 @@ public class BuildingIdle : MonoBehaviour
             switch (mode)
             {
                 case Spin:
-                    axis = Vector3.up;                       // convention: spin is always local +Y
-                    // spec: blade 240 deg/s, waterwheel 45, valve 30, winch 60
-                    float dps = part.Contains("blade") ? 240f : part.Contains("waterwheel") ? 45f
-                              : part.Contains("valve") ? 30f : part.Contains("winch") ? 60f
-                              : part.Contains("cartwheel") ? 90f : (flat ? 240f : 90f);
+                    // continuous rotation only; a parked wheel, a valve, a weathervane and a log
+                    // never reach here (see Correct). spec: saw blade 360 deg / 1.1 s,
+                    // water wheel 360 / 6.0, winch drum 360 / 9.0
+                    axis = Vector3.up;
+                    float dps = part.Contains("saw") || part.Contains("blade") ? 360f / 1.1f
+                              : part.Contains("waterwheel") ? 60f
+                              : part.Contains("winch") ? 40f : (flat ? 240f : 90f);
                     amp = 0f; freq = dps / 360f;
                     break;
                 case Slew:
-                    axis = Vector3.up; amp = 28f; freq = 0.05f; break;   // slow yaw sweep
+                    // yaw: crane jib 6 deg / 9 s, hay crane 8 / 8, weathervane 30 / 7,
+                    // valve worked back and forth 18 / 5, log rocking on its rollers 8 / 4
+                    axis = Vector3.up;
+                    if (part.Contains("weathervane")) { amp = 30f; freq = 1f / 7.0f; }
+                    else if (part.Contains("haycrane")) { amp = 8f; freq = 1f / 8.0f; }
+                    else if (part.Contains("valve")) { amp = 18f; freq = 1f / 5.0f; }
+                    else if (part.Contains("log")) { amp = 8f; freq = 1f / 4.0f; }
+                    else { amp = 6f; freq = 1f / 9.0f; }
+                    break;
                 case Swing:
-                    axis = Vector3.right; amp = 9f; freq = 0.28f; break; // hook / lantern swing
+                    axis = Vector3.right; amp = 4f; freq = 1f / 2.8f; break;  // hook / hanging load
                 case Hinge:
-                    axis = Vector3.up; amp = 22f; freq = 0.12f; break;   // door
+                    axis = Vector3.up; amp = 1f; freq = 1f / 5.5f; break;     // door: stays shut
                 case Sway:
                     axis = Vector3.right;
-                    // spec: banner/flag 6 deg / 2.4 s, lantern 4 / 2.0, meat/net 5 / 2.8, door 2 / 3.5
-                    if (part.Contains("banner") || part.Contains("flag")) { amp = 6f; freq = 1f / 2.4f; }
-                    else if (part.Contains("lantern")) { amp = 4f; freq = 1f / 2.0f; }
-                    else if (part.Contains("door")) { amp = 2f; freq = 1f / 3.5f; }
-                    else { amp = 5f; freq = 1f / 2.8f; }
+                    // spec, part by part: banner 4.5 deg / 3.4 s, flag 5 / 2.9, lantern 6 / 2.4,
+                    // door 1 / 5.5, awning+sail+canopy 2.5 / 3.6, net 2 / 3.6, cauldron 3.5 / 3.0,
+                    // hanging loads 4 / 2.8, parked cart + its wheels 1.5 / 4.5, egg 2.5 / 3.8,
+                    // bellows hinge 4 / 2.2
+                    if (part.Contains("cart")) { amp = 1.5f; freq = 1f / 4.5f; }
+                    else if (part.Contains("egg")) { amp = 2.5f; freq = 1f / 3.8f; }
+                    else if (part.Contains("bellows")) { amp = 4f; freq = 1f / 2.2f; }
+                    else if (part.Contains("banner")) { amp = 4.5f; freq = 1f / 3.4f; }
+                    else if (part.Contains("flag") || part.Contains("pennant")) { amp = 5f; freq = 1f / 2.9f; }
+                    else if (part.Contains("lantern")) { amp = 6f; freq = 1f / 2.4f; }
+                    else if (part.Contains("door")) { amp = 1f; freq = 1f / 5.5f; }
+                    else if (part.Contains("awning") || part.Contains("sailcloth") || part.Contains("canopy"))
+                    { amp = 2.5f; freq = 1f / 3.6f; }
+                    else if (part.Contains("net")) { amp = 2f; freq = 1f / 3.6f; }
+                    else if (part.Contains("cauldron")) { amp = 3.5f; freq = 1f / 3.0f; }
+                    else { amp = 4f; freq = 1f / 2.8f; }
                     break;
                 case Flap:
-                    axis = Vector3.forward; amp = 11f; freq = 0.55f; break; // flag
+                    axis = Vector3.forward; amp = 5f; freq = 1f / 2.9f; break;   // flag cloth
                 case Bob:
                     axis = Vector3.up;
-                    // spec: boat 0.06 m / 3.2 s, buoy 0.08 / 2.6, bellows a scale pulse 1+-0.08 / 1.8
-                    if (part.Contains("buoy")) { amp = 0.08f; freq = 1f / 2.6f; }
-                    else if (part.Contains("bellows")) { amp = 0.08f; freq = 1f / 1.8f; }
-                    else { amp = 0.06f; freq = 1f / 3.2f; }
+                    // spec: boat 0.05 m / 3.2 s, buoy 0.06 / 2.6, sluice gate 0.04 / 6.0
+                    if (part.Contains("buoy")) { amp = 0.06f; freq = 1f / 2.6f; }
+                    else if (part.Contains("sluice")) { amp = 0.04f; freq = 1f / 6.0f; }
+                    else { amp = 0.05f; freq = 1f / 3.2f; }
                     break;
                 case Jump:
                     axis = Vector3.up;
-                    // spec: fish T 3.6 s, arc 0.35 m
-                    amp = 0.35f; freq = 1f / 3.6f;
+                    // spec: fish leaves the pond once per 4.0 s, arc 0.45 m, airborne 35%
+                    amp = 0.45f; freq = 1f / 4.0f;
                     break;
-                default: // Roll
-                    axis = Vector3.forward; amp = 0.28f; freq = 0.10f; break; // cart along its track
+                default: // Roll - legacy game-built parts only
+                    axis = Vector3.forward; amp = 0.28f; freq = 0.10f; break;
             }
             list.Add(new Part{
                 t = tr, mode = mode, basePos = tr.localPosition, baseRot = tr.localRotation,
-                axis = axis, amp = amp, freq = freq, phase = 0.37f * list.Count,
+                axis = axis, amp = amp, freq = freq, phase = Hash01(Family(lower)),
                 r = null, mpb = null, baseCol = Color.black, scroll = false
             });
         }
@@ -385,20 +542,20 @@ public class BuildingIdle : MonoBehaviour
                     }
                     else
                     {
-                        // spec: fire/flame A 0.25 T 0.9 s (two sines summed for flicker),
-                        // glow/window A 0.15 T 2.2 s
+                        // the period and the depth come from the part (set once in Build): a flame
+                        // flickers on two summed sines, everything else breathes on one. The forge
+                        // glow carries the bellows' own period and phase, so its peak lands on the
+                        // bellows stroke instead of drifting against it.
                         float k;
-                        if (p.t.name.ToLowerInvariant().Contains("fire") || p.t.name.ToLowerInvariant().Contains("flame")
-                            || p.t.name.ToLowerInvariant().Contains("forgeglow"))
+                        if (p.flicker)
                         {
-                            float s2 = Mathf.Sin((t * (1f / 0.9f) + p.phase) * TwoPi);
-                            float s3 = Mathf.Sin((t * (1f / 0.37f) + p.phase * 1.7f) * TwoPi);
-                            k = 1f + 0.25f * (s2 * 0.7f + s3 * 0.3f);
+                            float s2 = Mathf.Sin((t * p.freq + p.phase) * TwoPi);
+                            float s3 = Mathf.Sin((t * p.freq * 2.7f + p.phase * 1.7f) * TwoPi);
+                            k = 1f + p.amp * (s2 * 0.7f + s3 * 0.3f);
                         }
                         else
                         {
-                            float s4 = Mathf.Sin((t * (1f / 2.2f) + p.phase) * TwoPi);
-                            k = 1f + 0.15f * s4;
+                            k = 1f + p.amp * Mathf.Sin((t * p.freq + p.phase) * TwoPi);
                         }
                         p.mpb.SetColor(Emis, p.baseCol * k);
                     }
