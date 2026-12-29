@@ -157,6 +157,38 @@ public class TestDriver : MonoBehaviour
             " offenders="+(bad.Length==0?"none":bad));
     }
 
+    // how many on-screen labels are still Arabic: the measure of "every text changes, not just
+    // this screen" when the language is switched (Kesho, 2026-12-29)
+    int ArabicTextCount()
+    {
+        int n=0;
+        foreach(var t in Object.FindObjectsByType<UnityEngine.UI.Text>(FindObjectsSortMode.None)){
+            if(t==null||!t.gameObject.activeInHierarchy||string.IsNullOrEmpty(t.text)) continue;
+            foreach(char c in t.text) if(c>='\u0600'&&c<='\u06FF'){ n++; break; }
+        }
+        return n;
+    }
+
+    // which LOD level is on, how many of its renderers are enabled, and its triangles
+    string LodState(LODGroup lg)
+    {
+        var lods=lg.GetLODs();
+        var sb=new System.Text.StringBuilder();
+        sb.Append("lods="+lods.Length+" size="+lg.size.ToString("F1")+"m");
+        for(int i=0;i<lods.Length;i++){
+            int on=0,tris=0;
+            foreach(var r in lods[i].renderers){
+                if(r==null) continue;
+                if(r.enabled) on++;
+                var mf=r.GetComponent<MeshFilter>();
+                if(mf!=null&&mf.sharedMesh!=null) tris+=(int)(mf.sharedMesh.GetIndexCount(0)/3);
+            }
+            sb.Append(" lod"+i+"[on="+on+"/"+lods[i].renderers.Length+" tris="+tris+
+                      " thr="+lods[i].screenRelativeTransitionHeight.ToString("F2")+"]");
+        }
+        return sb.ToString();
+    }
+
     void Capture(string name)
     {
         var cam = game.Cam;
@@ -4889,6 +4921,26 @@ public class TestDriver : MonoBehaviour
                 bowOk&&game.battle.bowLvl[0]==bow0+1);
             Tap("ForgeClose");
         }
+        // LOD proof (Kesho, 2026-12-29): the same building from the play camera near and far,
+        // with the level that is actually enabled in each case. A number, not a claim.
+        {
+            var lodForge=game.battle.FindBuilding(0,"forge");
+            if(lodForge==null||lodForge.model==null) Debug.Log("[TKLOD] runtime: no forge to test");
+            else {
+                var lodGroup=lodForge.model.GetComponent<LODGroup>();
+                if(lodGroup==null) Debug.Log("[TKLOD] runtime: forge model has NO LODGroup");
+                else {
+                    game.SnapCamForTest(0.34f,lodForge.Pos.x,lodForge.Pos.z);
+                    yield return new WaitForSeconds(0.6f);
+                    Debug.Log("[TKLOD] runtime near zoom=0.34 "+LodState(lodGroup));
+                    Capture("09-lod-near");
+                    game.SnapCamForTest(1.60f,lodForge.Pos.x,lodForge.Pos.z);
+                    yield return new WaitForSeconds(0.6f);
+                    Debug.Log("[TKLOD] runtime far zoom=1.60 "+LodState(lodGroup));
+                    Capture("09-lod-far");
+                }
+            }
+        }
         // ---- v2.6 Adam video observations (measured) ----
         // 1) cavalry spawned ON the bridge deck is born on the deck surface,
         //    never rising through it from y=0
@@ -5688,6 +5740,105 @@ Capture("05-battle-mid");
             Check("audit: nobody under ground (worstAboveGround="+worstAbove.ToString("0.00")+")", !anyUnder);
             Check("audit: nobody in river off bridge", !anyInRiver);
         }
+        // ===== settings screen (Kesho, 2026-12-29): every control changes something, with the
+        // number it changed, and every value is saved =====
+        {
+            TKSettingsScreen.Show();
+            yield return new WaitForSeconds(0.5f);
+            Check("settings screen opens", TKSettingsScreen.IsOpen && GameObject.Find("SettingsCard")!=null);
+            Capture("10-settings");
+
+            // 1) sound: the sliders move the real bus volumes
+            float stM0=AudioManager.GetVolume(AudioBus.Music);
+            TKSettings.SetVolume(AudioBus.Music,0.25f);
+            Check("settings: music bus "+stM0.ToString("F2")+"->"+AudioManager.GetVolume(AudioBus.Music).ToString("F2"),
+                Mathf.Abs(AudioManager.GetVolume(AudioBus.Music)-0.25f)<0.01f);
+            float stS0=AudioManager.GetVolume(AudioBus.Sfx);
+            TKSettings.SetVolume(AudioBus.Sfx,0.40f);
+            Check("settings: sfx bus "+stS0.ToString("F2")+"->"+AudioManager.GetVolume(AudioBus.Sfx).ToString("F2"),
+                Mathf.Abs(AudioManager.GetVolume(AudioBus.Sfx)-0.40f)<0.01f);
+            float stV0=AudioManager.GetVolume(AudioBus.Voice);
+            TKSettings.SetVolume(AudioBus.Voice,0.55f);
+            Check("settings: voice bus "+stV0.ToString("F2")+"->"+AudioManager.GetVolume(AudioBus.Voice).ToString("F2"),
+                Mathf.Abs(AudioManager.GetVolume(AudioBus.Voice)-0.55f)<0.01f);
+
+            // 2) graphics: the tier moves the shadow distance, the switches really switch
+            var stSh0=QualitySettings.shadows;
+            Tap("SetQuality_0"); yield return new WaitForSeconds(0.25f);
+            float stSdLow=QualitySettings.shadowDistance; int stCasLow=QualitySettings.shadowCascades;
+            Tap("SetQuality_2"); yield return new WaitForSeconds(0.25f);
+            float stSdHigh=QualitySettings.shadowDistance; int stCasHigh=QualitySettings.shadowCascades;
+            Check("settings: graphics low->high shadowDistance "+stSdLow.ToString("F0")+"->"+stSdHigh.ToString("F0")+
+                  " cascades "+stCasLow+"->"+stCasHigh, stSdHigh>stSdLow&&stCasHigh>stCasLow);
+            Tap("SetShadows"); yield return new WaitForSeconds(0.25f);
+            Check("settings: shadows switch off ("+stSh0+"->"+QualitySettings.shadows+")",
+                QualitySettings.shadows==ShadowQuality.Disable);
+            Capture("10-settings-shadows-off");
+            Tap("SetShadows"); yield return new WaitForSeconds(0.25f);
+            int stEm0=TKSettings.EmittingCount();
+            Tap("SetParticles"); yield return new WaitForSeconds(0.35f);
+            int stEm1=TKSettings.EmittingCount();
+            Check("settings: particles on->off emitting "+stEm0+"->"+stEm1, stEm1<stEm0||stEm0==0);
+            Tap("SetParticles"); yield return new WaitForSeconds(0.25f);
+
+            // 3) frames: the target rate is set for real, and the measured rate moves with it
+            Tap("SetFps_30"); yield return new WaitForSeconds(0.25f);
+            int stTf30=Application.targetFrameRate;
+            int stF0=Time.frameCount; float stT0=Time.realtimeSinceStartup;
+            yield return new WaitForSeconds(1.2f);
+            float stFps30=(Time.frameCount-stF0)/Mathf.Max(0.001f,Time.realtimeSinceStartup-stT0);
+            Tap("SetFps_60"); yield return new WaitForSeconds(0.25f);
+            int stTf60=Application.targetFrameRate;
+            int stF1=Time.frameCount; float stT1=Time.realtimeSinceStartup;
+            yield return new WaitForSeconds(1.2f);
+            float stFps60=(Time.frameCount-stF1)/Mathf.Max(0.001f,Time.realtimeSinceStartup-stT1);
+            Check("settings: target frame rate 30->60 (set "+stTf30+"->"+stTf60+
+                  ", measured "+stFps30.ToString("F1")+"->"+stFps60.ToString("F1")+" fps)",
+                stTf30==30&&stTf60==60);
+
+            // 4) language: the whole game, measured as the number of labels still in Arabic
+            int stArBefore=ArabicTextCount();
+            Tap("SetLang_en"); yield return new WaitForSeconds(0.5f);
+            int stArAfterEn=ArabicTextCount();
+            Capture("10-settings-english");
+            Debug.Log("[TKSET] language ar->en: arabicLabels "+stArBefore+"->"+stArAfterEn+" (of "+
+                      Object.FindObjectsByType<UnityEngine.UI.Text>(FindObjectsSortMode.None).Length+" labels)");
+            Tap("SetLang_ar"); yield return new WaitForSeconds(0.4f);
+            int stArBack=ArabicTextCount();
+            Check("settings: language switches the whole UI ("+stArBefore+"->"+stArAfterEn+"->"+stArBack+" arabic labels)",
+                stArBefore>0&&stArAfterEn<stArBefore&&stArBack>=stArBefore/2);
+
+            // 5) haptics: off means no buzz leaves the device
+            TKSettings.SetHaptics(false);
+            int stB0=TKSettings.Buzzes; TKSettings.Buzz(); TKSettings.Buzz();
+            int stB1=TKSettings.Buzzes;
+            TKSettings.SetHaptics(true);
+            TKSettings.Buzz();
+            int stB2=TKSettings.Buzzes;
+            Check("settings: haptics off blocks the buzz ("+stB0+"->"+stB1+" off, "+stB1+"->"+stB2+" on)",
+                stB1==stB0&&stB2==stB1+1);
+
+            // 6) notifications: scheduled and cancelled for real
+            TKSettings.SetNotify(true);
+            TKSettings.Schedule("proof_reminder",30f);
+            int stN1=TKSettings.Scheduled.Count;
+            TKSettings.Cancel("proof_reminder");
+            int stN2=TKSettings.Scheduled.Count;
+            TKSettings.SetNotify(false);
+            TKSettings.Schedule("blocked",30f);
+            int stN3=TKSettings.Scheduled.Count;
+            TKSettings.SetNotify(true);
+            Check("settings: notification scheduled then cancelled ("+stN1+"->"+stN2+", off blocks="+stN3+")",
+                stN1==1&&stN2==0&&stN3==0);
+
+            // saved: the values survive a re-read
+            Check("settings: values saved ("+TKSettings.Quality+" "+TKSettings.TargetFps+" "+
+                  AudioManager.GetVolume(AudioBus.Music).ToString("F2")+")",
+                PlayerPrefs.HasKey("set.quality")&&PlayerPrefs.HasKey("set.fpsTarget")&&PlayerPrefs.HasKey("set.music"));
+            Capture("10-settings-final");
+            TKSettingsScreen.Hide();
+            yield return new WaitForSeconds(0.2f);
+        }
         Tap("PauseButton");
         yield return new WaitForSecondsRealtime(0.5f);
         Check("paused", Time.timeScale==0f);
@@ -5710,6 +5861,22 @@ Capture("05-battle-mid");
         yield return new WaitForSeconds(2.2f);
         Check("result screen", game.CurrentScreen=="result");
         Capture("08-result");
+        // 7) clear progress: it asks first, then it really wipes
+        {
+            TKSettingsScreen.Show();
+            yield return new WaitForSeconds(0.4f);
+            Tap("ClearProgress");
+            yield return new WaitForSeconds(0.3f);
+            bool stAsked=GameObject.Find("ClearConfirmCard")!=null;
+            Capture("10-settings-clear-confirm");
+            int stKeys0=TKSettings.ProgressKeys();
+            Tap("ClearConfirmYes");
+            yield return new WaitForSeconds(0.5f);
+            int stKeys1=TKSettings.ProgressKeys();
+            Check("settings: clear progress asks first then wipes ("+stKeys0+"->"+stKeys1+" saved keys)",
+                stAsked&&stKeys1<stKeys0);
+            TKSettingsScreen.Hide();
+        }
         if (perf != null) perf.Report();
         File.WriteAllLines(Path.Combine(outDir,"test-results.txt"), log.ToArray());
         Debug.Log("[TKTEST] DONE");

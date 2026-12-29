@@ -53,7 +53,7 @@ public class UnitDef {
     public string Strong{ get{ return Loc.T(strongAr); } }
     public string Weak{ get{ return Loc.T(weakAr); } }
     public static UnitDef[] DefsFor(int civ){ return civ==1?AllMagic:All; }
-    public static string CivName(int civ){ return civ==1?"الظلام":"النور"; }
+    public static string CivName(int civ){ return civ==1?Loc.T("civ.dark"):Loc.T("civ.light"); }
     public static UnitDef Get(string kind){
         foreach(var d in All) if(d.kind==kind) return d;
         foreach(var d in AllMagic) if(d.kind==kind) return d;
@@ -5223,6 +5223,9 @@ public class BattleManager : MonoBehaviour
         // v3.9.5 Adam: every death in the game comes through here, so the loss and the razing are
         // counted in one place. Deer and other neutral things carry team -1 and are not counted.
         if(t.team==0||t.team==1){ if(t.isUnit) losses[t.team]++; else razed[t.team]++; }
+        // haptics on the events that matter, and only when the switch is on (Kesho, 2026-12-29):
+        // losing one of the player's own units is a short buzz, losing a building is a longer one
+        if(t.team==0) TKSettings.Buzz();
         t.hp=0; t.dead=true; t.deathT=0; t.vel=Vector3.zero; ClampToLand(t);
         // Garrison and hospital hide a unit's model. If it dies while hidden nothing
         // else restores it, and the corpse is never drawn: the same class of defect

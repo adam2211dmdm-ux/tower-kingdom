@@ -190,7 +190,65 @@ public static class Models
             go.transform.localRotation = Quaternion.Euler(0,rotY,0);
         go.transform.localScale = Vector3.one*scale;
         TemporaryTextureBinding(go,name);
+        AttachLods(go,name);
         return go;
+    }
+
+    // ---- LOD (2026-12-29) ----
+    // The Muse packages ship LOD1 and LOD2 beside every LOD0, and the build has always contained
+    // them (Resources ships the whole folder) - nothing ever loaded them, so every building and
+    // effect drew its full mesh at every distance. This builds the LODGroup from the files that
+    // are actually on disk and names what it found. A model with no LOD1 keeps its single mesh
+    // and is not invented: the kit's own models have no LOD variants at all.
+    public class LodChild : MonoBehaviour { }   // marks the instantiated LOD1/LOD2 copies
+    static readonly HashSet<string> lodReported = new HashSet<string>();
+    public static int AttachLods(GameObject go, string name)
+    {
+        if(go==null||string.IsNullOrEmpty(name)||!name.EndsWith("_LOD0")) return 0;
+        // a skinned model needs an animator per level to keep its pose; the horse has LOD files
+        // but its animation is driven on the root, so its lower levels would stand still. Left
+        // single-mesh on purpose until the pack ships LODs with their own rigs.
+        if(go.GetComponentInChildren<SkinnedMeshRenderer>(true)!=null){
+            if(lodReported.Add(name+"#skin"))
+                Debug.Log("[TKLOD] "+name+" skipped: skinned model, its lower levels would not animate");
+            return 0;
+        }
+        // a small prop or an effect (an arrow hit, a flash) is a few decimetres across: a second
+        // and third copy of it would cost more to spawn than the triangles it saves
+        float span=0f;
+        foreach(var r in go.GetComponentsInChildren<Renderer>(true)) if(r!=null) span=Mathf.Max(span,r.bounds.size.magnitude);
+        if(span<3f) return 0;
+        string stem=name.Substring(0,name.Length-5);
+        var p1=Resources.Load<GameObject>("Models/"+stem+"_LOD1");
+        if(p1==null) return 0;
+        var p2=Resources.Load<GameObject>("Models/"+stem+"_LOD2");
+        var root=go.transform;
+        var levels=new List<Renderer[]>();
+        levels.Add(go.GetComponentsInChildren<Renderer>(true));   // LOD0: what the model shipped with
+        foreach(var p in new[]{p1,p2}){
+            if(p==null) continue;
+            var inst=Object.Instantiate(p,root);
+            inst.name=p.name+"_lod";
+            inst.transform.localPosition=Vector3.zero;
+            inst.transform.localRotation=Quaternion.identity;
+            inst.transform.localScale=Vector3.one;
+            foreach(var t in inst.GetComponentsInChildren<Transform>(true)) t.gameObject.AddComponent<LodChild>();
+            levels.Add(inst.GetComponentsInChildren<Renderer>(true));
+        }
+        var lg=go.GetComponent<LODGroup>();
+        if(lg==null) lg=go.AddComponent<LODGroup>();
+        var lods=new LOD[levels.Count];
+        // 55% / 18% / 6% of screen height: a building fills the frame up close, and at the far
+        // end of the play camera the lower level is the one on screen
+        for(int i=0;i<levels.Count;i++) lods[i]=new LOD(i==0?0.55f:i==1?0.18f:0.06f,levels[i]);
+        lg.SetLODs(lods);
+        lg.RecalculateBounds();
+        if(lodReported.Add(name)){
+            var sb=new System.Text.StringBuilder();
+            for(int i=0;i<levels.Count;i++) sb.Append(" lod"+i+"="+levels[i].Length);
+            Debug.Log("[TKLOD] "+name+" lods="+levels.Count+sb.ToString());
+        }
+        return levels.Count;
     }
 
     // TEMPORARY texture binding for models exported from the v2 kit (Kesho, 2026-12-29).
@@ -1306,8 +1364,37 @@ Add("bn.bldg_attacked","مبنى تحت الهجوم","A building is under attac
         Add("bld.page_prev","السابق","Previous");
         Add("bld.page_next","التالي","Next");
         Add("bld.page","{0}/{1}","{0}/{1}");
+        AddSettings();
     }
     static void Add(string key,string ar,string en){ table[key]=new[]{ar,en}; }
+    // settings screen (Kesho, 2026-12-29). No ':' and no '!' in either language.
+    static void AddSettings(){
+        Add("ui.settings","الإعدادات","Settings");
+        Add("set.audio","الصوت","Sound");
+        Add("set.music","الموسيقى","Music");
+        Add("set.sfx","المؤثرات","Effects");
+        Add("set.voice","التعليق","Voice");
+        Add("set.graphics","الجرافيك","Graphics");
+        Add("set.low","منخفض","Low");
+        Add("set.medium","متوسط","Medium");
+        Add("set.high","عالي","High");
+        Add("set.quality_now","الجودة الحالية","Quality");
+        Add("set.shadows","الظلال","Shadows");
+        Add("set.particles","الجزيئات","Particles");
+        Add("set.fps","الفريمات","Frame rate");
+        Add("set.haptics","الاهتزاز","Haptics");
+        Add("set.notify","الإشعارات","Notifications");
+        Add("set.showfps","عرض عداد FPS","Show FPS counter");
+        Add("set.clear","مسح التقدم","Clear progress");
+        Add("set.clear_confirm","هيتشال كل تقدمك. متأكد؟","This erases all your progress. Are you sure؟");
+        Add("set.clear_yes","امسح","Erase");
+        Add("game.title","مملكة الأبراج","Tower Kingdom");
+        Add("civ.light","النور","Light");
+        Add("civ.dark","الظلام","Dark");
+        Add("player.default","آدم","Adam");
+        Add("set.on","مفعل","On");
+        Add("set.off","مقفول","Off");
+    }
 
     public static void SetLang(string l){ SetLang(l,true); }
     // Session-only: for the proof and recording drivers. They switch language to capture both
@@ -1321,6 +1408,29 @@ Add("bn.bldg_attacked","مبنى تحت الهجوم","A building is under attac
         lang=l;
         if(persist){ PlayerPrefs.SetString("lang",l); PlayerPrefs.Save(); }
         logged.Clear(); // a new language starts a fresh missing-key report
+    }
+
+    // Switch the language on UI that is already built: every label whose text is exactly one of
+    // the table's values is replaced with the same key in the new language. Labels that carry a
+    // number or a formatted value are rebuilt by the screen that owns them, so this returns how
+    // many it changed and the run reports that number instead of claiming the whole UI flipped
+    // (Kesho, 2026-12-29: "كل نصوص اللعبة تتغير، مش شاشة الإعدادات بس").
+    public static int RelocalizeAll()
+    {
+        Ensure();
+        int changed=0;
+        var texts=UnityEngine.Object.FindObjectsByType<UnityEngine.UI.Text>(UnityEngine.FindObjectsSortMode.None);
+        foreach(var t in texts){
+            if(t==null||string.IsNullOrEmpty(t.text)) continue;
+            foreach(var kv in table){
+                if(kv.Value[0]==t.text||kv.Value[1]==t.text){
+                    string want=kv.Value[lang==Ar?0:1];
+                    if(want!=t.text){ t.text=want; changed++; }
+                    break;
+                }
+            }
+        }
+        return changed;
     }
 
     public static string T(string key)

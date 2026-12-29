@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using System.Collections.Generic;
 
 // Audio engine for Tower Kingdom.
@@ -602,7 +602,7 @@ public static class AudioManager
     {
         for (int i = 0; i < 2; i++)
         {
-            if (!mus[i].isPlaying) continue;
+            if (mus[i]==null || !mus[i].isPlaying) continue;
             mus[i].volume = Mathf.Clamp01(musVol[i] * musGain[i] * volMusic * volMaster * duck);
         }
     }
@@ -635,7 +635,7 @@ public static class AudioManager
 
         for (int i = 0; i < 2; i++)
         {
-            if (!mus[i].isPlaying) continue;
+            if (mus[i]==null || !mus[i].isPlaying) continue;
             if (Mathf.Abs(musVol[i] - musTo[i]) > 0.001f)
             {
                 musVol[i] = Mathf.MoveTowards(musVol[i], musTo[i], dt / musFade);

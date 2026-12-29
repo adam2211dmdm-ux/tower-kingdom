@@ -320,7 +320,7 @@ public static class UiFactory
         // it; English is TOWER KINGDOM alone (no Arabic line - it
         // would be decoration, not information).
         if(Loc.Rtl){
-            Label(plate.transform,"مملكة الأبراج",Mathf.RoundToInt(60*scale),Gold,new Vector2(.5f,.5f),new Vector2(0,28*scale),new Vector2(620*scale,84*scale));
+            Label(plate.transform,Loc.T("game.title"),Mathf.RoundToInt(60*scale),Gold,new Vector2(.5f,.5f),new Vector2(0,28*scale),new Vector2(620*scale,84*scale));
             Label(plate.transform,"T O W E R   K I N G D O M",Mathf.RoundToInt(21*scale),new Color(0.82f,0.89f,1f),new Vector2(.5f,.5f),new Vector2(0,-44*scale),new Vector2(620*scale,36*scale));
         } else {
             // 64*scale was shorter than the 40*scale face needs, so SetText's refit shrank the

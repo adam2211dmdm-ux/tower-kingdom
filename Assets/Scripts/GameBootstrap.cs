@@ -68,7 +68,8 @@ public class GameBootstrap : MonoBehaviour
     // gold dot on the events tab: the only signal outside the events screen that a reward is ready
     System.Collections.Generic.List<GameObject> eventsDots=new System.Collections.Generic.List<GameObject>();
     public int playerCiv = 0;
-    public string PlayerName { get { return PlayerPrefs.GetString("playerName","آدم"); } }
+    public Transform UiRoot { get { return canvas != null ? canvas.transform : null; } }
+    public string PlayerName { get { return PlayerPrefs.GetString("playerName",Loc.T("player.default")); } }
     Text profileNameText; GameObject loginScreen, loadingScreen; InputField nameInput; Image loadBarFill; Text loadTip; Text loadPct;
     public int arenaIndex = 0;
     Text modeText, resourceText, armyTotalText; Text[] resTexts=new Text[10];
@@ -360,6 +361,9 @@ public class GameBootstrap : MonoBehaviour
         }
     }
     void AdaptQuality(){
+        // a tier the player picked in the settings screen is not silently overridden by the
+        // automatic adaptation: his choice is the one that holds until he changes it
+        if(PlayerPrefs.HasKey("set.quality")) { fpsAccum=0; fpsTime=0; return; }
         if(currentScreen!="battle"||paused) { fpsAccum=0; fpsTime=0; return; }
         fpsAccum+=1f/Mathf.Max(Time.unscaledDeltaTime,0.001f); fpsTime+=Time.unscaledDeltaTime;
         if(fpsTime<1.2f) return; // v2.4 react in ~1s, not 3
@@ -425,6 +429,8 @@ public class GameBootstrap : MonoBehaviour
         Safe("show2", ()=>ShowScreen("login"));
         gameObject.AddComponent<TestDriver>();
         gameObject.AddComponent<RecordDriver>();
+        // last, so a tier the player saved wins over the device optimisation above
+        Safe("settings", TKSettings.ApplyAll);
     }
 
     void SetupScene()
@@ -3451,13 +3457,19 @@ public class GameBootstrap : MonoBehaviour
     {
         var root=ScreenRoot("Home");
         Painting(root.transform,"TK_bg_menu_2048x932");
+        // settings, reachable from the main screen (Kesho, 2026-12-29)
+        var setBtn=FlatBtn(root.transform,"SettingsButton",new Vector2(1,1),new Vector2(-64,-64),
+            new Vector2(96,96),UiFactory.FlatCardFill,UiFactory.FlatGoldRim,()=>{ TKSettingsScreen.Toggle(); },
+            18,UiFactory.FlatRimW);
+        UiFactory.Label(setBtn.transform,"⚙",44,UiFactory.FlatPaleGold,new Vector2(.5f,.5f),Vector2.zero,
+            new Vector2(80,80));
         ScrimLeft(root.transform,860f,0.80f,1.4f);
         TopBar(root.transform);
         // section 8, the left column. Title, rule, subtitle, Play, Campaign, three lines.
         var title=UiFactory.Label(root.transform,"",74,C_Gold,new Vector2(0,1),TL(96,168,456,92),new Vector2(456,92),
             Loc.Rtl?TextAnchor.MiddleRight:TextAnchor.MiddleLeft,true);
         title.gameObject.name="HomeTitle";
-        UiFactory.SetText(title,Loc.Rtl?"مملكة الأبراج":"Tower Kingdom");
+        UiFactory.SetText(title,Loc.T("game.title"));
         var rule=UiFactory.Rect(root.transform,"Rule",new Vector2(0,1),TL(100,292,456,3),new Vector2(456,3));
         var rimg=rule.gameObject.AddComponent<Image>(); rimg.color=C_GoldD; rimg.raycastTarget=false;
         // tracking +6 has no property on legacy Text: the letters are spaced, which is what the
@@ -8002,6 +8014,33 @@ public class GameBootstrap : MonoBehaviour
     Color32[] mmPix, mmBase32;
     readonly System.Collections.Generic.List<int> mmDirty = new System.Collections.Generic.List<int>(2048);
     public static int MmPixelsTouched;   // proof counter: pixels written per refresh
+    // ---- FPS counter (Kesho, 2026-12-29) ----
+    // The owner has to be able to read the frame rate on his own phone: a server run gives a
+    // relative number, not a phone number. Off by default, switched on from the settings screen,
+    // and the switch is saved like every other setting.
+    public static bool ShowFps{ get{ return PlayerPrefs.GetInt("showFps",0)==1; } set{ PlayerPrefs.SetInt("showFps",value?1:0); PlayerPrefs.Save(); } }
+    Text fpsText; int fpsFrames; float fpsT;
+    void UpdateFpsCounter()
+    {
+        if(!ShowFps){
+            if(fpsText!=null&&fpsText.gameObject.activeSelf) fpsText.gameObject.SetActive(false);
+            return;
+        }
+        if(fpsText==null){
+            if(canvas==null) return;
+            fpsText=UiFactory.Label(canvas.transform,"",16,new Color(1f,1f,1f,0.85f),
+                new Vector2(1f,1f),new Vector2(-10,-8),new Vector2(160,24),TextAnchor.UpperRight);
+            fpsText.name="FpsCounter";
+            fpsText.raycastTarget=false;
+        }
+        if(!fpsText.gameObject.activeSelf) fpsText.gameObject.SetActive(true);
+        fpsFrames++; fpsT+=Time.unscaledDeltaTime;
+        if(fpsT>=0.5f){
+            fpsText.text=Mathf.RoundToInt(fpsFrames/fpsT)+" FPS";
+            fpsFrames=0; fpsT=0f;
+        }
+    }
+
     void RefreshMinimap()
     {
         if(minimapTex==null) return;
@@ -8084,6 +8123,8 @@ public class GameBootstrap : MonoBehaviour
         }
         if(heroCd>0) heroCd-=Time.deltaTime;
         AdaptQuality();
+        UpdateFpsCounter();
+        TKSettings.TickNotifications();
         if(currentScreen=="battle") RefreshBattalionCards(); // self-throttled; cards appear as battalions form
         if(currentScreen=="battle" && Time.frameCount%3==0){ // 189518/189775: cant-red expiry, every 3rd frame
             for(int i=0;i<cantRedUntil.Length;i++)
