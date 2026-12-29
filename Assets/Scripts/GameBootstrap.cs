@@ -2928,6 +2928,9 @@ public class GameBootstrap : MonoBehaviour
         AudioManager.PlayId("ui_upgrade");
         AudioManager.PlayId("bld_upgrade_start");
         RefreshCivUi();
+        // the card already shows the new level and numbers; the popup is what makes the CHANGE
+        // visible - old value, green arrow, new value counting up (Kesho, 2026-12-29)
+        ShowUnitUpgrade(UnitDef.Get(kind), lvl);
         return true;
     }
     // Realistic procedural terrain texture: layered value-noise grass with
@@ -8312,6 +8315,76 @@ public class GameBootstrap : MonoBehaviour
         RefreshCivUi();
         if(pendingLevelReward!=0 && currentScreen!="battle") ShowLevelUp();
     }
+    // ---- unit upgrade popup (Kesho, 2026-12-29) ----
+    GameObject unitUpgradePopup;
+    public GameObject UnitUpgradePopupForTest { get { return unitUpgradePopup; } }
+    public string CurrentScreenForTest { get { return currentScreen; } }
+
+    // Old level to new level at the top, then one row per stat: the old number, a green up arrow
+    // and the new number counting up, for the stats that actually rose. Speed and range do not
+    // scale with level here, so they keep a plain number and no arrow.
+    public void ShowUnitUpgrade(UnitDef def, int oldLvl)
+    {
+        if (def == null) return;
+        if (unitUpgradePopup != null) { Destroy(unitUpgradePopup); unitUpgradePopup = null; }
+        int newLvl = Mathf.Min(5, oldLvl + 1);
+        if (newLvl <= oldLvl) return;
+        var root = ScreenRoot("UnitUpgrade");
+        UiFactory.FullPanel(root.transform, "Dim", new Color(0.02f, 0.05f, 0.16f, 0.78f));
+        var panel = UiFactory.PanelImg(root.transform, "Panel", new Vector2(.5f, .5f), Vector2.zero,
+            new Vector2(760, 720), UiFactory.Panel);
+        UiFactory.Label(panel.transform, def.Name, 42, UiFactory.Gold, new Vector2(.5f, 1),
+            new Vector2(0, -58), new Vector2(700, 56));
+        float side = Loc.Rtl ? -1f : 1f;
+        UiFactory.Label(panel.transform, Loc.T("civ.level", oldLvl), 34, C_Text, new Vector2(.5f, 1),
+            new Vector2(-150f * side, -124), new Vector2(230, 48));
+        UiFactory.Label(panel.transform, Loc.T("civ.level", newLvl), 34, UiFactory.Gold, new Vector2(.5f, 1),
+            new Vector2(150f * side, -124), new Vector2(230, 48));
+        var lvlArrow = UiFactory.Rect(panel.transform, "LevelArrow", new Vector2(.5f, 1),
+            new Vector2(0, -124), new Vector2(44, 44));
+        var lai = lvlArrow.gameObject.AddComponent<Image>();
+        lai.sprite = UnitUpgradeFx.GreenArrow(); lai.raycastTarget = false;
+
+        float oldMul = 1f + 0.12f * (oldLvl - 1), newMul = 1f + 0.12f * (newLvl - 1);
+        string[] icons = { "attack", "health", "speed", "range" };
+        float[] oldV = { Mathf.RoundToInt(def.dmg * oldMul), Mathf.RoundToInt(def.hp * oldMul),
+                         Mathf.RoundToInt(def.speed * 100f), def.range };
+        float[] newV = { Mathf.RoundToInt(def.dmg * newMul), Mathf.RoundToInt(def.hp * newMul),
+                         Mathf.RoundToInt(def.speed * 100f), def.range };
+        for (int i = 0; i < 4; i++) AddUpgradeRow(panel.transform, -200f - i * 76f, icons[i], oldV[i], newV[i]);
+        var close = UiFactory.MakeButton(panel.transform, Loc.T("ui.close"), 34, UiFactory.Gold, UiFactory.BtnOnGold,
+            new Vector2(.5f, 0), new Vector2(0, 58), new Vector2(300, 96),
+            () => { if (unitUpgradePopup != null) { Destroy(unitUpgradePopup); unitUpgradePopup = null; } });
+        close.gameObject.name = "UpgradePopupClose";
+        unitUpgradePopup = root;
+        AudioManager.PlayId("ui_upgrade");
+        Debug.Log("[TKUPG] popup " + def.kind + " level " + oldLvl + " -> " + newLvl +
+                  " rows attack " + oldV[0] + "->" + newV[0] +
+                  " health " + oldV[1] + "->" + newV[1] +
+                  " speed " + oldV[2] + "->" + newV[2] +
+                  " range " + oldV[3] + "->" + newV[3]);
+    }
+
+    void AddUpgradeRow(Transform panel, float y, string icon, float from, float to)
+    {
+        float side = Loc.Rtl ? -1f : 1f;
+        var row = UiFactory.Rect(panel, "Row_" + icon, new Vector2(.5f, 1), new Vector2(0, y), new Vector2(640, 64));
+        UISprite(row.transform, "Icon", new Vector2(.5f, .5f), new Vector2(-270f * side, 0),
+            new Vector2(34, 34), "icon_stat_" + icon);
+        bool changed = Mathf.Abs(to - from) > 0.001f;
+        UiFactory.Label(row.transform, Mathf.RoundToInt(from).ToString(), 30, C_Text, new Vector2(.5f, .5f),
+            new Vector2(-160f * side, 0), new Vector2(150, 46), TextAnchor.MiddleCenter, true);
+        var newT = UiFactory.Label(row.transform, Mathf.RoundToInt(to).ToString(), 32,
+            changed ? UiFactory.Gold : C_Text, new Vector2(.5f, .5f), new Vector2(160f * side, 0),
+            new Vector2(150, 46), TextAnchor.MiddleCenter, true);
+        if (!changed) return;
+        var arrow = UiFactory.Rect(row.transform, "Arrow", new Vector2(.5f, .5f), Vector2.zero, new Vector2(40, 40));
+        var ai = arrow.gameObject.AddComponent<Image>();
+        ai.sprite = UnitUpgradeFx.GreenArrow(); ai.raycastTarget = false;
+        var cu = row.gameObject.AddComponent<UnitUpgradeFx.Count>();
+        cu.label = newT; cu.from = from; cu.to = to; cu.arrow = arrow.transform;
+    }
+
     void ShowLevelUp()
     {
         if(levelUpPopup==null||pendingLevelReward==0) return;

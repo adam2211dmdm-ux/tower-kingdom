@@ -3471,6 +3471,22 @@ public class TestDriver : MonoBehaviour
         game.AddPieces(0,"swordsman",GameBootstrap.PiecesForLevel(lvlBefore));
         bool upgraded = game.TryUpgrade("swordsman");
         Check("upgrade works or maxed", upgraded || lvlBefore>=5);
+        // the upgrade popup, caught mid-count and after it lands (Kesho, 2026-12-29)
+        if(upgraded){
+            var upPopup=game.UnitUpgradePopupForTest;
+            Debug.Log("[TKUPG] popup present="+(upPopup!=null)+" active="+(upPopup!=null&&upPopup.activeSelf));
+            yield return new WaitForSeconds(0.25f);
+            Capture("02j-upgrade-popup-counting");
+            yield return new WaitForSeconds(1.1f);
+            Capture("02j-upgrade-popup-done");
+            var closeGo=GameObject.Find("UpgradePopupClose");
+            if(closeGo!=null) closeGo.GetComponent<Button>().onClick.Invoke();
+            yield return new WaitForSeconds(0.2f);
+            Debug.Log("[TKUPG] popup after close present="+(game.UnitUpgradePopupForTest!=null));
+            // the card behind the popup, at the new level and the new numbers, before the proof
+            // puts the level back
+            Capture("02j-upgrade-card-new-level");
+        }
         if(upgraded){
             Check("level increased", game.LevelOfKind(0,"swordsman")==lvlBefore+1);
             PlayerPrefs.SetInt("lvl_0_swordsman",lvlBefore); PlayerPrefs.Save();
