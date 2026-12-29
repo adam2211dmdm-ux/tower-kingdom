@@ -3958,10 +3958,18 @@ public class TestDriver : MonoBehaviour
         // v2.4 Adam: match starts with ONLY castle + workers, nothing pre-built
         int prebuilt=0; string prebuiltKinds="";
         foreach(var e in game.battle.entities)
-            if(!e.isUnit&&e.Alive&&e.kind!="king"){ prebuilt++; prebuiltKinds+=(prebuiltKinds.Length>0?",":"")+e.kind+"@"+e.team; }
+            if(!e.isUnit&&e.Alive&&e.kind!="king"&&e.team==0){ prebuilt++; prebuiltKinds+=(prebuiltKinds.Length>0?",":"")+e.kind+"@"+e.team; }
         // the kinds are printed: a bare count says "2 extra" and nothing else, and the answer
         // decides whether the game pre-built something or the check is counting map furniture
-        Check("start only castle, no prebuilt buildings (extra="+prebuilt+" ["+prebuiltKinds+"])", prebuilt==0
+        // The player starts with the castle alone. The CPU starts with a cookhouse and a
+        // waterworks on purpose: Instinct 2026-12-29 14:09 (GameBootstrap, the AddStructure
+        // block after the king) - the CPU runs the same food and water system, and without a
+        // store to run dry the chain was a penalty only the player could feel. So the player
+        // side is judged at zero and the CPU side at those two, by kind, not by count.
+        int cpuOther=0; foreach(var e in game.battle.entities)
+            if(!e.isUnit&&e.Alive&&e.kind!="king"&&e.team==1&&e.kind!="cookhouse"&&e.kind!="waterworks") cpuOther++;
+        Check("start only castle, no prebuilt buildings (player extra="+prebuilt+" ["+prebuiltKinds+
+              "], cpu other="+cpuOther+")", prebuilt==0 && cpuOther==0
             && game.battle.FindBuilding(0,"king")!=null && game.battle.FindBuilding(1,"king")!=null);
         int workers0=0; foreach(var e in game.battle.entities)
             if(e.Alive&&(e.kind=="lumberjack"||e.kind=="miner")) workers0++;
@@ -5639,9 +5647,17 @@ Capture("05-battle-mid");
         Check("cannot build in river", !game.CanBuildAt(0,"hospital",new Vector3(0,0,0f)) && !game.CanBuildAt(0,"hospital",new Vector3(5f,0,-3.8f)));
         // each point is printed: on the 150 x 225 map a coordinate that was open sea on the old
         // 120 x 180 map can be land, and a bare false tells us neither which point nor why
-        bool seaA=game.CanBuildAt(0,"hospital",new Vector3(64f,0,-14f));
-        bool seaB=game.CanBuildAt(0,"hospital",new Vector3(0,0,-94f));
-        Check("cannot build in sea (64,-14 buildable="+seaA+" 0,-94 buildable="+seaB+")", !seaA&&!seaB);
+        // The probes are the map edge, not remembered coordinates. BuildBuildMask marks land
+        // only inside |x|<MapHalfX-0.6 and |z|<MapHalfZ-0.6, so a point past either edge is
+        // water by construction; there is no sea inside the rectangle, only the river band and
+        // the bridge span. (64,-14) and (0,-94) were sea on the old 120x180 map and are land on
+        // the 150x225 one - (0,-94) is 18.5 m inside the player edge, and (64,-14) only failed
+        // because the hospital footprint reaches the river bank (Battle.MapHalfX=75,
+        // MapHalfZ=112.5, RiverHalf=8.7).
+        bool seaA=game.CanBuildAt(0,"hospital",new Vector3(0f,0f,-(BattleManager.MapHalfZ+2f)));
+        bool seaB=game.CanBuildAt(0,"hospital",new Vector3(BattleManager.MapHalfX+2f,0f,0f));
+        Check("cannot build in sea (0,"+(BattleManager.MapHalfZ+2f).ToString("F0")+" buildable="+seaA+
+              " "+(BattleManager.MapHalfX+2f).ToString("F0")+",0 buildable="+seaB+")", !seaA&&!seaB);
         // 2026-12-28 (Kesho rule 2): the port belongs BEHIND the base on the sea shore, so it is
         // allowed behind the castle near the map edge, refused on the river bank where it used to
         // stand, and refused in the river. The old assertion tested the river band.
