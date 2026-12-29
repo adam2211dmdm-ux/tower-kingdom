@@ -5900,16 +5900,18 @@ public class GameBootstrap : MonoBehaviour
     {
         if(chestRevealBusy||homeScreen==null||!TKChest.Pending) yield break;
         chestRevealBusy=true;
-        int c=TKChest.Coins, g=TKChest.Gems, p=TKChest.Pieces;
+        int cu=TKChest.Cups, c=TKChest.Coins, g=TKChest.Gems, p=TKChest.Pieces;
         string pk=CurrentBoxKind(), pn=CurrentBoxName();
-        int oldCoins=coins, oldGems=gems;
-        coins+=c; gems+=g; if(p>0) AddPieces(playerCiv,pk,p);
+        int oldCoins=coins, oldGems=gems, oldTrophies=trophies;
+        trophies+=cu; coins+=c; gems+=g; if(p>0) AddPieces(playerCiv,pk,p);
+        PlayerPrefs.SetInt("trophies",trophies);
         PlayerPrefs.SetInt("coins",coins); PlayerPrefs.SetInt("gems",gems); PlayerPrefs.Save();
-        int paidCoins,paidGems,paidPieces;
-        TKChest.Take(out paidCoins,out paidGems,out paidPieces);
-        Debug.Log("[TKCHEST] paid tier="+TKChest.Tier+" coins="+paidCoins+" gems="+paidGems+
-                  " pieces="+paidPieces+" kind="+pk+" win="+TKChest.FromWin+
-                  " wallet "+oldCoins+"->"+coins+" gems "+oldGems+"->"+gems);
+        int paidCups,paidCoins,paidGems,paidPieces;
+        TKChest.Take(out paidCups,out paidCoins,out paidGems,out paidPieces);
+        Debug.Log("[TKCHEST] paid tier="+TKChest.Tier+" cups="+paidCups+" coins="+paidCoins+
+                  " gems="+paidGems+" pieces="+paidPieces+" kind="+pk+" win="+TKChest.FromWin+
+                  " wallet cups "+oldTrophies+"->"+trophies+" coins "+oldCoins+"->"+coins+
+                  " gems "+oldGems+"->"+gems);
         RefreshCivUi();
         var dim=UiFactory.FullPanel(homeScreen.transform,"ChestReveal",new Color(0.02f,0.04f,0.12f,0.80f));
         dim.raycastTarget=false;                       // the scrim never eats a tap
@@ -5938,11 +5940,11 @@ public class GameBootstrap : MonoBehaviour
         for(float t=0f;t<0.9f&&!gone;t+=Time.unscaledDeltaTime){
             if(currentScreen!="home"){ gone=true; break; }
             float k=Mathf.Clamp01(t/0.9f);
-            UiFactory.SetText(gain,Loc.T("chest.gain",Mathf.RoundToInt(c*k),Mathf.RoundToInt(g*k),Mathf.RoundToInt(p*k)));
+            UiFactory.SetText(gain,Loc.T("chest.gain",Mathf.RoundToInt(cu*k),Mathf.RoundToInt(c*k),Mathf.RoundToInt(g*k),Mathf.RoundToInt(p*k)));
             yield return null;
         }
         if(!gone){
-            UiFactory.SetText(gain,Loc.T("chest.gain",c,g,p));
+            UiFactory.SetText(gain,Loc.T("chest.gain",cu,c,g,p));
             for(float t=0f;t<1.4f;t+=Time.unscaledDeltaTime){
                 if(currentScreen!="home"){ gone=true; break; }
                 glow.color=new Color(1f,0.86f,0.38f,Mathf.Lerp(0.55f,0.15f,t/1.4f));
@@ -5951,7 +5953,7 @@ public class GameBootstrap : MonoBehaviour
         }
         Object.Destroy(dim.gameObject);
         chestRevealBusy=false;
-        Debug.Log("[TKCHEST] reveal closed after "+c+" gold "+g+" gems "+p+" pieces, screen="+currentScreen);
+        Debug.Log("[TKCHEST] reveal closed after "+cu+" cups "+c+" gold "+g+" gems "+p+" pieces, screen="+currentScreen);
     }
 
     // Adam: the wood nodes were counted, worked by lumberjacks and invisible, because every
@@ -6798,56 +6800,51 @@ public class GameBootstrap : MonoBehaviour
         var reward=resultScreen.transform.Find("Panel/ResultReward").GetComponent<Text>();
         var chestT=resultScreen.transform.Find("Panel/ResultChest");
         var chestLine=chestT!=null?chestT.GetComponent<Text>():null;
-        // v3.9.7 Adam: cups are counted on match length with a ceiling, and the screen shows the two
-        // figures rather than one number, so 40 reads as 24 plus 16 instead of appearing.
-        //   win : +24 base, +1 per full 3 minutes, capped at +16 (48 minutes), so 24..40
-        //   loss: -16 base, +1 per full 6 minutes back, floor -6 (60 minutes), so -16..-6
-        int lenBlocks=Mathf.FloorToInt(battle.matchElapsed/180f);
-        int winLen=Mathf.Min(16,lenBlocks);
-        int lossBack=Mathf.Min(10,Mathf.FloorToInt(battle.matchElapsed/360f));
-        // v3.9.6 Adam: the screen shows what was actually granted. The two figures always add up to
-        // the change this panel made, including when the purse cannot cover the base.
+        // Kesho's rule (2026-12-29): what a match pays comes from its chest tier, and the tier comes
+        // from how long the match lasted - cups, coins, gems and pieces are all in the chest. The old
+        // win/loss cup ladder (+24..40 / -16..-6) and the flat +120/+30 coins are gone with it, so
+        // there is one source for every number on this screen. The campaign unlock and the level-up
+        // popup are not rewards and stay where they were.
+        int tierCups=TKChest.Cups, tierCoins=TKChest.Coins;
         if(winner==0){
             UiFactory.SetText(title,Loc.T("res.win"));
             title.color=UiFactory.Gold;
-            int oldTrophies=trophies, oldCoins=coins;
-            trophies+=24+winLen; coins+=120;
+            int oldCoins=coins;
+            trophies+=tierCups; coins+=tierCoins;
             if(campaignStage>=0){
                 int unlocked=PlayerPrefs.GetInt("campaignUnlocked",0);
                 if(campaignStage>=unlocked){ PlayerPrefs.SetInt("campaignUnlocked",campaignStage+1); PlayerPrefs.Save(); }
                 coins+=100+campaignStage*50; campaignStage=-1;
             }
-            UiFactory.SetText(cups,Loc.T("res.cups_split","+24","+"+winLen));
+            UiFactory.SetText(cups,Loc.T("res.cups",tierCups));
             UiFactory.SetText(reward,Loc.T("res.flat_reward",coins-oldCoins));
             AudioManager.PlayId("fb_win");
         } else if(winner==1){
             UiFactory.SetText(title,Loc.T("res.lose"));
             title.color=new Color(1f,0.5f,0.5f);
-            int oldTrophies=trophies, oldCoins=coins;
-            int lossMag=Mathf.Max(6,16-lossBack);
-            trophies=Mathf.Max(0,trophies-lossMag); coins+=30;
-            int realDelta=trophies-oldTrophies;
-            int shownBase=oldTrophies>=16?-16:realDelta;   // what the base could actually take
-            UiFactory.SetText(cups,Loc.T("res.cups_split",shownBase.ToString(),"+"+(realDelta-shownBase)));
+            int oldCoins=coins;
+            trophies+=tierCups; coins+=tierCoins;
+            UiFactory.SetText(cups,Loc.T("res.cups",tierCups));
             UiFactory.SetText(reward,Loc.T("res.flat_reward",coins-oldCoins));
             AudioManager.PlayId("fb_lose");
         } else {
             UiFactory.SetText(title,Loc.T("res.draw"));
             title.color=Color.white;
             int oldCoins=coins;
-            coins+=60;
-            UiFactory.SetText(cups,""); // v3.9.7: a draw pays no cups, and the line says nothing rather than zero
+            trophies+=tierCups; coins+=tierCoins;
+            UiFactory.SetText(cups,Loc.T("res.cups",tierCups));
             UiFactory.SetText(reward,Loc.T("res.flat_reward",coins-oldCoins));
         }
         // the stored chest, not a recomputed one: the number on this line is the number the reveal
         // will pay, whatever the rule does later
         if(chestLine!=null){
-            if(TKChest.Coins>0||TKChest.Gems>0||TKChest.Pieces>0)
-                UiFactory.SetText(chestLine,Loc.T("res.chest",TKChest.Coins,TKChest.Gems,TKChest.Pieces,
-                    Loc.T("chest.t_"+TKChest.Tier)));
+            if(TKChest.Coins>0||TKChest.Gems>0||TKChest.Pieces>0||TKChest.Cups>0)
+                UiFactory.SetText(chestLine,Loc.T("res.chest",TKChest.Cups,TKChest.Coins,TKChest.Gems,
+                    TKChest.Pieces,Loc.T("chest.t_"+TKChest.Tier)));
             else UiFactory.SetText(chestLine,"");
-            Debug.Log("[TKCHEST] result line shows tier="+TKChest.Tier+" coins="+TKChest.Coins+
-                      " gems="+TKChest.Gems+" pieces="+TKChest.Pieces+" win="+TKChest.FromWin);
+            Debug.Log("[TKCHEST] result line shows tier="+TKChest.Tier+" cups="+TKChest.Cups+
+                      " coins="+TKChest.Coins+" gems="+TKChest.Gems+" pieces="+TKChest.Pieces+
+                      " win="+TKChest.FromWin);
         }
         PlayerPrefs.SetInt("trophies",trophies);
         PlayerPrefs.SetInt("coins",coins);
