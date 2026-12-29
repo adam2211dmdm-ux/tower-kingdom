@@ -792,6 +792,9 @@ public class BattleManager : MonoBehaviour
         if(e.anim==null){ e.uanim=null; return; }
         string role=Models.MixamoRole(kind);
         string ctrlName=(role!=null&&Models.MixamoReady(role))?"mx_"+role:modelName;
+        // the dark beast's controller is built from its own takes (mx_darkbeast), so it is not
+        // named after the model file the way a kit model's pivot animation is
+        if(modelName!=null&&modelName.StartsWith("dark_beast")) ctrlName="mx_darkbeast";
         var ctrl=Resources.Load<RuntimeAnimatorController>("Controllers/"+ctrlName);
         if(ctrl!=null) e.anim.runtimeAnimatorController=ctrl;
         e.anim.applyRootMotion=false;
@@ -1082,13 +1085,22 @@ public class BattleManager : MonoBehaviour
             go.name="CrystalHeart_"+team; crystalHeartGo[team]=go;
         }
     }
+    // The dark creature's model: the rigged beast if the build has it, soul_reaper otherwise.
+    public static string DarkCreatureModel(){
+        if(Resources.Load<GameObject>("Models/dark_beast/dark_beast_LOD0")!=null) return "dark_beast/dark_beast_LOD0";
+        return "soul_reaper";
+    }
     public Entity SpawnOcto(int team){
         if(OctoCount(team)>=5) return null; // capacity 5 only
         var roost=FindBuilding(team,"dragonroost"); if(roost==null) return null;
         var e=SpawnUnit(team,UnitDef.Get(CivOf(team)==1?"shadowknight":"knight"),BuildingGatePos(roost,1.6f));
         bool dark=CivOf(team)==1;
         e.kind="octo"; e.hp=e.maxHp=dark?800:900; e.dmg=dark?95:90; e.rate=1.6f; e.range=2.6f; e.speed=1.55f; e.radius=0.9f; // balance owner: soul reaper pays for its lifesteal with lower raw HP
-        SwapModel(e,dark?"soul_reaper":"octo_warrior",1.05f); // Dark: حاصد الأرواح, Light: octopus warrior e.MakeBar(1.6f,2.6f);
+        // Dark kingdom's own creature (Kesho via main, 2026-12-29): the rigged beast when the build
+        // carries it, and soul_reaper stays as the fallback so a build without the beast still has
+        // a dark creature instead of an invisible unit. Light keeps the octopus.
+        string darkModel=DarkCreatureModel();
+        SwapModel(e,dark?darkModel:"octo_warrior",1.05f); // Dark: الوحش/حاصد الأرواح, Light: octopus warrior e.MakeBar(1.6f,2.6f);
         Burst(e.Pos,new Color(0.6f,0.3f,1f),40); AudioManager.PlayId("cbt_octo_arrive");
         if(team==0) game.ShowBanner(CivOf(team)==1?Loc.T("bn.reaper"):Loc.T("bn.octo"));
         return e;

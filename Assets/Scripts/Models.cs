@@ -245,6 +245,8 @@ public static class Models
         bool scenery = s.Contains("rock") || s.Contains("cliff") || s.Contains("boulder") || s.Contains("bush");
         t0 = scenery ? 0.22f : 0.55f;
         t1 = scenery ? 0.07f : 0.18f;
+        // the dark beast's own package states its LODs at 100 / 45 / 18 per cent of screen height
+        if (s.Contains("dark_beast")) { t0 = 0.45f; t1 = 0.18f; }
     }
     // Kit models ship one mesh. The editor step (LodGenerator) writes decimated LOD1/LOD2 meshes
     // for them under Resources/ModelsGenerated; this builds the same three-level LODGroup from

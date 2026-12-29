@@ -572,6 +572,19 @@ public class TestDriver : MonoBehaviour
             Capture("44-dragon-"+(t==0?"blue":"red"));
             if(dr.Alive) game.battle.ForceKill(dr);
         }
+        // the dark kingdom's own creature: the rigged beast, on the player camera
+        var beast=game.battle.SpawnOcto(1);
+        if(beast!=null){
+            beast.hp=beast.maxHp=100000f;
+            yield return new WaitForSeconds(0.6f);
+            game.SnapCamForTest(0.5f,beast.Pos.x,beast.Pos.z);
+            yield return new WaitForSeconds(0.5f);
+            Debug.Log("[TKGAME] dark_beast model="+(beast.model!=null?beast.model.name:"-")+
+                      " civOfTeam1="+game.battle.CivOf(1)+" anim="+(beast.anim!=null&&beast.anim.runtimeAnimatorController!=null)+
+                      " at "+beast.Pos.x.ToString("F1")+","+beast.Pos.z.ToString("F1"));
+            Capture("44-darkbeast");
+            if(beast.Alive) game.battle.ForceKill(beast);
+        } else Debug.Log("[TKGAME] dark_beast NOT SPAWNED (no dark roost, or civOfTeam1=0)");
         if(hudG!=null) hudG.SetActive(hudGWas);
         Debug.Log("[TKGAME] gameplay shots done");
     }
