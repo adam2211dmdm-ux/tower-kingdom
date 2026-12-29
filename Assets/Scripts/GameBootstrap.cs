@@ -5495,6 +5495,10 @@ public class GameBootstrap : MonoBehaviour
         cups.name="ResultCups"; // v3.9.7 Adam: was the crown line; now the two figures the cup rule pays
         var reward=UiFactory.Label(panel.transform,"",34,Color.white,new Vector2(.5f,.5f),new Vector2(0,30),new Vector2(560,60));
         reward.name="ResultReward";
+        // the chest line sits between the purse and the buttons: what the match earned, in the same
+        // three numbers the home screen will pay out
+        var chestL=UiFactory.Label(panel.transform,"",26,new Color(1f,0.86f,0.45f),new Vector2(.5f,.5f),new Vector2(0,-22),new Vector2(560,52));
+        chestL.name="ResultChest";
         UiFactory.MakeButton(panel.transform,Loc.T("res.again"),40,UiFactory.Gold,UiFactory.Navy,
             new Vector2(.5f,.5f),new Vector2(0,-96),new Vector2(420,120),()=>StartBattle());
         UiFactory.MakeButton(panel.transform,Loc.T("ui.home"),36,UiFactory.Blue,Color.white,
@@ -5881,6 +5885,73 @@ public class GameBootstrap : MonoBehaviour
         if(name=="cards") ApplyCardsSection();
         if(name=="shop") RefreshShop(true); // v3.9.8: a stale refusal line must not greet the next visit
         if(name=="cards"||name=="home") RefreshCivUi();
+        // the chest the last match earned opens here, on the way back to the main screen (Kesho,
+        // 2026-12-29). One guard inside the coroutine keeps it to one reveal per visit.
+        if(name=="home") StartCoroutine(HomeChestReveal());
+    }
+
+    // ---- chest reveal (Kesho, 2026-12-29; the contents rule is Adam's) ----
+    // The reward is paid from the numbers TKChest stored when the match ended, and it is paid
+    // before the animation starts, so a player who leaves the screen mid-reveal still has it. The
+    // counters only animate up to those numbers: nothing here recomputes a reward.
+    bool chestRevealBusy;
+    public bool ChestRevealBusy { get { return chestRevealBusy; } }
+    IEnumerator HomeChestReveal()
+    {
+        if(chestRevealBusy||homeScreen==null||!TKChest.Pending) yield break;
+        chestRevealBusy=true;
+        int c=TKChest.Coins, g=TKChest.Gems, p=TKChest.Pieces;
+        string pk=CurrentBoxKind(), pn=CurrentBoxName();
+        int oldCoins=coins, oldGems=gems;
+        coins+=c; gems+=g; if(p>0) AddPieces(playerCiv,pk,p);
+        PlayerPrefs.SetInt("coins",coins); PlayerPrefs.SetInt("gems",gems); PlayerPrefs.Save();
+        int paidCoins,paidGems,paidPieces;
+        TKChest.Take(out paidCoins,out paidGems,out paidPieces);
+        Debug.Log("[TKCHEST] paid coins="+paidCoins+" gems="+paidGems+" pieces="+paidPieces+
+                  " kind="+pk+" win="+TKChest.FromWin+" wallet "+oldCoins+"->"+coins+
+                  " gems "+oldGems+"->"+gems);
+        RefreshCivUi();
+        var dim=UiFactory.FullPanel(homeScreen.transform,"ChestReveal",new Color(0.02f,0.04f,0.12f,0.80f));
+        dim.raycastTarget=false;                       // the scrim never eats a tap
+        var holder=UiFactory.Rect(dim.transform,"ChestHolder",new Vector2(.5f,.5f),new Vector2(0,-30),new Vector2(460,460));
+        var glow=UiFactory.PanelImg(holder,"Glow",new Vector2(.5f,.5f),new Vector2(0,20),new Vector2(190,190),new Color(1f,0.86f,0.38f,0f));
+        glow.raycastTarget=false;
+        UiFactory.PanelImg(holder,"Body",new Vector2(.5f,.5f),new Vector2(0,-40),new Vector2(300,170),new Color(0.45f,0.26f,0.10f,1f));
+        UiFactory.PanelImg(holder,"Band",new Vector2(.5f,.5f),new Vector2(0,-40),new Vector2(34,170),new Color(0.25f,0.16f,0.08f,1f));
+        UiFactory.PanelImg(holder,"Lock",new Vector2(.5f,.5f),new Vector2(0,-18),new Vector2(54,58),UiFactory.Gold);
+        var lid=UiFactory.PanelImg(holder,"Lid",new Vector2(.5f,.5f),new Vector2(0,56),new Vector2(318,84),new Color(0.85f,0.60f,0.12f,1f));
+        var title=UiFactory.Label(holder,"",40,UiFactory.Gold,new Vector2(.5f,.5f),new Vector2(0,196),new Vector2(440,60));
+        UiFactory.SetText(title,TKChest.FromWin?Loc.T("chest.win"):Loc.T("chest.loss"));
+        var gain=UiFactory.Label(holder,"",30,Color.white,new Vector2(.5f,.5f),new Vector2(0,-172),new Vector2(460,50));
+        var kindLine=UiFactory.Label(holder,"",24,new Color(0.82f,0.89f,1f),new Vector2(.5f,.5f),new Vector2(0,-214),new Vector2(460,44));
+        UiFactory.SetText(kindLine,p>0?Loc.T("chest.piece",p,pn):"");
+        bool gone=false;
+        for(float t=0f;t<0.45f;t+=Time.unscaledDeltaTime){
+            if(currentScreen!="home"){ gone=true; break; }
+            float k=Mathf.Clamp01(t/0.45f);
+            lid.rectTransform.localScale=new Vector3(1f,Mathf.Lerp(1f,0.20f,k),1f);
+            lid.rectTransform.anchoredPosition=new Vector2(0,Mathf.Lerp(56f,86f,k));
+            glow.color=new Color(1f,0.86f,0.38f,Mathf.Lerp(0f,0.55f,k));
+            yield return null;
+        }
+        if(!gone) AudioManager.PlayId("fb_chest");
+        for(float t=0f;t<0.9f&&!gone;t+=Time.unscaledDeltaTime){
+            if(currentScreen!="home"){ gone=true; break; }
+            float k=Mathf.Clamp01(t/0.9f);
+            UiFactory.SetText(gain,Loc.T("chest.gain",Mathf.RoundToInt(c*k),Mathf.RoundToInt(g*k),Mathf.RoundToInt(p*k)));
+            yield return null;
+        }
+        if(!gone){
+            UiFactory.SetText(gain,Loc.T("chest.gain",c,g,p));
+            for(float t=0f;t<1.4f;t+=Time.unscaledDeltaTime){
+                if(currentScreen!="home"){ gone=true; break; }
+                glow.color=new Color(1f,0.86f,0.38f,Mathf.Lerp(0.55f,0.15f,t/1.4f));
+                yield return null;
+            }
+        }
+        Object.Destroy(dim.gameObject);
+        chestRevealBusy=false;
+        Debug.Log("[TKCHEST] reveal closed after "+c+" gold "+g+" gems "+p+" pieces, screen="+currentScreen);
     }
 
     // Adam: the wood nodes were counted, worked by lumberjacks and invisible, because every
@@ -6717,10 +6788,16 @@ public class GameBootstrap : MonoBehaviour
     IEnumerator ResultDelayed(int winner)
     {
         yield return new WaitForSeconds(1.6f);
+        // the chest is earned by finishing a match, win or lose (Adam, 2026-12-29): full on a win,
+        // half the coins and no pieces on a loss. Decided and stored here, so this screen and the
+        // home-screen reveal can only ever show and pay the same numbers.
+        TKChest.Grant(winner==0,battle.matchElapsed);
         ShowScreen("result");
         var title=resultScreen.transform.Find("Panel/ResultTitle").GetComponent<Text>();
         var cups=resultScreen.transform.Find("Panel/ResultCups").GetComponent<Text>();
         var reward=resultScreen.transform.Find("Panel/ResultReward").GetComponent<Text>();
+        var chestT=resultScreen.transform.Find("Panel/ResultChest");
+        var chestLine=chestT!=null?chestT.GetComponent<Text>():null;
         // v3.9.7 Adam: cups are counted on match length with a ceiling, and the screen shows the two
         // figures rather than one number, so 40 reads as 24 plus 16 instead of appearing.
         //   win : +24 base, +1 per full 3 minutes, capped at +16 (48 minutes), so 24..40
@@ -6761,6 +6838,15 @@ public class GameBootstrap : MonoBehaviour
             coins+=60;
             UiFactory.SetText(cups,""); // v3.9.7: a draw pays no cups, and the line says nothing rather than zero
             UiFactory.SetText(reward,Loc.T("res.flat_reward",coins-oldCoins));
+        }
+        // the stored chest, not a recomputed one: the number on this line is the number the reveal
+        // will pay, whatever the rule does later
+        if(chestLine!=null){
+            if(TKChest.Coins>0||TKChest.Gems>0||TKChest.Pieces>0)
+                UiFactory.SetText(chestLine,Loc.T("res.chest",TKChest.Coins,TKChest.Gems,TKChest.Pieces));
+            else UiFactory.SetText(chestLine,"");
+            Debug.Log("[TKCHEST] result line shows coins="+TKChest.Coins+" gems="+TKChest.Gems+
+                      " pieces="+TKChest.Pieces+" win="+TKChest.FromWin);
         }
         PlayerPrefs.SetInt("trophies",trophies);
         PlayerPrefs.SetInt("coins",coins);

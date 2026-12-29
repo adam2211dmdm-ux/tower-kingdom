@@ -1699,6 +1699,11 @@ Add("bn.bldg_attacked","مبنى تحت الهجوم","A building is under attac
         Add("res.win_reward","+{0} كأس   •   +{1} ذهب","+{0} cups • +{1} gold");
         Add("res.lose_reward","-{0} كأس   •   +{1} ذهب","-{0} cups • +{1} gold");
         Add("res.flat_reward","+{0} ذهب","+{0} gold");
+        Add("res.chest","صندوق الماتش: {0} ذهب، {1} جوهرة، {2} قطعة","Match chest: {0} gold, {1} gems, {2} pieces");
+        Add("chest.win","صندوق الماتش — فوز","Match chest — won");
+        Add("chest.loss","صندوق الماتش — خسارة","Match chest — lost");
+        Add("chest.gain","+{0} ذهب   •   +{1} جوهرة   •   +{2} قطعة","+{0} gold   •   +{1} gems   •   +{2} pieces");
+        Add("chest.piece","+{0} قطعة {1}","+{0} {1} pieces");
         Add("res.crowns","تيجانك {0} • تيجان العدو {1}","Your crowns {0} • enemy crowns {1}");
         Add("res.cups_split","{0} {1}","{0} {1}");
         Add("bld.cap","وصلت للحد الأقصى {0} مبنى","You have reached the limit of {0} buildings");
