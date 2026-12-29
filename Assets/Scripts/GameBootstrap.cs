@@ -335,7 +335,10 @@ public class GameBootstrap : MonoBehaviour
         qualityTier=Mathf.Clamp(tier,0,2);
         QualitySettings.vSyncCount=0;
         if(qualityTier==0){
-            QualitySettings.shadows=ShadowQuality.Disable;
+            // field pass 2026-12-29 (Kesho/main): shadows at EVERY tier. The cost is paid by the
+            // far clip and the pixel-light count below, not by switching shadows off.
+            QualitySettings.shadows=ShadowQuality.All;
+            QualitySettings.shadowResolution=ShadowResolution.Medium;
             QualitySettings.antiAliasing=0; QualitySettings.pixelLightCount=1;
             QualitySettings.shadowDistance=25f; Application.targetFrameRate=30;
         } else if(qualityTier==1){
@@ -352,9 +355,9 @@ public class GameBootstrap : MonoBehaviour
             QualitySettings.shadowDistance=55f; Application.targetFrameRate=60;
         }
         QualitySettings.shadowCascades=qualityTier==0?1:qualityTier==1?2:4; // 188989: finer cascades, less blocky shadow edges
-        if(cam!=null) cam.farClipPlane=qualityTier==0?90f:qualityTier==1?110f:132f; // x1.25 with 150x225 map // LOD-ish far cull
+        if(cam!=null) cam.farClipPlane=qualityTier==0?75f:qualityTier==1?85f:95f; // field pass 2026-12-29: pays for 0.85 + shadows; fog 65..110 sits inside it
         if(Application.isMobilePlatform){
-            float scale=qualityTier==0?0.60f:qualityTier==1?0.76f:0.90f;
+            float scale=0.85f; // field pass 2026-12-29: one render scale at every tier (was 0.60/0.76/0.90)
             var res=Screen.currentResolution;
             Screen.SetResolution(Mathf.RoundToInt(res.width*scale),
                 Mathf.RoundToInt(res.height*scale),true);
@@ -474,8 +477,11 @@ public class GameBootstrap : MonoBehaviour
         RenderSettings.fogMode = FogMode.Linear;
         // v3.9: fog keeps its proportion of the island (it starts beyond the default view and
         // ends well past the far shore), so both distances follow the map instead of the old 60 m half
-        RenderSettings.fogStartDistance = BattleManager.MapHalfZ*1.25f;
-        RenderSettings.fogEndDistance = BattleManager.MapHalfZ*3f+10f; // bigger map: fog must not swallow half the island
+        // field pass 2026-12-29: fog and far clip now agree. The old numbers (140.6 -> 347.5) sat
+        // entirely BEYOND every far clip (90/110/132), so the fog never rendered at all. The far
+        // clip pays for the 0.85 render scale and the shadows, and the fog lives inside it.
+        RenderSettings.fogStartDistance = 65f;
+        RenderSettings.fogEndDistance = 110f;
 
         battle = gameObject.AddComponent<BattleManager>();
         battle.game = this; battle.world = world;
@@ -551,17 +557,21 @@ public class GameBootstrap : MonoBehaviour
         float mouthHalf=BattleManager.TenBaseActive?0f:BattleManager.RiverHalf; // 188306: no river mouth in 5v5, rim runs continuous
         float rimSeg=(BattleManager.MapHalfZ+1f)-mouthHalf;
         float rimC=mouthHalf+rimSeg*0.5f;
+        // field pass 2026-12-29 (Kesho): the 1.6 m brown cube rim that closed the island on a ruled
+        // rectangle is gone. It is a 7 m sand beach band now, sitting at the waterline so the land
+        // meets the sea through sand and shallow water instead of a brown wall.
         foreach(var (pos,scale) in new[]{
-            (new Vector3(0,-0.62f,BattleManager.MapHalfZ+0.4f),new Vector3(BattleManager.MapHalfX*2f+3f,1.3f,1.6f)),
-            (new Vector3(0,-0.62f,-(BattleManager.MapHalfZ+0.4f)),new Vector3(BattleManager.MapHalfX*2f+3f,1.3f,1.6f)),
-            (new Vector3(BattleManager.MapHalfX+0.4f,-0.62f,rimC),new Vector3(1.6f,1.3f,rimSeg)),
-            (new Vector3(BattleManager.MapHalfX+0.4f,-0.62f,-rimC),new Vector3(1.6f,1.3f,rimSeg)),
-            (new Vector3(-(BattleManager.MapHalfX+0.4f),-0.62f,rimC),new Vector3(1.6f,1.3f,rimSeg)),
-            (new Vector3(-(BattleManager.MapHalfX+0.4f),-0.62f,-rimC),new Vector3(1.6f,1.3f,rimSeg))}){
+            (new Vector3(0,-0.72f,BattleManager.MapHalfZ+3.2f),new Vector3(BattleManager.MapHalfX*2f+7f,0.7f,7f)),
+            (new Vector3(0,-0.72f,-(BattleManager.MapHalfZ+3.2f)),new Vector3(BattleManager.MapHalfX*2f+7f,0.7f,7f)),
+            (new Vector3(BattleManager.MapHalfX+3.2f,-0.72f,rimC),new Vector3(7f,0.7f,rimSeg)),
+            (new Vector3(BattleManager.MapHalfX+3.2f,-0.72f,-rimC),new Vector3(7f,0.7f,rimSeg)),
+            (new Vector3(-(BattleManager.MapHalfX+3.2f),-0.72f,rimC),new Vector3(7f,0.7f,rimSeg)),
+            (new Vector3(-(BattleManager.MapHalfX+3.2f),-0.72f,-rimC),new Vector3(7f,0.7f,rimSeg))}){
             var rim=GameObject.CreatePrimitive(PrimitiveType.Cube);
             Destroy(rim.GetComponent<Collider>());
+            rim.name="Beach";
             rim.transform.SetParent(world,false); rim.transform.position=pos; rim.transform.localScale=scale;
-            rim.GetComponent<MeshRenderer>().material=Mat(new Color(0.45f,0.38f,0.28f));
+            rim.GetComponent<MeshRenderer>().material=Mat(new Color(0.76f,0.70f,0.51f));
             rim.GetComponent<MeshRenderer>().shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
         }
         var seaGo=new GameObject("Sea");
@@ -603,12 +613,12 @@ public class GameBootstrap : MonoBehaviour
         float foamSeg=(BattleManager.MapHalfZ+2f)-mouthHalf;
         float foamC=mouthHalf+foamSeg*0.5f;
         foreach(var (pos,scale) in new[]{
-            (new Vector3(0,-0.40f,BattleManager.MapHalfZ+1.4f),new Vector3(BattleManager.MapHalfX*2f+4f,0.06f,1.5f)),
-            (new Vector3(0,-0.40f,-(BattleManager.MapHalfZ+1.4f)),new Vector3(BattleManager.MapHalfX*2f+4f,0.06f,1.5f)),
-            (new Vector3(BattleManager.MapHalfX+1.4f,-0.40f,foamC),new Vector3(1.5f,0.06f,foamSeg)),
-            (new Vector3(BattleManager.MapHalfX+1.4f,-0.40f,-foamC),new Vector3(1.5f,0.06f,foamSeg)),
-            (new Vector3(-(BattleManager.MapHalfX+1.4f),-0.40f,foamC),new Vector3(1.5f,0.06f,foamSeg)),
-            (new Vector3(-(BattleManager.MapHalfX+1.4f),-0.40f,-foamC),new Vector3(1.5f,0.06f,foamSeg))}){
+            (new Vector3(0,-0.42f,BattleManager.MapHalfZ+6.8f),new Vector3(BattleManager.MapHalfX*2f+13f,0.06f,1.1f)),
+            (new Vector3(0,-0.42f,-(BattleManager.MapHalfZ+6.8f)),new Vector3(BattleManager.MapHalfX*2f+13f,0.06f,1.1f)),
+            (new Vector3(BattleManager.MapHalfX+6.8f,-0.42f,foamC),new Vector3(1.1f,0.06f,foamSeg)),
+            (new Vector3(BattleManager.MapHalfX+6.8f,-0.42f,-foamC),new Vector3(1.1f,0.06f,foamSeg)),
+            (new Vector3(-(BattleManager.MapHalfX+6.8f),-0.42f,foamC),new Vector3(1.1f,0.06f,foamSeg)),
+            (new Vector3(-(BattleManager.MapHalfX+6.8f),-0.42f,-foamC),new Vector3(1.1f,0.06f,foamSeg))}){
             var foam=GameObject.CreatePrimitive(PrimitiveType.Cube);
             Destroy(foam.GetComponent<Collider>());
             foam.transform.SetParent(world,false); foam.transform.position=pos; foam.transform.localScale=scale;
@@ -5815,8 +5825,8 @@ public class GameBootstrap : MonoBehaviour
             RenderSettings.fogStartDistance=320f;
             RenderSettings.fogEndDistance=520f;
         } else {
-            RenderSettings.fogStartDistance=BattleManager.MapHalfZ*1.25f;
-            RenderSettings.fogEndDistance=BattleManager.MapHalfZ*3f+10f;
+            RenderSettings.fogStartDistance=65f;
+            RenderSettings.fogEndDistance=110f;
         }
         ShowScreen("battle");
         battle.playerCiv=playerCiv;

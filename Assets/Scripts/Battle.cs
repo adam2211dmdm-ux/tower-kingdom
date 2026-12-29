@@ -69,6 +69,10 @@ public class Entity : MonoBehaviour
                          // economy/caps/control move to owner, they are NOT switched yet.
     public string kind; // swordsman/archer/knight/princess/king/barracks/archery/knighthall
     public bool isUnit, isTower;
+    // field pass 2026-12-29 (Kesho/main): a 1.8 m man beside a 30 m building read as a marker at
+    // the default framing (41 px measured). Units are drawn 1.6x larger; buildings and the camera
+    // are untouched, because raising the camera shrinks everything and turns the field into a map.
+    public const float UnitVisualScale=1.6f;
     public bool isGate; // Instinct 188278#8: a gate is a wall segment with a gate in it (kind stays "wall"), never a new build-menu building.
     public bool frozen; // Instinct 188278#5: eliminated owner's units/buildings freeze in place (not removed, not neutral).
     public float hp, maxHp, dmg, rate, range, speed;
@@ -4241,8 +4245,9 @@ public class BattleManager : MonoBehaviour
             // wrapper above owns the legitimate bob, on the parent, untouched by this.
             if(e.fluid!=null && e.model.transform.childCount>0){
                 var inner=e.model.transform.GetChild(0);
-                if(Mathf.Abs(inner.localScale.x-e.modelInnerScale)>0.01f)
-                    inner.localScale=Vector3.one*e.modelInnerScale;
+                float vs=(e.isUnit&&!e.isTower&&!e.isGate&&e.kind!="ship")?UnitVisualScale:1f;
+                if(Mathf.Abs(inner.localScale.x-e.modelInnerScale*vs)>0.01f)
+                    inner.localScale=Vector3.one*(e.modelInnerScale*vs);
                 // 2026-12-25 (CHECK2, albedo loaded): dark models are authored
                 // ~5 cm low - every team1 starter measured base diff
                 // -0.04..-0.06 m while team0 sat -0.01..+0.03. Lift the dark
