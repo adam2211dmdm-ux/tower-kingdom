@@ -632,7 +632,11 @@ public static class Models
             if(kind=="barracks") return "dark_barracks";
         }
         switch(kind){
-            case "dragonroost": return "dragon_roost_"+c;
+            // dragon roost v6 (Kesho approved, 2026-12-29): per-LOD files in kh_v6, one model for
+            // both sides; the cave fix is the change. Two small details are still with Muse (a flat
+            // light strip over the mouth and two orange shapes inside) and a v7 would replace it.
+            case "dragonroost": return Resources.Load<GameObject>("Models/kh_v6/khawariq-v6-red_LOD0")!=null
+                ? "kh_v6/khawariq-v6-red_LOD0" : "dragon_roost_"+c;
             // barracks v4 (2026-12-29, Muse, Kesho approved): per-LOD files, one model for both
             // sides, and the team colour is swapped in code - the red cloth and the banner
             // take the blue sheets on the player's side (BlueBanner in GameBootstrap).
