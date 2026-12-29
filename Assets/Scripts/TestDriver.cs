@@ -5645,6 +5645,18 @@ Capture("05-battle-mid");
             // tap battalion selects it, tap destination moves it in formation
             game.SelectBattalion(bat.id);
             Check("tap battalion selects all 31", game.SelectedCount==31);
+            // a tap on ONE soldier inside the selected battalion narrows the selection to him.
+            // It must not cancel everything (Kesho, 2026-12-29 asked for this line by name).
+            {
+                int stBefore=game.SelectedCount;
+                Entity stTarget=null;
+                foreach(var m in bat.members) if(m.Alive&&m!=bat.leader){ stTarget=m; break; }
+                if(stTarget!=null) game.HandleRtsTap(stTarget.Pos);
+                int stAfter=game.SelectedCount;
+                Check("tap a soldier inside a selected battalion narrows to him ("+stBefore+"->"+stAfter+")",
+                    stBefore==31&&stAfter==1&&game.IsSelectedForTest(stTarget));
+                game.SelectBattalion(bat.id);   // back to the full battalion for the move test below
+            }
             Vector3 dest=new Vector3(BattleManager.BridgeX,0,-12f);
             game.HandleRtsTap(dest);
             bool ordered=true; foreach(var m in bat.members)

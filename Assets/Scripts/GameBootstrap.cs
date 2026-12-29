@@ -7455,6 +7455,7 @@ public class GameBootstrap : MonoBehaviour
         } else SelectBuilding(null);
     }
     public int SelectedCount{ get{ return selected.Count; } }
+    public bool IsSelectedForTest(Entity e){ return e!=null&&selected.Contains(e); }
     void RefreshSelectionLabel(){
         if(selectionLabel==null) return;
         // 188605: displayed selection = soldiers only; a lone leader
