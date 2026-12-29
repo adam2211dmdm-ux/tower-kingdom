@@ -523,6 +523,60 @@ public class TestDriver : MonoBehaviour
         Debug.Log("[TKCREATURE] portraits done");
     }
 
+    // ===== every dark-side unit, close and from the gameplay camera (Kesho via main, 2026-12-29) =====
+    // The dark team as the build stands right now: no model is touched, nothing is dressed, so each
+    // frame is the honest state of that unit. One close shot framed on the unit, then the same unit
+    // from the real gameplay camera.
+    IEnumerator DarkUnitSheet()
+    {
+        var hud=GameObject.Find("BattleHud");
+        bool hudWas=hud!=null&&hud.activeSelf;
+        if(hud!=null) hud.SetActive(false);
+        var kinds=new string[]{"swordsman","archer","knight","catapult","cavalry","firemage",
+                               "magicarcher","shadowknight","darkcavalry","darkcatapult",
+                               "worker","spy","medic","hero"};
+        var made=new System.Collections.Generic.List<Entity>();
+        int i=0;
+        foreach(var k in kinds){
+            var d=UnitDef.Get(k);
+            if(d==null){ Debug.Log("[TKDARK] no UnitDef for "+k); continue; }
+            var e=game.battle.SpawnUnit(1,d,new Vector3(-24f+(i%7)*8f,0f,46f));
+            i++;
+            if(e==null){ Debug.Log("[TKDARK] "+k+" NOT SPAWNED"); continue; }
+            e.hp=e.maxHp=100000f;
+            made.Add(e);
+        }
+        var octoD=game.battle.SpawnOcto(1);
+        if(octoD!=null){ octoD.hp=octoD.maxHp=100000f; made.Add(octoD); }
+        var dragonD=game.battle.SpawnDragon(1);
+        if(dragonD!=null) made.Add(dragonD);
+        yield return new WaitForSeconds(0.9f);
+        foreach(var e in made){
+            if(e==null||!e.Alive) continue;
+            e.holdPosition=true; e.hasOrder=false; e.target=null;
+            yield return new WaitForSeconds(0.25f);
+            float size=CreatureSize(e.model);
+            Vector3 at=e.Pos+Vector3.up*Mathf.Max(0.9f,size*0.45f);
+            Vector3 dir=Vector3.forward;
+            Vector3 look;
+            game.camOverride=true;
+            game.camOverridePos=ClearCamSpot(at,dir,Mathf.Max(3.5f,size*2.4f),Mathf.Max(1.2f,size*0.9f),out look);
+            game.camOverrideLook=look;
+            yield return new WaitForSeconds(0.35f);
+            Debug.Log("[TKDARK] "+e.kind+" model="+(e.model!=null?e.model.name:"-")+
+                      " size="+size.ToString("F2")+"m");
+            Capture("dk-"+e.kind+"-close");
+            game.camOverride=false;
+            game.SnapCamForTest(1.0f,e.Pos.x,e.Pos.z);
+            yield return new WaitForSeconds(0.3f);
+            Capture("dk-"+e.kind+"-cam");
+        }
+        for(int j=0;j<made.Count;j++) if(made[j]!=null&&made[j].Alive) game.battle.ForceKill(made[j]);
+        game.camOverride=false;
+        if(hud!=null) hud.SetActive(hudWas);
+        Debug.Log("[TKDARK] dark unit sheet done: "+made.Count+" units");
+    }
+
     // ===== gameplay-camera shots of the buildings and creatures the art handoff names =====
     // Same camera the player uses (SnapCamForTest drives the real gameplay camera), so a frame
     // here is what the player sees, not a framed studio shot (Kesho via main, 2026-12-29).
@@ -5820,6 +5874,8 @@ Capture("05-battle-mid");
         }
         yield return CreaturePortraits();
         yield return GameplayShots();
+        yield return DarkUnitSheet();
+
         // v2.2 movement audit: ship bow-first, deer head-first, no unit jumps
         var auditShip=game.battle.SpawnShip(0);
         yield return new WaitForSeconds(1.2f);
