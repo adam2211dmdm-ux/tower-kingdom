@@ -5355,13 +5355,23 @@ public class GameBootstrap : MonoBehaviour
         UiFactory.Label(root.transform,Loc.T("credits.title"),52,UiFactory.Gold,new Vector2(.5f,1),new Vector2(0,-196),new Vector2(500,80));
         var panel=UiFactory.PanelImg(root.transform,"Panel",new Vector2(.5f,.5f),new Vector2(0,-16),new Vector2(1100,560),UiFactory.Panel);
         UiFactory.Label(panel.transform,Loc.T("credits.sound"),34,UiFactory.Gold,new Vector2(.5f,.5f),new Vector2(0,224),new Vector2(1000,52));
+        // CC BY asks for five things and this prints all five per row (Kesho, 2026-12-29): the
+        // title, the author, the source page, the licence itself, and what was changed. The English
+        // line is the licence's own form; the Arabic label under it is a plain translation, and
+        // both sit on one line so the screen stays readable on a phone.
         string body="";
-        foreach(var d in AudioCatalog.All)
-            if(d.attributionOnScreen && d.credit!=null && d.credit.Length>0)
-                body+=d.credit+" - "+d.licence+"\n"+d.sourceUrl+"\n\n";
-        UiFactory.Label(panel.transform,body.TrimEnd(),26,Color.white,new Vector2(.5f,.5f),new Vector2(0,20),new Vector2(1020,340));
+        foreach(var d in AudioCatalog.All){
+            if(!d.attributionOnScreen || d.credit==null || d.credit.Length==0) continue;
+            if(d.work!=null && d.work.Length>0) body+=d.work+"\n";
+            body+=d.credit+" - "+d.licence+"\n";
+            if(d.sourceUrl!=null && d.sourceUrl.Length>0) body+="المصدر / Source: "+d.sourceUrl+"\n";
+            if(d.licenceUrl!=null && d.licenceUrl.Length>0) body+="الرخصة / Licence: "+d.licenceUrl+"\n";
+            if(d.changes!=null && d.changes.Length>0) body+="التغيير / Changes: "+d.changes+"\n";
+            body+="\n";
+        }
+        UiFactory.Label(panel.transform,body.TrimEnd(),26,Color.white,new Vector2(.5f,.5f),new Vector2(0,30),new Vector2(1020,380));
         UiFactory.MakeButton(panel.transform,Loc.T("ui.back_home"),30,UiFactory.Gold,UiFactory.Navy,
-            new Vector2(.5f,.5f),new Vector2(0,-216),new Vector2(380,96),
+            new Vector2(.5f,.5f),new Vector2(0,-240),new Vector2(380,96),
             ()=>{ AudioManager.PlayId("ui_click"); ShowScreen("home"); });
         BottomNav(root.transform,"home");
         root.SetActive(false);

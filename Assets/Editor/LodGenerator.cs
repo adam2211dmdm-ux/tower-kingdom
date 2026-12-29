@@ -19,6 +19,19 @@ public static class LodGenerator
     // model's own bounding box, so a 30 m castle and a 2 m soldier are decimated to the same
     // visual density rather than to the same absolute grid.
     static readonly float[] CellRatio = { 0.012f, 0.035f };
+    // A boulder is not a canopy (Kesho 2026-12-29: "the rocks look like blocks"). A tree has
+    // thousands of leaves whose individual loss is invisible, so 0.012/0.035 is right for it. A
+    // rock is a handful of large flat facets: at the same cell size the facet edges collapse and
+    // what is left is a cube. Rocks, cliffs and boulders get a cell about half as coarse, which
+    // keeps the silhouette and the facet breaks for roughly twice the triangles of the default -
+    // still a small number for a 11,540-triangle source.
+    static readonly float[] RockCellRatio = { 0.006f, 0.016f };
+    static float[] RatiosFor(string stem)
+    {
+        string s = stem.ToLowerInvariant();
+        if (s.Contains("rock") || s.Contains("cliff") || s.Contains("boulder")) return RockCellRatio;
+        return CellRatio;
+    }
 
     [MenuItem("Tower Kingdom/Generate LOD meshes")]
     public static void GenerateAll()
@@ -47,10 +60,11 @@ public static class LodGenerator
                 if (mf.sharedMesh.subMeshCount != 1) { skippedMulti++; continue; }
                 if (mf.sharedMesh.vertexCount < 200) continue;   // nothing worth cutting
                 meshes++;
-                for (int lvl = 0; lvl < CellRatio.Length; lvl++)
+                var ratios = RatiosFor(stem);
+                for (int lvl = 0; lvl < ratios.Length; lvl++)
                 {
                     string outPath = OutDir + "/" + stem + (mf.name == stem ? "" : "_" + mf.name) + "_LOD" + (lvl + 1) + ".asset";
-                    var m = Simplify(mf.sharedMesh, CellRatio[lvl]);
+                    var m = Simplify(mf.sharedMesh, ratios[lvl]);
                     if (m == null) continue;
                     var prev = AssetDatabase.LoadAssetAtPath<Mesh>(outPath);
                     if (prev != null) AssetDatabase.DeleteAsset(outPath);

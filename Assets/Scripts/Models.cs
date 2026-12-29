@@ -207,6 +207,21 @@ public static class Models
     // LOD0 and LOD1 and leaves LOD2 frozen (Kesho, 2026-12-29)
     public class LodChild : MonoBehaviour { public int level; }
     static readonly HashSet<string> lodReported = new HashSet<string>();
+    // Screen-height thresholds, and the scenery set gets its own (Kesho 2026-12-29: the rocks look
+    // like blocks). A building fills the frame up close, so 55% / 18% / 6% is right for it: at the
+    // play camera the lower level is the one on screen and nobody can tell. Scenery is the opposite
+    // case - a 0.5 to 1.5 m rock at the play camera is a few percent of screen height, so under the
+    // building thresholds it draws LOD2 permanently, which is the block Kesho is looking at. Rocks,
+    // cliffs and bushes keep LOD0 down to 22% and LOD1 to 7%, so inside the play area they draw
+    // their own geometry. Trees keep the building thresholds on purpose: 85 of them at full detail
+    // is the budget, and a canopy loses nothing visible when it decimates.
+    static void LodThresholds(string stem, out float t0, out float t1)
+    {
+        string s = (stem ?? "").ToLowerInvariant();
+        bool scenery = s.Contains("rock") || s.Contains("cliff") || s.Contains("boulder") || s.Contains("bush");
+        t0 = scenery ? 0.22f : 0.55f;
+        t1 = scenery ? 0.07f : 0.18f;
+    }
     // Kit models ship one mesh. The editor step (LodGenerator) writes decimated LOD1/LOD2 meshes
     // for them under Resources/ModelsGenerated; this builds the same three-level LODGroup from
     // those meshes by cloning each renderer with the lighter mesh (Kesho, 2026-12-29).
@@ -236,13 +251,14 @@ public static class Models
         var lg=go.GetComponent<LODGroup>();
         if(lg==null) lg=go.AddComponent<LODGroup>();
         var lods=new LOD[levels.Count];
-        for(int i=0;i<levels.Count;i++) lods[i]=new LOD(i==0?0.55f:i==1?0.18f:0.06f,levels[i]);
+        float t0,t1; LodThresholds(stem,out t0,out t1);
+        for(int i=0;i<levels.Count;i++) lods[i]=new LOD(i==0?t0:i==1?t1:0.06f,levels[i]);
         lg.SetLODs(lods);
         lg.RecalculateBounds();
         if(lodReported.Add(stem+"#gen")){
             var sb=new System.Text.StringBuilder();
             for(int i=0;i<levels.Count;i++) sb.Append(" lod"+i+"="+levels[i].Length);
-            Debug.Log("[TKLOD] "+stem+" generated lods="+levels.Count+sb.ToString());
+            Debug.Log("[TKLOD] "+stem+" generated lods="+levels.Count+sb.ToString()+" thr="+t0.ToString("0.00")+"/"+t1.ToString("0.00"));
         }
         return levels.Count;
     }
@@ -305,15 +321,15 @@ public static class Models
         var lg=go.GetComponent<LODGroup>();
         if(lg==null) lg=go.AddComponent<LODGroup>();
         var lods=new LOD[levels.Count];
-        // 55% / 18% / 6% of screen height: a building fills the frame up close, and at the far
-        // end of the play camera the lower level is the one on screen
-        for(int i=0;i<levels.Count;i++) lods[i]=new LOD(i==0?0.55f:i==1?0.18f:0.06f,levels[i]);
+        // 55% / 18% / 6% of screen height for a building, 22% / 7% for scenery: see LodThresholds
+        float pt0,pt1; LodThresholds(stem,out pt0,out pt1);
+        for(int i=0;i<levels.Count;i++) lods[i]=new LOD(i==0?pt0:i==1?pt1:0.06f,levels[i]);
         lg.SetLODs(lods);
         lg.RecalculateBounds();
         if(lodReported.Add(name)){
             var sb=new System.Text.StringBuilder();
             for(int i=0;i<levels.Count;i++) sb.Append(" lod"+i+"="+levels[i].Length);
-            Debug.Log("[TKLOD] "+name+" lods="+levels.Count+sb.ToString());
+            Debug.Log("[TKLOD] "+name+" lods="+levels.Count+sb.ToString()+" thr="+pt0.ToString("0.00")+"/"+pt1.ToString("0.00"));
         }
         return levels.Count;
     }
@@ -759,6 +775,14 @@ public static class Models
         model.transform.localPosition+=new Vector3(0f,owner.position.y-b.min.y,0f);
         return k;
     }
+    // Catapult v4 first, v2 second. The v4 package names its files per LOD, so the name carries
+    // the _LOD0 suffix and AttachLods finds LOD1/LOD2 beside it; a build without cp_v4 falls back
+    // to the two v2 folders rather than to a bare folder name that loads nothing.
+    public static string CatapultModel(int team)
+    {
+        if(Resources.Load<GameObject>("Models/cp_v4/catapult-v4_LOD0")!=null) return "cp_v4/catapult-v4_LOD0";
+        return team==0?"ct_v2_blue/ct_v2":"ct_v2_red/ct_v2";
+    }
     public static string UnitModel(string kind, int civ=0)
     {
         // the human units are motion-captured now (Kesho 2026-12-29); the kit model stays
@@ -784,11 +808,12 @@ public static class Models
             // The old cavalry_blue/cavalry_dark files stay in Resources as the rider donors.
             case "cavalry": return "hr_v1/arabian-horse-30k_LOD0";
             case "medic": return civ==1?"medic_team_dark":"medic_team";
-            // catapult v2 (2026-12-28, Muse, Kesho approved). One FBX, authored in the blue team's
-            // cloth; the red copy is the same mesh in its own folder with the blue-named cloth
-            // files carrying the red art, so each side resolves its own colours with no code.
-            case "catapult": return "ct_v2_blue/ct_v2";
-            case "darkcatapult": return "ct_v2_red/ct_v2";
+            // catapult v4 (2026-12-29, Muse, Kesho approved): one model with three LODs in the
+            // package, shipped in BLUE team cloth with the Red pair beside it for the dark side
+            // (measured: TeamBanner mean RGB 53,69,129 blue, TeamBannerRed 86,39,39 red). The v2
+            // packages stay as the fallback, so a build that loses cp_v4 still has a catapult.
+            case "catapult": return CatapultModel(0);
+            case "darkcatapult": return CatapultModel(1);
             case "darkcavalry": return "hr_v1/arabian-horse-30k_LOD0";
             // dragon v4 (2026-12-29, Muse, Kesho approved): blue for the light civ, red for the
             // dark one, per-LOD files, front on the camera side like every other package

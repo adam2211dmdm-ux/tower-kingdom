@@ -54,6 +54,29 @@ Shader "TK/Terrain"
             float lum = dot(tex.rgb, float3(0.299, 0.587, 0.114));
             float3 darkCol = lum * _DarkScale * _DarkTint.rgb;
             float2 wp = IN.worldPos.xz;
+            float k = smoothstep(_RiverHalf - 3.2, _RiverHalf + 0.6, IN.worldPos.z);
+            // ---- light half: the machinery the dark half already has, at GRASS scale ----
+            // Kesho 2026-12-29: the light half was the baked albedo times a tint and nothing else,
+            // so it read as one flat green. This is detail riding ON TOP of the albedo (a
+            // multiply), so every painted path, dirt patch and edge in the bake stays exactly
+            // where it is; the noise only varies how bright and how green it is. Skipped where the
+            // pixel is fully dark half, which is the whole north bank - four noise samples that
+            // buy nothing there.
+            if (k < 0.999)
+            {
+                float clump = tkNoise(wp * 0.85 + 3.1) * 0.62 + tkNoise(wp * 2.30 + 11.7) * 0.38;
+                float drift = tkNoise(wp * 0.115 + 21.3);   // slow tonal drift across the field
+                float worn  = tkNoise(wp * 0.043 + 57.1);   // broad worn / grazed patches
+                float blade = tkNoise(wp * 4.60 + 9.9);     // fine grain at grass-blade scale
+                float lightDetail = lerp(0.90, 1.10, clump);
+                lightDetail *= lerp(0.94, 1.06, drift);
+                lightDetail *= lerp(0.88, 1.02, worn);
+                lightDetail *= lerp(0.95, 1.05, blade);
+                lightCol *= lightDetail;
+                // a little hue drift as well, so no patch is the same green as its neighbour
+                lightCol = lerp(lightCol, lightCol * float3(0.94, 1.07, 0.90),
+                                smoothstep(0.55, 0.85, clump) * 0.35);
+            }
             float scorch = tkNoise(wp * 0.055 + 7.3) * 0.65 + tkNoise(wp * 0.16) * 0.35;
             float ash = tkNoise(wp * 0.09 + 31.7);
             float crackN = tkNoise(wp * 0.42 + 13.1);
@@ -74,7 +97,7 @@ Shader "TK/Terrain"
             // the NORTH (charcoal) bank still showed green past the lip.
             // Blend now completes inside the channel (5.5..9.3, under
             // water/bank); north bank is fully charcoal, south unchanged.
-            float k = smoothstep(_RiverHalf - 3.2, _RiverHalf + 0.6, IN.worldPos.z);
+            // k is computed above, before the light-half detail, which is skipped where k is 1.
             o.Albedo = lerp(lightCol, darkCol, k);
             o.Metallic = _Metallic;
             o.Smoothness = _Glossiness;

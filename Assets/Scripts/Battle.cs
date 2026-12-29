@@ -815,6 +815,7 @@ public class BattleManager : MonoBehaviour
             AttachUnitAnimator(e,modelName,e.kind);
             if(mxRole!=null) MixamoWeapons.Dress(e.model,e.kind);
             TintTeam(e.model,e.team,e.kind);
+            if(e.kind=="darkcatapult") RedSheetsForDark(e.model);
         }
         e.fluid=null; e.animState=-1; WrapFluid(e); CacheRig(e);
         e.uanim=UnitAnimator.Attach(e); // the old model is gone: rebuild or drop the driver
@@ -3497,6 +3498,7 @@ public class BattleManager : MonoBehaviour
             AttachWeapon(model,def.kind);
             if(mxRole!=null) MixamoWeapons.Dress(model,def.kind); // the swordsman's sword and shield
             TintTeam(model,team,def.kind);
+            if(def.kind=="darkcatapult") RedSheetsForDark(model);
             // v2.4: shadow-knight shield sphere REMOVED — on Adam's phone it
             // rendered as opaque purple balls hiding the models on the bridge.
             // The 35% damage reduction stays (see Damage()).
@@ -3706,7 +3708,38 @@ public class BattleManager : MonoBehaviour
     }
 
     static bool IsCavalry(string k){ return k=="cavalry"||k=="darkcavalry"; }
-    static bool IsTank(string k){ return k=="knight"||k=="shadowknight"||k=="hero"||k=="octo"; }
+    // Catapult v4 ships the BLUE team cloth and the Red pair beside it (measured: TeamBanner mean
+    // RGB 53,69,129, TeamBannerRed 86,39,39), so the dark side takes the red sheets. BlueBanner's
+    // rule does not match these names - they are "teambanner"/"teamcloth", not "bannerred"/
+    // "teamred" - and it must not, because it would repaint the player's blue catapult. Matched on
+    // the normalised texture name so the separators in a file name cannot break it.
+    static void RedSheetsForDark(GameObject model)
+    {
+        if(model==null) return;
+        var banner=Resources.Load<Texture2D>("Models/cp_v4/textures/TeamBannerRed");
+        var cloth=Resources.Load<Texture2D>("Models/cp_v4/textures/TeamClothRed");
+        if(banner==null&&cloth==null){
+            Debug.LogWarning("[TKCT] no red sheets for the dark catapult - it keeps the blue ones");
+            return;
+        }
+        int swapped=0;
+        foreach(var r in model.GetComponentsInChildren<MeshRenderer>(true)){
+            if(r==null) continue;
+            var mats=r.sharedMaterials; bool changed=false;
+            for(int i=0;i<mats.Length;i++){
+                var m=mats[i]; if(m==null||m.mainTexture==null) continue;
+                string tn=System.Text.RegularExpressions.Regex.Replace(
+                    m.mainTexture.name.ToLowerInvariant(),"[^a-z0-9]","");
+                Texture2D to=null;
+                if(tn=="teambanner") to=banner;
+                else if(tn=="teamcloth") to=cloth;
+                if(to==null) continue;
+                var nm=new Material(m); nm.mainTexture=to; mats[i]=nm; changed=true; swapped++;
+            }
+            if(changed) r.sharedMaterials=mats;
+        }
+        Debug.Log("[TKCT] dark catapult red sheets swapped="+swapped);
+    }    static bool IsTank(string k){ return k=="knight"||k=="shadowknight"||k=="hero"||k=="octo"; }
     // ---- target search: spatial hash + refresh interval (2026-12-29) ----
     // Before: every unit scanned the whole entity list every frame, and for every candidate it
     // scanned the whole list AGAIN to find the team's princess. At 60 units that is up to 3,600
@@ -5299,6 +5332,8 @@ public class BattleManager : MonoBehaviour
 
     void FireProjectile(Entity from,Entity to,float dmg)
     {
+        // the catapult's throw arm swings as the shot leaves (Kesho, 2026-12-29)
+        if(from!=null&&(from.kind=="catapult"||from.kind=="darkcatapult")&&from.idle!=null) from.idle.ThrowPulse();
         var go=new GameObject("Projectile");
         go.transform.SetParent(world,false);
         Vector3 start=from.Pos+Vector3.up*(from.isUnit?1.35f:2.6f);

@@ -59,6 +59,31 @@ public class BuildingIdle : MonoBehaviour
     // banner and lantern still move, only the wheels stop.
     public bool motionGate = true;
 
+    // The catapult's throw arm is HELD at idle (the Hold list below) and swings when the machine
+    // fires. Nothing drove it before: the hold comment said "holds at idle, moves on fire" and no
+    // code moved it on fire, so the arm stood still through every shot (Kesho 2026-12-29: a
+    // catapult whose arm does not move while it throws is wrong). ThrowPulse() runs a 0.7 s
+    // swing - wind back, release past rest, settle - and the catapult fires every 4.2 s, so the
+    // arm is always back at rest before the next shot. The hinge is X: the arm's own mesh lies in
+    // the YZ plane (measured on catapult-v4_LOD0: 0.9 wide in X, 1.9 in Y, 1.9 in Z), so X is the
+    // only axis that swings it rather than spinning it like a propeller.
+    Transform[] throwArms;
+    Quaternion[] throwArmsBase;
+    Vector3 throwArmAxis = Vector3.right;
+    float throwT = -1f;
+    public const float ThrowDuration = 0.7f;
+    public bool HasThrowArm { get { return throwArms != null && throwArms.Length > 0; } }
+    public float ThrowArmAngle { get { return throwT < 0f ? 0f : ThrowAngle(throwT / ThrowDuration); } }
+    static float ThrowAngle(float p)
+    {
+        if (p <= 0f) return 0f;
+        if (p >= 1f) return 0f;
+        if (p < 0.18f) return -10f * (p / 0.18f);                                   // wind back
+        if (p < 0.40f) return Mathf.Lerp(-10f, 58f, (p - 0.18f) / 0.22f);           // release
+        return Mathf.Lerp(58f, 0f, Mathf.SmoothStep(0f, 1f, (p - 0.40f) / 0.60f));  // settle
+    }
+    public void ThrowPulse() { if (throwArms != null && throwArms.Length > 0) throwT = 0f; }
+
     // Proof surface: what the driver decided for this building, part by part - mode, amplitude,
     // period, phase. The run log carries it, so the spec reconciliation can be read off a build
     // instead of argued from a diff. Also lets the proof check that a part the spec says must hold
@@ -520,6 +545,18 @@ public class BuildingIdle : MonoBehaviour
             });
         }
         parts = list.Count > 0 ? list.ToArray() : null;
+        // the throw arm is held, so it never became a Part: keep its transforms and rest pose here
+        var arms = new List<Transform>(); var armBases = new List<Quaternion>();
+        foreach (var tr3 in e.model.GetComponentsInChildren<Transform>(true))
+        {
+            string ln3 = Normalize(tr3.name.ToLowerInvariant());
+            if (ln3 != "anim_sway_throwarm" && ln3 != "throw_arm") continue;
+            var lc3 = tr3.GetComponent<Models.LodChild>();
+            if (lc3 != null && lc3.level >= 2) continue;   // LOD2 is never on screen at arm scale
+            arms.Add(tr3); armBases.Add(tr3.localRotation);
+        }
+        throwArms = arms.Count > 0 ? arms.ToArray() : null;
+        throwArmsBase = armBases.Count > 0 ? armBases.ToArray() : null;
         // GetInstanceID is obsolete-as-error in this Unity build (CS0619, run 11), and the
         // numbers only have to differ per instance: a counter does that without an API that
         // keeps being replaced.
@@ -542,6 +579,18 @@ public class BuildingIdle : MonoBehaviour
 
     void Update()
     {
+        // the throw arm runs every frame: it is a 0.7 s event and the parity skip below would
+        // make it stutter
+        if (throwT >= 0f)
+        {
+            throwT += Time.deltaTime;
+            float a = ThrowAngle(throwT / ThrowDuration);
+            if (throwArms != null && throwArmsBase != null)
+                for (int i = 0; i < throwArms.Length; i++)
+                    if (throwArms[i] != null)
+                        throwArms[i].localRotation = throwArmsBase[i] * Quaternion.AngleAxis(a, throwArmAxis);
+            if (throwT >= ThrowDuration) throwT = -1f;
+        }
         if (parts == null || parts.Length == 0) return;
         if (((Time.frameCount + parity) & 1) != 0) return;   // every other frame, offset per instance
         float t = Time.time + seed;

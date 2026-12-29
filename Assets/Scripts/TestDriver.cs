@@ -6020,6 +6020,54 @@ Capture("05-battle-mid");
                 Capture("19-ships-gameplay");
                 game.camOverride=false;
             }
+            // ===== ground, rocks and the two catapults (Kesho, 2026-12-29) =====
+            {
+                // the light half's own detail, from the play camera
+                game.SnapCamForTest(1.0f, 0f, -30f);
+                yield return new WaitForSeconds(0.5f);
+                Capture("20-ground-light");
+                // the dark half, same camera, other side of the river
+                game.SnapCamForTest(1.0f, 0f, 34f);
+                yield return new WaitForSeconds(0.5f);
+                Capture("20-ground-dark");
+                // both banks in ONE frame (Kesho, 2026-12-29): the light and the dark treatment
+                // side by side, so they are judged against each other and not as two brightnesses
+                game.SnapCamForTest(1.55f, 0f, 2f);
+                yield return new WaitForSeconds(0.5f);
+                Capture("20-ground-seam");
+                // the rock ring from inside the play area: scenery now keeps LOD0 to 22% of screen
+                // height, so the boulders near the camera should draw their own facets
+                game.SnapCamForTest(0.55f, 0f, BattleManager.MapHalfZ - 16f);
+                yield return new WaitForSeconds(0.5f);
+                Capture("20-rocks");
+                // both catapults side by side: the team sheets must differ, and the arm must swing
+                var cBlue = game.battle.SpawnUnit(0, UnitDef.Get("catapult"), new Vector3(-3.2f, 0f, -52f));
+                var cRed  = game.battle.SpawnUnit(1, UnitDef.Get("darkcatapult"), new Vector3(3.2f, 0f, -52f));
+                if (cBlue != null) { cBlue.holdPosition = true; cBlue.target = null; cBlue.transform.rotation = Quaternion.LookRotation(Vector3.forward); }
+                if (cRed  != null) { cRed.holdPosition  = true; cRed.target  = null; cRed.transform.rotation  = Quaternion.LookRotation(Vector3.forward); }
+                yield return new WaitForSeconds(0.5f);
+                string bm1 = cBlue != null && cBlue.model != null ? cBlue.model.name : "-";
+                string rm1 = cRed  != null && cRed.model  != null ? cRed.model.name  : "-";
+                bool bArm = cBlue != null && cBlue.idle != null && cBlue.idle.HasThrowArm;
+                bool rArm = cRed  != null && cRed.idle  != null && cRed.idle.HasThrowArm;
+                Debug.Log("[TKCT] blue=" + bm1 + " arm=" + bArm + " red=" + rm1 + " arm=" + rArm);
+                game.SnapCamForTest(0.45f, -0.2f, -52f);
+                yield return new WaitForSeconds(0.4f);
+                Capture("20-catapult-both");
+                // fire one pulse and catch the arm past rest: the swing is 0.7 s, so 0.25 s in is
+                // the release, and 0.85 s later it must be back at rest
+                if (bArm)
+                {
+                    cBlue.idle.ThrowPulse();
+                    yield return new WaitForSeconds(0.25f);
+                    Debug.Log("[TKCT] arm angle at 0.25 s = " + cBlue.idle.ThrowArmAngle.ToString("0.0") + " deg");
+                    Capture("20-catapult-arm");
+                    yield return new WaitForSeconds(0.7f);
+                    Debug.Log("[TKCT] arm angle after the pulse = " + cBlue.idle.ThrowArmAngle.ToString("0.0") + " deg");
+                }
+                else Debug.Log("[TKCT] no throw arm found on the blue catapult");
+                game.camOverride = false;
+            }
             // ===== building scale (field pass, Kesho, 2026-12-29) =====
             // The game does NOT normalise a model to its target height: Models.Spawn sets
             // localScale = one * (target / raw) (Models.cs:194, GameBootstrap.cs:6733), where raw is
