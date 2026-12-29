@@ -3830,8 +3830,15 @@ public class TestDriver : MonoBehaviour
                 // remove it, so every model capture in this run and every run before it has been a
                 // photograph of a scaffold with the model underneath it. Close it explicitly, the
                 // same way a finished build does (Kesho, 2026-12-29).
+                bool hadSite=me.buildSite!=null;
+                bool modelWasActive=me.model!=null&&me.model.activeSelf;
                 if(me.buildSite!=null){ me.buildSite.Close(); me.buildSite=null; }
                 yield return new WaitForSeconds(0.35f);
+                // every capture from run 26 to run 38 was a photograph of the construction scaffold
+                // with the model switched off underneath it, so the state is stated per model now
+                Debug.Log("[TKMODEL] "+mk[mi]+" build site at capture: hadSite="+hadSite+
+                          " modelActiveBefore="+modelWasActive+
+                          " modelActiveAfter="+(me.model!=null&&me.model.activeSelf));
                 Bounds? mb=null; int rends=0; var mats=new List<string>();
                 // the MODEL only: the entity also carries its info label and health bar, which
                 // float above the building and are not part of the asset. Run 26 measured them
