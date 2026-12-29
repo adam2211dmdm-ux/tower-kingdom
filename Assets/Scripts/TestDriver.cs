@@ -2736,7 +2736,7 @@ public class TestDriver : MonoBehaviour
         // view that decides the question. No chosen angle, no detail screen.
         {
             string[] yawKinds={"farm","knighthall","cookhouse","forge","port","waterworks",
-                               "goldmine","sawmill","goldstore","fishery","gate"};
+                               "goldmine","sawmill","goldstore","fishery","gate","archery"};
             Entity yawKing=null;
             foreach(var e in game.battle.entities) if(e!=null&&e.kind=="king"&&e.team==0){ yawKing=e; break; }
             Vector3 yawC=yawKing!=null?yawKing.Pos:new Vector3(0f,0f,-71f);

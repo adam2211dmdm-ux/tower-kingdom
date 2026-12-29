@@ -537,7 +537,11 @@ public static class Models
         switch(kind){
             case "dragonroost": return "dragon_roost_"+c;
             case "barracks": return "building_barracks_"+c;
-            case "archery":  return "building_archeryrange_"+c;
+            // archery range v3 (2026-12-29, Muse, Kesho approved): per-LOD files, and the team
+            // colour lives inside banner_archery.png and red_cloth.png, so each side keeps its own
+            // folder and its own copy of the textures. The name carries the _LOD0 suffix - a bare
+            // folder name loads nothing and the entity falls back to its label.
+            case "archery":  return "ar_v3/"+c+"/archery-v3-"+c+"_LOD0";
             // knighthall v5 (2026-12-28, Muse, Kesho approved): one model for both sides, authored
             // in metres (8.00 x 7.06 x 8.05), team colour on the TeamBanner material only.
             case "knighthall": return "kh_v5/kh_v5";
