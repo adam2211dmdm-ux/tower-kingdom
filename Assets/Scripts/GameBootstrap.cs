@@ -5501,9 +5501,10 @@ public class GameBootstrap : MonoBehaviour
         chestL.name="ResultChest";
         UiFactory.MakeButton(panel.transform,Loc.T("res.again"),40,UiFactory.Gold,UiFactory.Navy,
             new Vector2(.5f,.5f),new Vector2(0,-96),new Vector2(420,120),()=>StartBattle());
-        UiFactory.MakeButton(panel.transform,Loc.T("ui.home"),36,UiFactory.Blue,Color.white,
+        var homeBtn=UiFactory.MakeButton(panel.transform,Loc.T("ui.home"),36,UiFactory.Blue,Color.white,
             new Vector2(.5f,.5f),new Vector2(0,-244),new Vector2(420,104),
             ()=>{ BuildArena(null); ShowScreen("home"); });
+        homeBtn.gameObject.name="ResultHomeButton";   // the proof taps it like a player
         root.SetActive(false);
         return root;
     }

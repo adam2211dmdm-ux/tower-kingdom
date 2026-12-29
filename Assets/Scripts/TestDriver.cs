@@ -6532,6 +6532,27 @@ Capture("05-battle-mid");
         yield return new WaitForSeconds(2.2f);
         Check("result screen", game.CurrentScreen=="result");
         Capture("08-result");
+        // the chest the match earned (Kesho, 2026-12-29): back to the main screen, where the
+        // approved opening plays once. The capture is taken at the burst peak and again as the
+        // coins fall, and the [TKCHEST] lines in this log are what prove the clip and the payment.
+        {
+            bool chestPend=TKChest.Pending;
+            Debug.Log("[TKCHEST] proof pending="+chestPend+" tier="+TKChest.Tier+" cups="+TKChest.Cups+
+                      " coins="+TKChest.Coins+" gems="+TKChest.Gems+" pieces="+TKChest.Pieces);
+            var homeBtn=GameObject.Find("ResultHomeButton");
+            if(homeBtn!=null){
+                homeBtn.GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+                yield return new WaitForSeconds(0.30f);
+                Capture("30-chest-open-burst");
+                Check("chest reveal opened on the home screen (pending="+chestPend+
+                      " busy="+game.ChestRevealBusy+" tier="+TKChest.Tier+")",
+                    chestPend&&game.ChestRevealBusy);
+                yield return new WaitForSeconds(0.55f);
+                Capture("30-chest-open-coins");
+                yield return new WaitForSeconds(1.6f);
+                Check("chest paid into the account (pending now="+TKChest.Pending+")", !TKChest.Pending);
+            } else Debug.LogError("[TKCHEST] proof: no ResultHomeButton on the result screen, the reveal was not driven");
+        }
         // 7) clear progress: it asks first, then it really wipes
         {
             TKSettingsScreen.Show();
