@@ -349,7 +349,12 @@ public class TKUnitChecks : MonoBehaviour
                     + " reason=" + bm.BlockedReason(at, e.team)
                     + " destCell=" + bm.BlockedReason(d, e.team)
                     + " alive=" + e.Alive + " hp=" + e.hp.ToString("0")
-                    + " t=" + t.ToString("0.0") + "s]");
+                    + " t=" + t.ToString("0.0") + "s"
+                    + " leader=" + e.isLeader + " slot=" + e.slot + " bat=" + e.battalionId
+                    + " joining=" + e.joining + " slotPos=" + e.hasSlotPos
+                    + " order=" + e.hasOrder + " orderPos=" + e.orderPos.x.ToString("0.0") + "," + e.orderPos.z.ToString("0.0")
+                    + " vel=" + e.vel.magnitude.ToString("0.00") + " speed=" + e.speed.ToString("0.00")
+                    + " speedMul=" + bm.speedMul.ToString("0.0") + "]");
             }
             RemoveTestUnit(bm, e);
         }
