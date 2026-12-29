@@ -5971,6 +5971,34 @@ Capture("05-battle-mid");
                     game.camOverride=false;
                 } else Debug.Log("[TKSHIP] SpawnShip returned null (supply gate) - ship captures skipped");
             }
+            // ===== building scale (field pass, Kesho, 2026-12-29) =====
+            // The game does NOT normalise a model to its target height: Models.Spawn sets
+            // localScale = one * (target / raw) (Models.cs:194, GameBootstrap.cs:6733), where raw is
+            // a hard-coded table number. So the only honest answer to "how tall is it in game" is a
+            // measured bounds height beside the target the code asked for. One line per building.
+            {
+                int offTarget=0, seen=0;
+                foreach(var be in game.battle.entities){
+                    if(be==null||be.isUnit||be.model==null||!be.Alive) continue;
+                    int bcivB=be.team==0?game.playerCiv:1-game.playerCiv;
+                    var brs=be.model.GetComponentsInChildren<Renderer>(true);
+                    if(brs.Length==0) continue;
+                    var bb=brs[0].bounds;
+                    for(int ri=1;ri<brs.Length;ri++) if(brs[ri]!=null) bb.Encapsulate(brs[ri].bounds);
+                    float tgt=GameBootstrap.BuildingTargetHeight(be.kind);
+                    float raw=GameBootstrap.BuildingRawHeight(be.kind,bcivB);
+                    float sc=GameBootstrap.BuildingScale(be.kind,bcivB);
+                    float ratio=tgt>0.01f?bb.size.y/tgt:0f;
+                    seen++;
+                    if(Mathf.Abs(ratio-1f)>0.12f) offTarget++;
+                    Debug.Log("[TKSCALE] kind="+be.kind+" civ="+(bcivB==1?"dark":"light")+
+                              " target="+tgt.ToString("0.00")+" raw="+raw.ToString("0.00")+
+                              " x="+sc.ToString("0.000")+" measuredH="+bb.size.y.ToString("0.00")+
+                              " ratio="+ratio.ToString("0.00")+
+                              " W="+bb.size.x.ToString("0.00")+" D="+bb.size.z.ToString("0.00"));
+                }
+                Debug.Log("[TKSCALE] "+seen+" buildings measured, "+offTarget+" off their target height by more than 12%");
+            }
         }
         // ===== cookhouse: which prefab it actually loads (Kesho, 2026-12-29) =====
         {
