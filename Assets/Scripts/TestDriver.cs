@@ -5886,6 +5886,67 @@ Capture("05-battle-mid");
                     game.camOverride=false;
                 } else Debug.Log("[TKSTORE] no player elixir store in the scene - capture skipped");
             }
+            // ===== ships (Kesho, 2026-12-29): at rest, under way with the wake, firing the cannon,
+            // and one in the bridge lane so the pier question is answered by a picture as well as a
+            // number. The pier result is logged, NOT turned into a Check: it is a known open todo,
+            // and a failing check here would paint the whole run red for a defect already tracked.
+            {
+                var ship=game.battle.SpawnShip(0);
+                if(ship!=null){
+                    ship.hp=ship.maxHp=100000f;
+                    float hullMinY=999f;
+                    if(ship.model!=null)
+                        foreach(var r in ship.model.GetComponentsInChildren<Renderer>(true))
+                            if(r!=null) hullMinY=Mathf.Min(hullMinY,r.bounds.min.y);
+                    Debug.Log("[TKSHIP] model="+(ship.model!=null?ship.model.name:"-")+
+                              " hullBottomY="+hullMinY.ToString("0.00")+
+                              " riverSurfaceY="+BattleManager.RiverWaterY.ToString("0.00")+
+                              " hullBelowSurface="+(BattleManager.RiverWaterY-hullMinY).ToString("0.00")+" m"+
+                              " speed="+ship.speed.ToString("0.00")+" range="+ship.range.ToString("0.0"));
+                    float sailSpeed=ship.speed;
+                    ship.speed=0f;
+                    game.SnapCamForTest(0.42f,ship.Pos.x,ship.Pos.z);
+                    yield return new WaitForSeconds(0.5f);
+                    Capture("18-ship-rest");
+                    ship.speed=sailSpeed;
+                    yield return new WaitForSeconds(0.8f);
+                    Capture("18-ship-underway");
+                    Debug.Log("[TKSHIP] under way: moved="+Vector3.Distance(ship.Pos,new Vector3(ship.team==0?-16f:16f,0f,0f)).ToString("0.00")+
+                              " m, y="+ship.Pos.y.ToString("0.00")+" atSea="+ship.atSea);
+                    // cannon: a foe inside the ship's own range
+                    var foeS=game.battle.SpawnUnit(1,UnitDef.Get("swordsman"),ship.Pos+new Vector3(0f,0f,4f));
+                    if(foeS!=null){ foeS.hp=foeS.maxHp=100000f; foeS.holdPosition=true; }
+                    float foeHpBefore=foeS!=null?foeS.hp:0f;
+                    yield return new WaitForSeconds(1.6f);
+                    Capture("18-ship-cannon");
+                    Debug.Log("[TKSHIP] cannon: foe hp "+foeHpBefore.ToString("0")+" -> "+(foeS!=null?foeS.hp.ToString("0"):"-")+
+                              " (ship dmg "+ship.dmg.ToString("0")+", rate "+ship.rate.ToString("0.0")+" s)");
+                    if(foeS!=null) game.battle.ForceKill(foeS);
+                    // the bridge lane: lane z is ((|bat*3+team*5|%10)-4.5)*1.05, so bat=6 puts this
+                    // ship at 3.675 m, inside the pier plinth that spans 3.35 to 5.05 at x=+-33.75
+                    ship.battalionId=6; ship.speed=6f; ship.holdPosition=false; ship.target=null;
+                    ship.transform.position=new Vector3(BattleManager.BridgeX-7f,0.02f,3.675f);
+                    float minPier=999f; bool insidePier=false; bool shotTaken=false;
+                    for(int si=0;si<26;si++){
+                        yield return new WaitForSeconds(0.1f);
+                        float dx=Mathf.Abs(Mathf.Abs(ship.Pos.x)-BattleManager.BridgeX);
+                        float dz=Mathf.Abs(Mathf.Abs(ship.Pos.z)-4.2f);
+                        minPier=Mathf.Min(minPier,Mathf.Sqrt(dx*dx+dz*dz));
+                        if(dx<2.8f&&dz<0.85f){
+                            insidePier=true;
+                            if(!shotTaken){ shotTaken=true;
+                                game.SnapCamForTest(0.42f,BattleManager.BridgeX,3.675f);
+                                yield return null;
+                                Capture("18-ship-bridge");
+                            }
+                        }
+                    }
+                    Debug.Log("[TKSHIP] bridge lane: closest approach to a pier centre="+minPier.ToString("0.00")+
+                              " m, entered the pier footprint="+insidePier+
+                              " (plinth 5.6 x 1.7 m at z=+-4.2, top y=-0.15, water y="+BattleManager.RiverWaterY.ToString("0.00")+")");
+                    game.camOverride=false;
+                } else Debug.Log("[TKSHIP] SpawnShip returned null (supply gate) - ship captures skipped");
+            }
         }
         // ===== cookhouse: which prefab it actually loads (Kesho, 2026-12-29) =====
         {
