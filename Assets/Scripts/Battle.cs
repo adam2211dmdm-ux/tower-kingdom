@@ -1128,9 +1128,11 @@ public class BattleManager : MonoBehaviour
         // never appear. If the beast package is missing from the build the slot shows the
         // octopus body as a visible stand-in and says so - never the old creature (main,
         // 2026-12-29: the fallback must be a temporary size or colour, not the reaper).
+        // The Warrok model is not delivered yet (main, 2026-12-29), so the dark creature stands on a
+        // model that IS in the build and says so once. A missing asset must never hold up a build.
         bool beastInBuild=Resources.Load<GameObject>("Models/wb_v1/Warrok_dark_beast")!=null;
         if(dark&&!beastInBuild)
-            Debug.LogError("[TKBEAST] Models/wb_v1/Warrok_dark_beast is not in the build - the dark creature shows the octopus stand-in");
+            Debug.Log("[TKBEAST] Warrok is not in this build yet - the dark creature uses the octopus body");
         // the light octopus is a real body with the doc arms mounted on it (Kesho approved,
         // 2026-12-29), and its own colour so it never reads as the swordsman beside it
         // Kesho will not have the octopus read as the swordsman in another colour. The Castle
