@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using System.Collections.Generic;
 
 // Instinct 1897xx (Kesho): ONE cheap idle-motion system for every building and store, driven by
@@ -28,6 +28,7 @@ using System.Collections.Generic;
 public class BuildingIdle : MonoBehaviour
 {
     const int Roll = 0, Spin = 1, Slew = 2, Swing = 3, Hinge = 4, Sway = 5, Flap = 6, Glow = 7;
+    const int Bob = 8, Jump = 9;
     const int MaxParts = 32;      // the elixir mine alone ships 22
     const float TwoPi = Mathf.PI * 2f;
     static readonly int TexSt = Shader.PropertyToID("_MainTex_ST");
@@ -48,6 +49,7 @@ public class BuildingIdle : MonoBehaviour
     }
 
     Part[] parts;
+    public int PartCount { get { return parts != null ? parts.Length : 0; } }
     float seed;
     int parity;
 
@@ -92,6 +94,12 @@ public class BuildingIdle : MonoBehaviour
         scroll = false;
         for (int i = 0; i < Suffix.Length; i++)
             if (lower.Contains(Suffix[i])) return SuffixMode[i];
+        // Muse names a part Anim_<Verb>_<Part>, so when the part itself is not in the table the
+        // verb still says what it does. fishery v5 (2026-12-29) is what needs this: boats and a
+        // buoy bob, a fish jumps, and the nets, drying rack, hoist load and hanging fish sway.
+        if (lower.Contains("bob")) return Bob;
+        if (lower.Contains("jump")) return Jump;
+        if (lower.Contains("sway")) return Sway;
         return -1;
     }
 
@@ -169,6 +177,14 @@ public class BuildingIdle : MonoBehaviour
             int mode = isAnim ? ModeForAnim(lower, out scroll) : ModeForWord(lower, out scroll);
             if (mode < 0) continue;
 
+            // A part that lives inside another driven part would be moved twice, because the
+            // parent already carries it. Skipped so a nested piece (a lantern's glass, a boat's
+            // own fittings) cannot drift away from what it belongs to.
+            bool nested = false;
+            for (var pt = tr.parent; pt != null && pt != e.model.transform; pt = pt.parent)
+                for (int q = 0; q < list.Count; q++) if (list[q].t == pt) { nested = true; break; }
+            if (nested) continue;
+
             if (mode == Glow)
             {
                 var r = tr.GetComponent<Renderer>();
@@ -210,6 +226,10 @@ public class BuildingIdle : MonoBehaviour
                     axis = Vector3.right; amp = 5f; freq = 0.22f; break; // banner from the rod
                 case Flap:
                     axis = Vector3.forward; amp = 11f; freq = 0.55f; break; // flag
+                case Bob:
+                    axis = Vector3.up; amp = 0.035f; freq = 0.30f; break;   // a boat or buoy on the water
+                case Jump:
+                    axis = Vector3.up; amp = 0.24f; freq = 0.18f; break;    // a fish out of the pond
                 default: // Roll
                     axis = Vector3.forward; amp = 0.28f; freq = 0.10f; break; // cart along its track
             }
@@ -261,6 +281,16 @@ public class BuildingIdle : MonoBehaviour
                 case Roll:
                     p.t.localPosition = p.basePos + p.axis * (s * p.amp);
                     break;
+                case Bob:
+                    p.t.localPosition = p.basePos + Vector3.up * (s * p.amp);
+                    break;
+                case Jump:
+                {
+                    // one hop per cycle rather than a sine: a fish leaves the water and falls back
+                    float j = Mathf.Max(0f, s);
+                    p.t.localPosition = p.basePos + Vector3.up * (j * j * p.amp);
+                    break;
+                }
                 case Glow:
                     if (p.r == null) break;
                     if (p.scroll)

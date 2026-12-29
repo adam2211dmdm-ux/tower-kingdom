@@ -6614,7 +6614,12 @@ public class GameBootstrap : MonoBehaviour
         switch(kind){
             case "wall": return 3.4f; // Instinct 186578: merlon top; walk 2.30, parapet 2.80
             case "goldstore": case "goldmine": case "meatstore": return 6f;
-            case "farm": case "fishery": case "hunterhut": case "sawmill": return 7.5f;
+            case "farm": case "hunterhut": case "sawmill": return 7.5f;
+            // Kesho 2026-12-29: fishery v5 stands at its own authored size (raw = target, so
+            // the scale is 1.0). It is a fish farm, not the house it replaced, and Muse built
+            // it to the code rect - scaling it to the old 7.5 m target would push the ponds
+            // 1.65x past the rect everything is placed and pathed against.
+            case "fishery": return 4.54f;
             // Kesho 2026-12-29: the port stands at its own authored size. Its raw height below is
             // the measured 9.38 m (21.71 m in game at the old 2.315x multiplier), so target = raw
             // puts the scale at 1.0 and the multiplier stops being an opinion about the asset.
@@ -6653,7 +6658,8 @@ public class GameBootstrap : MonoBehaviour
             case "goldmine": return 6.40f;   // goldmine v2, authored in metres: 6.40 to the peak
             case "meatstore": return 1.8404f;
              case "waterworks": return 7.96f;   // waterworks v3, authored in metres // Blender said 1.561 (blades)
-            case "fishery": return 1.9705f;
+            case "fishery": return 4.54f;   // fishery v5, authored in metres: 4.44 to the flag
+                                            // finial, 4.54 with the pilings 10 cm below ground
             case "farm": return 7.52f;     // farm v5, authored in metres: 7.52 full height
             case "dragonroost": return 7.3036f;
             case "wall": return 3.4f; // rebuilt segment authored at world size, scale 1

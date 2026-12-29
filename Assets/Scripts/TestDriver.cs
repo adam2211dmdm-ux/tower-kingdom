@@ -2660,6 +2660,36 @@ public class TestDriver : MonoBehaviour
                 if(gtU!=null) game.battle.ForceKill(gtU);
                 game.camOverride=false;
             }
+            // fishery v5 (2026-12-29): the fish farm that replaces the house model, with its 19
+            // Anim_ parts driven by BuildingIdle (boats bob, a fish jumps, nets and fish sway)
+            Vector3 fySpot=new Vector3(dmSpot.x-13f,0f,dmSpot.z+2f);
+            var fyB=game.PlaceBuilding(0,"fishery",fySpot);
+            yield return null;
+            if(fyB!=null){
+                if(fyB.buildSite!=null){ fyB.buildSite.Close(); fyB.buildSite=null; }
+                fyB.constructT=0f; fyB.hp=fyB.maxHp;
+            }
+            yield return new WaitForSeconds(0.5f);
+            float fyH=0f,fyW=0f;
+            if(fyB!=null&&fyB.model!=null){
+                var frs=fyB.model.GetComponentsInChildren<Renderer>(true);
+                if(frs.Length>0){
+                    var fb=frs[0].bounds;
+                    for(int i=1;i<frs.Length;i++) if(frs[i]!=null) fb.Encapsulate(frs[i].bounds);
+                    fyH=fb.size.y; fyW=Mathf.Max(fb.size.x,fb.size.z);
+                }
+            }
+            var fidle=(fyB!=null&&fyB.model!=null)?fyB.model.GetComponent<BuildingIdle>():null;
+            Debug.Log("[TKFISH] placed "+(fyB!=null?(fyB.model!=null?fyB.model.name:"no model"):"NOT PLACED")+
+                      " measured "+fyW.ToString("F2")+" x "+fyH.ToString("F2")+" m, model scale "+
+                      (fyB!=null?fyB.transform.localScale.x.ToString("F2"):"-")+
+                      ", idle parts driven "+(fidle!=null?fidle.PartCount:-1)+" of 19");
+            if(fyB!=null){
+                FrameFx(fyB.Pos+Vector3.up*1.2f,Mathf.Max(4f,fyW),0.62f);
+                yield return null;
+                Capture("08d-fishery-closeup");
+                game.camOverride=false;
+            }
             // every LOD loads, not just the one the camera picked
             var dL1=BuildingDemolitionFx.Spawn(dmSpot+new Vector3(0f,0f,40f),20f,11f,0.3f);
             var dL2=BuildingDemolitionFx.Spawn(dmSpot+new Vector3(0f,0f,60f),40f,11f,0.3f);

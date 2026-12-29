@@ -1453,7 +1453,11 @@ public class BattleManager : MonoBehaviour
         return 1f+0.35f*(lvl-1);
     }
     void DressTick(Entity e){
-        if(e.kind!="goldmine"&&e.kind!="goldstore"&&e.kind!="waterworks") return;
+        // fishery v5 (2026-12-29): its 19 Anim_ parts (boats, nets, fish, banners, lantern,
+        // drying rack) are driven by the same name-driven idle system, so it is dressed here
+        // too. Nothing else about DressTick applies to it: BuildingArt.Build only builds the
+        // procedural econ art for the three kinds above.
+        if(e.kind!="goldmine"&&e.kind!="goldstore"&&e.kind!="waterworks"&&e.kind!="fishery") return;
         bool fresh=e.econArt==null;
         if(e.econArt!=null&&e.dressLevel==e.buildingLevel) return;
         // Adam: the mine takes 60s to build (the store keeps the standard 8s).

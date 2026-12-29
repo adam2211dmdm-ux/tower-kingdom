@@ -398,7 +398,12 @@ public static class Models
             // waterworks v3 (2026-12-28, Muse, Kesho approved): replaces the windmill the station
             // used to borrow, which read as a farm building with a waterfall attached.
             case "waterworks": return "ww_v3/ww_v3";
-            case "fishery": return "building_home_B_"+c;
+            // fishery v5 (2026-12-29, Muse, Kesho approved): a real fish farm - two netted
+            // ponds, boats, drying rack, hanging fish - instead of the plain house the
+            // fishery used to borrow. Authored in metres to the existing code rect
+            // (4.21 x 4.57, half 2.104 x 2.284) and per LOD, so the name carries the _LOD0
+            // suffix. One package per side: the team colour is in the textures.
+            case "fishery": return "fy_v5/fishery-v5-"+c+"_LOD0";
             // cookhouse v4 (2026-12-28, Muse, Kesho approved): its own model instead of the forge,
             // which it shared and which made the two buildings identical on screen.
             case "cookhouse": return "ck_v4/ck_v4";
