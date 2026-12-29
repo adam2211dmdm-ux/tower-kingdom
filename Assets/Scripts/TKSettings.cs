@@ -123,11 +123,24 @@ public static class TKSettings
         PlayerPrefs.SetInt(KHaptics,on?1:0); Save();
         Debug.Log("[TKSET] haptics now="+HapticsOn+" buzzesSoFar="+Buzzes);
     }
+    // Handheld is not in this project's module set (Unity 6: the type is not resolvable at
+    // compile time here - run 52487931153, CS0103), so the device vibrate is called through
+    // reflection once and cached. If the platform has no vibrator the call is simply skipped.
+    static System.Reflection.MethodInfo vibMethod; static bool vibLooked;
+    static void DeviceVibrate()
+    {
+        if(!vibLooked){
+            vibLooked=true;
+            var t=System.Type.GetType("UnityEngine.Handheld, UnityEngine.CoreModule");
+            if(t!=null) vibMethod=t.GetMethod("Vibrate",System.Type.EmptyTypes);
+        }
+        if(vibMethod!=null){ try { vibMethod.Invoke(null,null); } catch { vibMethod=null; } }
+    }
     public static void Buzz()
     {
         if(!HapticsOn) return;
         Buzzes++;
-        Handheld.Vibrate();
+        DeviceVibrate();
     }
 
     // ---- 6. notifications: a real queue that is scheduled and cancelled ----
