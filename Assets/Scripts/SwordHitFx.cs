@@ -52,7 +52,7 @@ public class SwordHitInstance : MonoBehaviour
                 if(tex!=null) m.mainTexture=tex;
                 m.color=Color.white;
                 m.renderQueue=3100;               // the cards draw over the world, never behind it
-                LogBind(p.r.sharedMaterial!=null?p.r.sharedMaterial.name:"none",tex,m);
+                SwordHitFx.LogBind(p.r.sharedMaterial!=null?p.r.sharedMaterial.name:"none",tex,m);
                 p.r.sharedMaterial=m;
                 p.r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
                 p.r.receiveShadows=false;

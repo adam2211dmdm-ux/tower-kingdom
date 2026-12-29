@@ -46,7 +46,7 @@ public class HitFlashInstance : MonoBehaviour
             if(p.r!=null){
                 var m=sh!=null?new Material(sh):Models.SafeMaterial("Unlit/Color");
                 if(tex!=null) m.mainTexture=tex;
-                LogBind(p.r.sharedMaterial!=null?p.r.sharedMaterial.name:"none",tex,m);
+                HitFlashFx.LogBind(p.r.sharedMaterial!=null?p.r.sharedMaterial.name:"none",tex,m);
                 // the CHANGES gives each class its own texture strength; the material colour is
                 // where that strength lives, so one texture serves all three
                 float strength=p.cls==Hot?2.4f:p.cls==Card?1.25f:1f;
