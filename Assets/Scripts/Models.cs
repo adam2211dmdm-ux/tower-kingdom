@@ -369,7 +369,10 @@ public static class Models
             // forge v7 (2026-12-28, Muse, Kesho approved): replaces the kit model. The mesh carries
             // its own flagstone apron out front, which is scenery - the collision rect stays the
             // building body, the one placement spacing was tuned against.
-            case "forge": return "fg_v10/forge-v10_LOD0";   // v10 ships per-LOD files
+            // forge v11 (2026-12-29, Muse, Kesho approved): the v10 shape, with all 41 textures
+            // shipped in the package under the material names. Per-LOD files, so the name carries
+            // the _LOD0 suffix.
+            case "forge": return "fg_v11/forge-v11_LOD0";
             case "hospital2": return "hospital_blue"; // Instinct 188278#8: same single model
             // farm v5 (2026-12-28, Muse, Kesho approved): one model for both sides, authored in
             // metres (4.49 x 5.08 x 7.52), with the team cloth on a banner material the player's
