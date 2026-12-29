@@ -3665,8 +3665,12 @@ public class TestDriver : MonoBehaviour
         Check("mana wells exist", game.battle.wells.Count==2);
         Check("castle tier starts 1", game.battle.castleTier[0]==1);
         // v2.4 Adam: match starts with ONLY castle + workers, nothing pre-built
-        int prebuilt=0; foreach(var e in game.battle.entities) if(!e.isUnit&&e.Alive&&e.kind!="king") prebuilt++;
-        Check("start only castle, no prebuilt buildings (extra="+prebuilt+")", prebuilt==0
+        int prebuilt=0; string prebuiltKinds="";
+        foreach(var e in game.battle.entities)
+            if(!e.isUnit&&e.Alive&&e.kind!="king"){ prebuilt++; prebuiltKinds+=(prebuiltKinds.Length>0?",":"")+e.kind+"@"+e.team; }
+        // the kinds are printed: a bare count says "2 extra" and nothing else, and the answer
+        // decides whether the game pre-built something or the check is counting map furniture
+        Check("start only castle, no prebuilt buildings (extra="+prebuilt+" ["+prebuiltKinds+"])", prebuilt==0
             && game.battle.FindBuilding(0,"king")!=null && game.battle.FindBuilding(1,"king")!=null);
         int workers0=0; foreach(var e in game.battle.entities)
             if(e.Alive&&(e.kind=="lumberjack"||e.kind=="miner")) workers0++;
@@ -5296,7 +5300,11 @@ Capture("05-battle-mid");
         Check("can build in own land", game.CanBuildAt(0,"hospital",new Vector3(30f,0,-21f)));
         Check("cpu cannot build in player land", !game.CanBuildAt(1,"hospital",new Vector3(0,0,-16f)));
         Check("cannot build in river", !game.CanBuildAt(0,"hospital",new Vector3(0,0,0f)) && !game.CanBuildAt(0,"hospital",new Vector3(5f,0,-3.8f)));
-        Check("cannot build in sea", !game.CanBuildAt(0,"hospital",new Vector3(64f,0,-14f)) && !game.CanBuildAt(0,"hospital",new Vector3(0,0,-94f)));
+        // each point is printed: on the 150 x 225 map a coordinate that was open sea on the old
+        // 120 x 180 map can be land, and a bare false tells us neither which point nor why
+        bool seaA=game.CanBuildAt(0,"hospital",new Vector3(64f,0,-14f));
+        bool seaB=game.CanBuildAt(0,"hospital",new Vector3(0,0,-94f));
+        Check("cannot build in sea (64,-14 buildable="+seaA+" 0,-94 buildable="+seaB+")", !seaA&&!seaB);
         // 2026-12-28 (Kesho rule 2): the port belongs BEHIND the base on the sea shore, so it is
         // allowed behind the castle near the map edge, refused on the river bank where it used to
         // stand, and refused in the river. The old assertion tested the river band.
