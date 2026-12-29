@@ -964,9 +964,11 @@ public static class Models
             // red zip arrived first. The dark dragon takes v7 as soon as it is in the build; the
             // light one stays on v4 until Muse ships the blue, rather than wearing the red model.
             case "dragon":
-                // both sides wear the approved v7 model: the light one is the same file with the
-                // blue sheets swapped on its colour materials (Kesho via main, 2026-12-29: red
-                // from Muse, blue by recolour here)
+                // dragon v7, both colours from Muse (2026-12-29). Muse shipped the real blue model
+                // with the same DragonArmature and the same three takes as the red, so the
+                // recolour that stood in for it is gone.
+                if(civ==0&&Resources.Load<GameObject>("Models/dr_v7/dragon-v7-blue_LOD0")!=null)
+                    return "dr_v7/dragon-v7-blue_LOD0";
                 if(Resources.Load<GameObject>("Models/dr_v7/dragon-v7-red_LOD0")!=null)
                     return "dr_v7/dragon-v7-red_LOD0";
                 return civ==1 ? "dr_v4/dragon-v4-red_LOD0" : "dr_v4/dragon-v4-blue_LOD0";
