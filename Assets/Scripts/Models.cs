@@ -563,8 +563,11 @@ public static class Models
             case "port": return "pt_v3/port-atlas_LOD0";   // v3 ships per-LOD atlas files
             // v3 elixir store (2026-12-28, Muse): one model for both sides, authored
             // in metres to the code rect (2.933 x 2.766). The red team cloth is
-            // swapped to blue for the player's side in GameBootstrap.AddStructure;
-            // the v2 gold_store_* files are gone (git history keeps them).
+            // swapped to blue for the player's side in GameBootstrap.AddStructure.
+            // The v2 gold_store_* files are still in the repo ON PURPOSE: they are the
+            // fallback FallbackFor() swaps in if this v3 model fails to import, so a store
+            // stays on the map instead of an invisible building. No building kind loads
+            // them, and they are not a building of their own.
             case "goldstore": return "elixir_store_"+c;
             // goldmine v2 (2026-12-28, Muse, Kesho approved): a real mine at last - entrance,
             // cart on its own siding spur, lantern, elixir veins and a team banner. The procedural
