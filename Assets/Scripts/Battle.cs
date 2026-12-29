@@ -804,6 +804,35 @@ public class BattleManager : MonoBehaviour
     // one mount bone - mixamorig:DocMount on the back. It is parented to that bone so it moves with
     // the character, and the body is tinted away from the swordsman's colour so the two read as two
     // units. A body without the bone is said out loud rather than shipped with the arms at its feet.
+    // The light dragon is the approved red model with the blue sheets swapped in (Kesho via main,
+    // 2026-12-29). Only the materials that carry the body colour are swapped: the belly plates,
+    // horns, teeth and mouth keep their own textures, so the approved light belly survives the
+    // recolour instead of being tinted with everything else.
+    void DragonBlue(GameObject model)
+    {
+        if(model==null) return;
+        int swapped=0;
+        foreach(var r in model.GetComponentsInChildren<MeshRenderer>(true)){
+            if(r==null) continue;
+            var mats=r.sharedMaterials; bool ch=false;
+            for(int i=0;i<mats.Length;i++){
+                var m=mats[i]; if(m==null) continue;
+                string n=m.name.ToLowerInvariant();
+                string want=null;
+                if(n.Contains("darkscales")) want="DarkScalesBlue";
+                else if(n.Contains("scales")) want="ScalesBlue";
+                else if(n.Contains("membrane")) want="MembraneBlue";
+                else if(n.Contains("tongue")) want="TongueBlue";
+                else if(n.Contains("eyeglow")) want="EyeGlowBlue";
+                if(want==null) continue;
+                var tex=Resources.Load<Texture2D>("Models/dr_v7/textures/"+want);
+                if(tex==null){ Debug.LogError("[TKDRAGON] Models/dr_v7/textures/"+want+" is not in the build - the light dragon keeps red"); continue; }
+                var nm=new Material(m); nm.mainTexture=tex; mats[i]=nm; ch=true; swapped++;
+            }
+            if(ch) r.sharedMaterials=mats;
+        }
+        Debug.Log("[TKDRAGON] light dragon: "+swapped+" material(s) swapped to the blue sheets");
+    }
     public void AttachDocArms(GameObject body,int team)
     {
         if(body==null) return;
@@ -1095,6 +1124,9 @@ public class BattleManager : MonoBehaviour
         e.kind="dragon"; e.hp=e.maxHp=1200; e.dmg=100; e.rate=1.8f; e.range=6.5f;
         e.speed=3.1f; e.ranged=true; e.radius=1.3f;
         SwapModel(e,Models.UnitModel("dragon",CivOf(team)),0.55f);
+        // red comes from Muse, blue is a colour change on our side (Kesho via main, 2026-12-29),
+        // so the light dragon wears the same model with the blue sheets on its red materials
+        if(team==0) DragonBlue(e.model);
         e.MakeBar(1.8f,2.2f);
         Burst(e.Pos,new Color(1f,0.55f,0.15f),50);
         AudioManager.PlayId("cbt_dragon_roar"); game.ShakeCamera(0.3f);

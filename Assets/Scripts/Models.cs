@@ -960,7 +960,10 @@ public static class Models
             // red zip arrived first. The dark dragon takes v7 as soon as it is in the build; the
             // light one stays on v4 until Muse ships the blue, rather than wearing the red model.
             case "dragon":
-                if(civ==1&&Resources.Load<GameObject>("Models/dr_v7/dragon-v7-red_LOD0")!=null)
+                // both sides wear the approved v7 model: the light one is the same file with the
+                // blue sheets swapped on its colour materials (Kesho via main, 2026-12-29: red
+                // from Muse, blue by recolour here)
+                if(Resources.Load<GameObject>("Models/dr_v7/dragon-v7-red_LOD0")!=null)
                     return "dr_v7/dragon-v7-red_LOD0";
                 return civ==1 ? "dr_v4/dragon-v4-red_LOD0" : "dr_v4/dragon-v4-blue_LOD0";
             default: return "light_swordsman";
