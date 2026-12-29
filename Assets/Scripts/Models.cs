@@ -80,6 +80,20 @@ public static class Models
     {
         GameObject go;
         if (cache.TryGetValue(name,out go)) return go;
+        // the tree pack: one FBX holds all three trees, so it is assembled per kind, not loaded
+        // by file name. A null return means the pack is not in the build - the kit tree below
+        // still answers, and TreePrefab has already printed which file was missing.
+        string treeKind=TreeKindFor(name);
+        if(treeKind!=null){
+            go=TreePrefab(treeKind);
+            if(go!=null){ cache[name]=go; return go; }
+        }
+        // the approved rock replaces the rock_detailed pair; the file names stay, so every
+        // spawn site, obstacle radius and capture filter keeps working unchanged
+        if(RockSourceFor(name)!=null){
+            go=RockPrefab(name);
+            if(go!=null){ cache[name]=go; return go; }
+        }
         // the Mixamo characters live at Resources/Characters/<name>, not under Models
         go = name.StartsWith("Characters/") ? Resources.Load<GameObject>(name)
                                             : Resources.Load<GameObject>("Models/"+name);
@@ -150,6 +164,14 @@ public static class Models
         int bad=0;
         foreach(var n in names){
             if(string.IsNullOrEmpty(n)) continue;
+            // the trees are assembled from the pack, so the audit asks the loader, not the file
+            string tk=TreeKindFor(n);
+            if(tk!=null){
+                if(TreePrefab(tk)!=null) continue;
+                bad++;
+                Debug.LogError("MODEL AUDIT: tree pack missing for '"+n+"', the kit tree will answer");
+                continue;
+            }
             // the Mixamo characters live under Resources/Characters, not Resources/Models
             if(Resources.Load<GameObject>(n.StartsWith("Characters/")?n:"Models/"+n)!=null) continue;
             bad++;
@@ -193,7 +215,9 @@ public static class Models
             go.transform.localRotation = Quaternion.Euler(0,rotY,0);
         go.transform.localScale = Vector3.one*scale;
         TemporaryTextureBinding(go,name);
-        AttachLods(go,name);
+        // the tree pack arrives with its own three-level LODGroup built from three files; a model
+        // that already carries one is not given a second
+        if(go.GetComponent<LODGroup>()==null) AttachLods(go,name);
         return go;
     }
 
@@ -873,6 +897,265 @@ public static class Models
             ||name=="dwarf_warsmith"||name=="hero_king"||name=="worker"
             ||name=="orc_warrior"||name=="orc_hero"||name=="goblin_archer"||name=="undead_swordsman"
             ||name.StartsWith("cavalry_")||name.StartsWith("medic_team")||name.StartsWith("catapult_")||name=="octo_warrior"||name=="soul_reaper"||name=="spy";
+    }
+
+    // ---- Trees v1 (pack trees-v1, Instinct 192409) ----
+    // The pack ships three LOD files, each holding all three trees laid along X, so the loader
+    // pulls one tree's parts out by name (Pine_*, Oak_*, Poplar_*) and builds a LODGroup from the
+    // three files. Everything here is measured, not assumed: the pivot moves to the trunk's own
+    // footprint, the lowest point of the tree sits on y=0, and the whole tree is fitted to the
+    // height of the kit pine it replaces - that is the size the river clearance, the canopy fade
+    // radius and the 85-tree budget were tuned against.
+    static readonly Dictionary<string,GameObject> treeCache=new Dictionary<string,GameObject>();
+    static readonly Dictionary<string,Material> treeMats=new Dictionary<string,Material>();
+    public static string TreeKindFor(string name)
+    {
+        if(name=="pine_tree") return "Pine";
+        if(name=="oak_tree") return "Oak";
+        if(name=="poplar_tree") return "Poplar";
+        return null;
+    }
+    static bool TreeBounds(GameObject go,out Bounds b)
+    {
+        b=new Bounds(); bool any=false;
+        if(go==null) return false;
+        foreach(var r in go.GetComponentsInChildren<Renderer>(true)){
+            if(r==null) continue;
+            if(!any){ b=r.bounds; any=true; } else b.Encapsulate(r.bounds);
+        }
+        return any;
+    }
+    static Material TreeBark(string kind)
+    {
+        string key="bark_"+kind;
+        Material m;
+        if(treeMats.TryGetValue(key,out m)) return m;
+        m=SafeMaterial("Standard");
+        m.name="tree_bark_"+kind.ToLowerInvariant();
+        string albedo=kind=="Pine"?"tex_bark_albedo_pine":"tex_bark_albedo";
+        var tex=Resources.Load<Texture2D>("Models/tv1/tex/"+albedo);
+        if(tex==null) Debug.LogError("[TKTREE] bark albedo missing from the build: "+albedo);
+        else { tex.wrapMode=TextureWrapMode.Repeat; m.mainTexture=tex; }
+        var nrm=Resources.Load<Texture2D>("Models/tv1/tex/tex_bark_normal");
+        if(nrm!=null&&m.HasProperty("_BumpMap")){
+            nrm.wrapMode=TextureWrapMode.Repeat;
+            m.SetTexture("_BumpMap",nrm); m.EnableKeyword("_NORMALMAP"); m.SetFloat("_BumpScale",1.7f);
+        }
+        m.SetFloat("_Metallic",0f); m.SetFloat("_Glossiness",0.12f);
+        m.color=Color.white;   // white: the albedo carries the colour, and DarkenVegetation tints on top
+        treeMats[key]=m;
+        return m;
+    }
+    static Material TreeLeaf(string kind,string layer)
+    {
+        string key="leaf_"+kind+"_"+layer;
+        Material m;
+        if(treeMats.TryGetValue(key,out m)) return m;
+        m=SafeMaterial("Standard");
+        string k=kind.ToLowerInvariant();
+        m.name="tree_leaf_"+k+"_"+layer;
+        var tex=Resources.Load<Texture2D>("Models/tv1/tex/tex_leaf_cluster_"+k+"_"+layer);
+        if(tex==null) Debug.LogError("[TKTREE] leaf texture missing from the build: tex_leaf_cluster_"+k+"_"+layer);
+        else m.mainTexture=tex;
+        m.SetFloat("_Metallic",0f); m.SetFloat("_Glossiness",0.05f);
+        m.color=Color.white;
+        // The cards are alpha cut, and the pack builds every card as double-sided geometry (a
+        // flipped back face), so backface culling cannot zero the canopy: the Standard shader
+        // keeps its default cull and only needs the cutout.
+        m.SetFloat("_Mode",1f);
+        m.SetOverrideTag("RenderType","TransparentCutout");
+        m.SetInt("_SrcBlend",(int)UnityEngine.Rendering.BlendMode.One);
+        m.SetInt("_DstBlend",(int)UnityEngine.Rendering.BlendMode.Zero);
+        m.SetInt("_ZWrite",1);
+        m.EnableKeyword("_ALPHATEST_ON");
+        m.DisableKeyword("_ALPHABLEND_ON");
+        m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+        m.SetFloat("_Cutoff",0.4f);
+        m.renderQueue=(int)UnityEngine.Rendering.RenderQueue.AlphaTest;
+        treeMats[key]=m;
+        return m;
+    }
+    static void BindTreeMaterials(GameObject t,string kind)
+    {
+        int bound=0,unbound=0;
+        foreach(var r in t.GetComponentsInChildren<MeshRenderer>(true)){
+            if(r==null) continue;
+            string n=r.name; Material m=null;
+            if(n.Contains("Trunk")||n.Contains("Fork")||n.Contains("Branch")||n.Contains("Twig")) m=TreeBark(kind);
+            else if(n.Contains("Canopy_Inner")) m=TreeLeaf(kind,"inner");
+            else if(n.Contains("Canopy_Mid")) m=TreeLeaf(kind,"mid");
+            else if(n.Contains("Canopy_Outer")) m=TreeLeaf(kind,"outer");
+            if(m==null){ unbound++; continue; }
+            r.sharedMaterials=new Material[]{m}; bound++;
+        }
+        if(!treeMats.ContainsKey("bind_"+kind)){
+            treeMats["bind_"+kind]=null;
+            Debug.Log("[TKTREE] bind "+kind+": meshes="+bound+" unbound="+unbound+
+                      " bark="+TreeBark(kind).name+" leaf=inner/mid/outer");
+        }
+    }
+    static GameObject ExtractTree(GameObject src,string kind)
+    {
+        var inst=Object.Instantiate(src);
+        var root=new GameObject("tree_"+kind.ToLowerInvariant());
+        var parts=new List<Transform>();
+        foreach(var tr in inst.GetComponentsInChildren<Transform>(true)){
+            if(tr==inst.transform) continue;
+            if(tr.name.StartsWith(kind+"_")) parts.Add(tr);
+        }
+        if(parts.Count==0){ Object.Destroy(inst); Object.Destroy(root); return null; }
+        foreach(var tr in parts.ToArray()){
+            bool nested=false; var p=tr.parent;
+            while(p!=null&&p!=inst.transform){ if(parts.Contains(p)){ nested=true; break; } p=p.parent; }
+            if(nested) continue;                       // its parent already carries it
+            tr.SetParent(root.transform,true);         // keep the world placement while measuring
+        }
+        Bounds b;
+        if(!TreeBounds(root,out b)){ Object.Destroy(inst); Object.Destroy(root); return null; }
+        float cx=b.center.x, cz=b.center.z;
+        foreach(var r in root.GetComponentsInChildren<Renderer>(true)){
+            if(r==null) continue;
+            if(r.name.IndexOf("Trunk",System.StringComparison.OrdinalIgnoreCase)>=0){
+                cx=r.bounds.center.x; cz=r.bounds.center.z; break;
+            }
+        }
+        Vector3 shift=new Vector3(-cx,-b.min.y,-cz);   // trunk under the pivot, base on the ground
+        foreach(Transform ch in root.transform) ch.position+=shift;
+        Object.Destroy(inst);
+        return root;
+    }
+    public static GameObject TreePrefab(string kind)
+    {
+        GameObject cached;
+        if(treeCache.TryGetValue(kind,out cached)) return cached;
+        var root=new GameObject("tree_"+kind.ToLowerInvariant());
+        var levels=new List<Renderer[]>();
+        string tris="";
+        float packH=0f,packW=0f;
+        for(int i=0;i<3;i++){
+            var src=Resources.Load<GameObject>("Models/tv1/trees-v1_LOD"+i);
+            if(src==null){
+                Debug.LogError("[TKTREE] "+kind+": Models/tv1/trees-v1_LOD"+i+" is not in the build - the kit tree stays");
+                Object.Destroy(root); return null;
+            }
+            var t=ExtractTree(src,kind);
+            if(t==null){
+                Debug.LogError("[TKTREE] "+kind+": no '"+kind+"_*' parts in trees-v1_LOD"+i+" - the kit tree stays");
+                Object.Destroy(root); return null;
+            }
+            BindTreeMaterials(t,kind);
+            if(i==0){ Bounds b; if(TreeBounds(t,out b)){ packH=b.size.y; packW=Mathf.Max(b.size.x,b.size.z); } }
+            int n=0;
+            foreach(var mf in t.GetComponentsInChildren<MeshFilter>(true))
+                if(mf!=null&&mf.sharedMesh!=null) n+=mf.sharedMesh.triangles.Length/3;
+            tris+=(i==0?"":"/")+n;
+            t.transform.SetParent(root.transform,false);
+            levels.Add(t.GetComponentsInChildren<Renderer>(true));
+        }
+        float fit=1f,kitH=0f,kitW=0f;
+        var kit=Resources.Load<GameObject>("Models/pine_tree");
+        if(kit!=null){
+            var ki=Object.Instantiate(kit); Bounds kb;
+            if(TreeBounds(ki,out kb)){ kitH=kb.size.y; kitW=Mathf.Max(kb.size.x,kb.size.z); }
+            Object.Destroy(ki);
+            if(kitH>0.1f&&packH>0.1f) fit=kitH/packH;
+        } else Debug.LogError("[TKTREE] kit pine_tree is not in the build, the pack trees keep their own height "+packH.ToString("F2")+" m");
+        if(fit!=1f) foreach(Transform ch in root.transform) ch.localScale=ch.localScale*fit;
+        var lg=root.AddComponent<LODGroup>();
+        float t0,t1; LodThresholds("tree",out t0,out t1);
+        var lods=new LOD[levels.Count];
+        for(int i=0;i<levels.Count;i++) lods[i]=new LOD(i==0?t0:i==1?t1:0.06f,levels[i]);
+        lg.SetLODs(lods); lg.RecalculateBounds();
+        string lv="";
+        for(int i=0;i<levels.Count;i++) lv+=" lod"+i+"="+levels[i].Length;
+        Debug.Log("[TKTREE] "+kind+" lods="+levels.Count+lv+" tris="+tris+
+                  " packHeight="+packH.ToString("F2")+" kitHeight="+kitH.ToString("F2")+
+                  " fit="+fit.ToString("F3")+" finalHeight="+(packH*fit).ToString("F2")+
+                  " packWidth="+packW.ToString("F2")+" kitWidth="+kitW.ToString("F2")+
+                  " thr="+t0.ToString("F2")+"/"+t1.ToString("F2"));
+        treeCache[kind]=root;
+        return root;
+    }
+
+    // ---- Rock approved v1 (pack rock-approved-v1, Instinct 192414) ----
+    // One hero rock with base shards, three LOD files (shards in LOD0/1 only, LOD2 is the hero
+    // alone). The pack's rock is about 4.35 m tall at scale 1, while every rock on this map is
+    // placed at 0.45-0.95 of the model it replaces, so the wrapper is fitted to the old rock's own
+    // height: positions, obstacle radii and the camera's rock fade keep the size they were tuned
+    // for, and the instance name the rest of the code keys on stays "rock_detailed_a".
+    static GameObject rockCache;
+    static bool rockTried;
+    static Material rockMat;
+    public static string RockSourceFor(string name)
+    {
+        if(name=="rock_detailed_a"||name=="rock_detailed_b") return "rk_v1/rock-approved_LOD0";
+        return null;
+    }
+    static Material RockMaterial()
+    {
+        if(rockMat!=null) return rockMat;
+        var m=SafeMaterial("Standard");
+        m.name="rock_approved";
+        var tex=Resources.Load<Texture2D>("Models/rk_v1/tex/tex_rock_albedo");
+        if(tex==null) Debug.LogError("[TKROCK] albedo missing from the build: Models/rk_v1/tex/tex_rock_albedo");
+        else { tex.wrapMode=TextureWrapMode.Repeat; m.mainTexture=tex; }
+        var nrm=Resources.Load<Texture2D>("Models/rk_v1/tex/tex_rock_normal");
+        if(nrm!=null&&m.HasProperty("_BumpMap")){
+            nrm.wrapMode=TextureWrapMode.Repeat;
+            m.SetTexture("_BumpMap",nrm); m.EnableKeyword("_NORMALMAP"); m.SetFloat("_BumpScale",1.7f);
+        }
+        m.SetFloat("_Metallic",0f); m.SetFloat("_Glossiness",0.04f); // roughness 0.96: no gloss
+        m.color=Color.white;
+        rockMat=m;
+        return m;
+    }
+    public static GameObject RockPrefab(string name)
+    {
+        if(rockTried) return rockCache;
+        rockTried=true;
+        var root=new GameObject("rock_detailed_a");
+        var levels=new List<Renderer[]>();
+        float packH=0f;
+        string tris="";
+        for(int i=0;i<3;i++){
+            var src=Resources.Load<GameObject>("Models/rk_v1/rock-approved_LOD"+i);
+            if(src==null){
+                Debug.LogError("[TKROCK] Models/rk_v1/rock-approved_LOD"+i+" is not in the build - the old rock_detailed models stay");
+                Object.Destroy(root); rockCache=null; return null;
+            }
+            var inst=Object.Instantiate(src);
+            inst.transform.SetParent(root.transform,false);
+            foreach(var r in inst.GetComponentsInChildren<MeshRenderer>(true))
+                if(r!=null) r.sharedMaterials=new Material[]{RockMaterial()};
+            if(i==0){ Bounds b; if(TreeBounds(inst,out b)) packH=b.size.y; }
+            int n=0;
+            foreach(var mf in inst.GetComponentsInChildren<MeshFilter>(true))
+                if(mf!=null&&mf.sharedMesh!=null) n+=mf.sharedMesh.triangles.Length/3;
+            tris+=(i==0?"":"/")+n;
+            levels.Add(inst.GetComponentsInChildren<Renderer>(true));
+        }
+        float fit=1f,oldH=0f,oldW=0f;
+        var old=Resources.Load<GameObject>("Models/rock_detailed_a");
+        if(old!=null){
+            var oi=Object.Instantiate(old); Bounds ob;
+            if(TreeBounds(oi,out ob)){ oldH=ob.size.y; oldW=Mathf.Max(ob.size.x,ob.size.z); }
+            Object.Destroy(oi);
+            if(oldH>0.05f&&packH>0.05f) fit=oldH/packH;
+        } else Debug.LogError("[TKROCK] rock_detailed_a is not in the build, the pack rock keeps its own height "+packH.ToString("F2")+" m");
+        if(fit!=1f) foreach(Transform ch in root.transform) ch.localScale=ch.localScale*fit;
+        var lg=root.AddComponent<LODGroup>();
+        float t0,t1; LodThresholds("rock",out t0,out t1);
+        var lods=new LOD[levels.Count];
+        for(int i=0;i<levels.Count;i++) lods[i]=new LOD(i==0?t0:i==1?t1:0.06f,levels[i]);
+        lg.SetLODs(lods); lg.RecalculateBounds();
+        string lv="";
+        for(int i=0;i<levels.Count;i++) lv+=" lod"+i+"="+levels[i].Length;
+        Debug.Log("[TKROCK] rock-approved-v1 lods="+levels.Count+lv+" tris="+tris+
+                  " packHeight="+packH.ToString("F2")+" oldHeight="+oldH.ToString("F2")+
+                  " fit="+fit.ToString("F3")+" finalHeight="+(packH*fit).ToString("F2")+
+                  " oldWidth="+oldW.ToString("F2")+" thr="+t0.ToString("F2")+"/"+t1.ToString("F2"));
+        rockCache=root;
+        return rockCache;
     }
 }
 

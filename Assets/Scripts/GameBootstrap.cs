@@ -1415,7 +1415,7 @@ public class GameBootstrap : MonoBehaviour
 
         // decor: trees, rocks, clouds, fences, homes outside arena
         var rng=new System.Random(777);
-        string[] trees={"pine_tree","oak_tree","pine_tree"};
+        string[] trees={"pine_tree","oak_tree","poplar_tree"}; // trees v1: the third slot is the poplar now; same length, so every rng draw and every existing tree position is unchanged
         for(int i=0;i<26;i++){
             float side = rng.NextDouble()<0.5?-1:1;
             float x = side*(BattleManager.MapHalfX-6f+(float)rng.NextDouble()*4f); // on land, never sea
@@ -1619,7 +1619,7 @@ public class GameBootstrap : MonoBehaviour
         sceneryRocks.Clear(); sceneryRockBase.Clear(); sceneryRockR.Clear();
         fadeTrees.Clear(); fadeTreeCentre.Clear(); fadeTreeR.Clear(); fadeTreeBase.Clear();
         var rng=new System.Random(1234);
-        string[] trees={"pine_tree","oak_tree","pine_tree","pine_tree"};
+        string[] trees={"pine_tree","oak_tree","poplar_tree","pine_tree"}; // trees v1: one pine slot is the poplar; same length, so the seeded sequence and every position stay exactly as they were
         // 188979 pushed the trunk to RiverHalf+1.8, which left the CANOPY over the water: the
         // rivermouth proof counted 13 decor bounds crossing the channel band, first pine at
         // z -10.7. The bank offset now clears the widest canopy (a pine at 1.2 scale), not just
