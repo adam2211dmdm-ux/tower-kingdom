@@ -2684,6 +2684,7 @@ public class GameBootstrap : MonoBehaviour
             // hunter hut v2 ships its banner sheet red (the FBX calls the slot banner_blue, the
             // picture is the red field with the gold stag skull), so the player's side takes the
             // blue copy of that same sheet (Kesho, 2026-12-29)
+            if(kind=="meatstore"&&team==0) BlueBanner(model);   // meat store v3 ships banner_red
             if(kind=="hunterhut"&&team==0) SwapClothTexture(model,"bannerblue",
                 Resources.Load<Texture2D>("Models/hh_v2/textures/banner_blue_hh"));
             if(kind=="barracks"&&team==0) BlueBanner(model,

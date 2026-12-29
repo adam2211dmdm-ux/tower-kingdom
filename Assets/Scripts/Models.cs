@@ -123,6 +123,9 @@ public static class Models
         // on the map instead of an invisible building
         if(name.StartsWith("hh_v2"))
             return "hunter_hut_red";
+        // meat store v3: the v1.9 harbor model stays as the fallback
+        if(name.StartsWith("ms_v3"))
+            return "meat_store_red";
         // the v2 store is kept as the fallback so a v3 import failure leaves a store on the
         // map instead of an invisible building, and the fallback is logged, never silent.
         // v4 store first: if its import fails, the v3 pair is still installed and keeps a store on
@@ -720,7 +723,11 @@ public static class Models
             // the old 15 m near-flat slab, and every material carries its texture inside the FBX
             // (7 materials, 7 images). The old slab mesh is replaced outright, not covered.
             case "goldmine": return "gm_v7/elixir-mine-atlas-v7_LOD0";
-            case "meatstore": return "meat_store_"+c; // v1.9 harbor model
+            // meat store v3 (2026-12-29, Muse): per-LOD files in ms_v3/red, 10 Anim_ parts
+            // (awning, banner, door, lantern, sign, carcass and joints, sausages, chimney smoke)
+            // that BuildingIdle drives by name. The hanging meat still reads as onions - Muse is
+            // redoing those parts, so this install does not wait for it.
+            case "meatstore": return "ms_v3/red/meatstore-v3-red_LOD0";
             default: return "building_home_A_"+c;
         }
     }
