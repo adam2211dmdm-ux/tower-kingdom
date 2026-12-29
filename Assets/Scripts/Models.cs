@@ -190,7 +190,6 @@ public static class Models
         Debug.Log("[TKTEX] "+modelName+" placed: "+rends.Length+" renderers, "+
                   (missing.Count==0?"every material already carries a texture":
                    "materials with NO texture: "+string.Join(", ",missing.ToArray())));
-        if(missing.Count==0) return 0;
         int bound=0;
         foreach(var r in rends){
             if(r==null) continue;
@@ -241,6 +240,39 @@ public static class Models
         Debug.Log("[TKTEX] "+modelName+": "+missing.Count+" materials had no texture, "+bound+
                   " bound, package ships "+TempTextures(folder).Length+
                   " textures (TEMPORARY - Muse fixes the export)");
+        // A smoke or plume material must be TRANSPARENT. This runs even when the FBX already
+        // carried the texture - which is exactly the case the first version missed: the port's
+        // SmokePlume arrived textured, so it was never rebound, and it rendered in the opaque queue
+        // as a solid card (run 52441334352: shader Standard, queue 2000, alphaBlend False).
+        int faded=0;
+        foreach(var r in rends){
+            if(r==null) continue;
+            var mats=r.sharedMaterials; bool ch=false;
+            for(int i=0;i<mats.Length;i++){
+                var m=mats[i]; if(m==null) continue;
+                string mn=m.name.ToLowerInvariant();
+                if(!(mn.Contains("smoke")||mn.Contains("plume")||mn.Contains("fade"))) continue;
+                if(m.IsKeywordEnabled("_ALPHABLEND_ON")&&m.renderQueue>=3000) continue;  // already faded
+                var shStd=Shader.Find("Standard");
+                if(shStd==null) break;
+                var tr=new Material(shStd);
+                tr.mainTexture=m.mainTexture;
+                tr.color=new Color(1f,1f,1f,1f);
+                tr.SetFloat("_Mode",2f);
+                tr.SetInt("_SrcBlend",(int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                tr.SetInt("_DstBlend",(int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                tr.SetInt("_ZWrite",0);
+                tr.DisableKeyword("_ALPHATEST_ON");
+                tr.EnableKeyword("_ALPHABLEND_ON");
+                tr.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+                tr.renderQueue=3000;
+                mats[i]=tr; ch=true; faded++;
+                Debug.Log("[TKTEX] "+folder+": "+m.name+" made transparent (queue 3000, alpha blend) texture="+
+                          (tr.mainTexture!=null?tr.mainTexture.name:"NONE"));
+            }
+            if(ch) r.sharedMaterials=mats;
+        }
+        if(faded>0) bound+=faded;
         return bound;
     }
     static readonly Dictionary<string,Texture2D[]> tmpTexSets=new Dictionary<string,Texture2D[]>();
