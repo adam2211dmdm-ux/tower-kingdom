@@ -1133,8 +1133,12 @@ public class BattleManager : MonoBehaviour
             Debug.LogError("[TKBEAST] Models/wb_v1/Warrok_dark_beast is not in the build - the dark creature shows the octopus stand-in");
         // the light octopus is a real body with the doc arms mounted on it (Kesho approved,
         // 2026-12-29), and its own colour so it never reads as the swordsman beside it
+        // Kesho will not have the octopus read as the swordsman in another colour. The Castle
+        // Guard body is one mesh with one material, so its helmet cannot be hidden by name;
+        // the Peasant body has no helmet and a tunic instead of plate, and the four arms on its
+        // back make it unmistakable from the gameplay camera (2026-12-29).
         if(!dark){
-            SwapModel(e,"Characters/Castle_Guard_01_Tpose",1f);
+            SwapModel(e,"Characters/Peasant_Man_Tpose",1.15f);
             AttachDocArms(e.model,e.team);
         } else SwapModel(e,beastInBuild?"Models/wb_v1/Warrok_dark_beast":"octo_warrior",1f);
         e.MakeBar(1.6f,2.6f);
