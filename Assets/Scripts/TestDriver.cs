@@ -5767,6 +5767,22 @@ Capture("05-battle-mid");
                 Check("cookhouse loads its own model, not the forge ("+ck.model.name+")",
                     ck.model.name.ToLowerInvariant().Contains("ck_v4")||ck.model.name.ToLowerInvariant().Contains("cook"));
             } else Debug.Log("[TKCOOK] no cookhouse to test");
+            // the same evidence for the two other buildings that were reported wrong: the knight
+            // hall (Muse v5: crossed-swords shield, twin arched doors, statue) and the forge/smith
+            string[] shotKinds={"knighthall","forge"};
+            foreach(var sk in shotKinds){
+                var sb2=game.battle.FindBuilding(0,sk);
+                if(sb2==null){ sb2=game.PlaceBuilding(0,sk,new Vector3(sk=="knighthall"?-30f:34f,0,-34f)); if(sb2!=null) sb2.constructT=0f; }
+                yield return new WaitForSeconds(0.6f);
+                if(sb2==null||sb2.model==null){ Debug.Log("[TKBUILD] "+sk+": nothing to capture"); continue; }
+                var rs2=sb2.model.GetComponentsInChildren<Renderer>(true);
+                string ms2=""; for(int i=0;i<rs2.Length&&i<4;i++){ var mm=rs2[i].sharedMaterials; for(int k=0;k<mm.Length&&k<2;k++) if(mm[k]!=null) ms2+=(ms2.Length>0?",":"")+mm[k].name; }
+                Debug.Log("[TKBUILD] kind="+sk+" asked="+Models.Building(sk,0,game.playerCiv)+" loaded="+sb2.model.name+
+                          " renderers="+rs2.Length+" materials="+ms2);
+                game.SnapCamForTest(0.34f,sb2.Pos.x,sb2.Pos.z);
+                yield return new WaitForSeconds(0.6f);
+                Capture(sk=="knighthall"?"14-knighthall":"14-forge-smith");
+            }
         }
         // ===== dragon v4 from the play camera (Kesho, 2026-12-29) =====
         {

@@ -93,7 +93,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: TowerKingdom/Library
-          key: Library-6000.7.1f1-Android-${{ hashFiles('TowerKingdom/Packages/**', 'TowerKingdom/ProjectSettings/**') }}
+          # Assets are in the key: a model replaced in place kept its old import in the cached
+          # Library, and the build shipped the previous geometry (Kesho, 2026-12-29).
+          key: Library-6000.7.1f1-Android-${{ hashFiles('TowerKingdom/Assets/**', 'TowerKingdom/Packages/**', 'TowerKingdom/ProjectSettings/**') }}
           restore-keys: |
             Library-6000.7.1f1-Android-
 

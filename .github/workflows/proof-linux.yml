@@ -76,7 +76,10 @@ jobs:
         uses: actions/cache@v4
         with:
           path: Library
-          key: Library-6000.7.1f1-Linux-${{ hashFiles('Packages/**', 'ProjectSettings/**') }}
+          # Assets are in the key: a model replaced in place (same path, new FBX) kept its old
+          # import in the cached Library and the build shipped the previous geometry - that is
+          # why the cookhouse and the knight hall drew the smith (Kesho, 2026-12-29).
+          key: Library-6000.7.1f1-Linux-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
           restore-keys: |
             Library-6000.7.1f1-Linux-
 
