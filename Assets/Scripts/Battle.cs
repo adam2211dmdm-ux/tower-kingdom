@@ -91,6 +91,9 @@ public class Entity : MonoBehaviour
     public int battalionId=-1; public bool rallying;
     public bool isLeader, joining; public int slot=-1; // v2.2 battalion: leader front, formation slot
     public int animState=-1; public Transform fluid; public float splashT, wakeT, shipAngle; public bool atSea;
+    // ships (Kesho, 2026-12-29): a foam trail behind the hull, the sail that billows, and where on
+    // the coastline path this ship is heading
+    public TrailRenderer wakeTrail; public Transform sail; public Quaternion sailBase; public int seaIdx=-1;
     public bool hasOrder, holdPosition, patrol; public Vector3 orderPos, patrolPos;
     public bool attackOrder; public Vector3 anchorPos; public bool hasAnchor; // v2.5 Adam: attack only on order or defensive range
     // Instinct 186788#3: the objective an attack order was given against,
@@ -188,6 +191,7 @@ public class Entity : MonoBehaviour
         speedVar=1f; slotPos=Vector3.zero; slotTarget=Vector3.zero; hasSlotPos=false;
         battalionId=-1; rallying=false; isLeader=false; joining=false; slot=-1;
         animState=-1; fluid=null; splashT=0f; wakeT=0f; shipAngle=0f; atSea=false;
+        wakeTrail=null; sail=null; seaIdx=-1;
         hasOrder=false; holdPosition=false; patrol=false; orderPos=Vector3.zero; patrolPos=Vector3.zero;
         attackOrder=false; anchorPos=Vector3.zero; hasAnchor=false; attackObjective=null;
         lastAttacker=null; provokedUntil=-99f;
@@ -861,6 +865,74 @@ public class BattleManager : MonoBehaviour
         }
         return found?b.size.z:0f;
     }
+    // ---- ships: pier clearance and the coastline circuit (Kesho, 2026-12-29) ----
+    // The pier plinths stand at z = +-4.2 and span 3.35..5.05, 5.6 m wide, centred on each bridge.
+    // The river channel is 17.4 m wide, so the piers leave a 6.7 m open centre gap and two 3.65 m
+    // side gaps. A ship is about 1.8 m on the beam, so the centre gap takes it with room.
+    const float PierZ=4.2f, PierHalfZ=0.85f, PierHalfX=2.8f;
+    const float ShipHalfBeam=0.95f, ShipCentreGap=2.0f;
+    // where the guard pushes a ship that somehow ends up inside the stone: clear of the plinth by
+    // 10 cm on the centre-gap side
+    static float PierSafeZ { get { return PierZ-PierHalfZ-ShipHalfBeam-0.10f; } }
+
+    // The sea circuit used to be an ellipse inscribed in the MAP RECTANGLE, so its four diagonals
+    // ran inland and a ship visibly cut across the beach and the cliff ring there.
+    //
+    // What the terrain actually is, read off the shipped height field (Assets/Resources/
+    // Textures/terrain_height, 251x376 samples at 0.6 m): the island's ground runs all the way to
+    // the map edge and RISES into a cliff ring there (up to +3.5 m at the boundary). The only
+    // ground below the sea line (-0.44 m) anywhere in the file is the river channel. So there is no
+    // water inside the map that a circuit could follow: the sea a ship can sail on is the water
+    // plane OUTSIDE the map bounds, which is where the old ellipse's ends already were.
+    //
+    // The path is therefore a rounded rectangle standing 8 m outside the map on every bearing,
+    // which is the nearest a full circuit can sit without crossing land, with the corners rounded
+    // so the turn reads as a curve. One build per match, 96 points, nothing per frame.
+    const float SeaPathInset = 8f;      // metres outside the map bounds
+    const float SeaPathCorner = 20f;    // corner radius; the arc must clear the map corner, and with an
+                                       // 8 m inset anything above 27 m would cut back inside the map
+    static Vector3[] seaPath;
+    public static Vector3[] SeaPath { get { if(seaPath==null) BuildSeaPath(); return seaPath; } }
+    static void BuildSeaPath()
+    {
+        const int N=96;
+        seaPath=new Vector3[N];
+        float hx=MapHalfX+SeaPathInset, hz=MapHalfZ+SeaPathInset;
+        float cx=hx-SeaPathCorner, cz=hz-SeaPathCorner;
+        // walk the perimeter of the rounded rectangle: 4 straight runs + 4 quarter circles
+        float runX=2f*cx, runZ=2f*cz, arc=Mathf.PI*0.5f*SeaPathCorner;
+        float total=2f*runX+2f*runZ+4f*arc;
+        for(int i=0;i<N;i++){
+            float d=total*i/N;
+            float x,z;
+            if(d<runX){ x=-cx+ d; z=hz; }
+            else if((d-=runX)<arc){ float a=Mathf.PI*0.5f*(d/arc); x=cx+Mathf.Sin(a)*SeaPathCorner; z=cz+Mathf.Cos(a)*SeaPathCorner; }
+            else if((d-=arc)<runZ){ x=hx; z=cz-d; }
+            else if((d-=runZ)<arc){ float a=Mathf.PI*0.5f*(d/arc); x=cx+Mathf.Cos(a)*SeaPathCorner; z=-cz-Mathf.Sin(a)*SeaPathCorner; }
+            else if((d-=arc)<runX){ x=cx-d; z=-hz; }
+            else if((d-=runX)<arc){ float a=Mathf.PI*0.5f*(d/arc); x=-cx-Mathf.Sin(a)*SeaPathCorner; z=-cz-Mathf.Cos(a)*SeaPathCorner; }
+            else if((d-=arc)<runZ){ x=-hx; z=-cz+d; }
+            else { d-=runZ; float a=Mathf.PI*0.5f*Mathf.Clamp01(d/arc); x=-cx-Mathf.Cos(a)*SeaPathCorner; z=cz+Mathf.Sin(a)*SeaPathCorner; }
+            seaPath[i]=new Vector3(x,0f,z);
+        }
+        Debug.Log("[TKSHIP] sea path built: "+N+" points, rounded rectangle "+hx.ToString("0.0")+" x "+
+                  hz.ToString("0.0")+" m ("+SeaPathInset+" m outside the map on every bearing), corner radius "+
+                  SeaPathCorner.ToString("0"));
+    }
+
+    static Material wakeMat;
+    static Material WakeMaterial()
+    {
+        if(wakeMat!=null) return wakeMat;
+        var sh=Shader.Find("Sprites/Default");
+        if(sh==null) sh=Shader.Find("Unlit/Transparent");
+        if(sh==null) sh=Shader.Find("Standard");
+        if(sh==null){ wakeMat=Models.SafeMaterial("Standard"); return wakeMat; }   // never a null material
+        wakeMat=new Material(sh);
+        wakeMat.color=Color.white;
+        return wakeMat;
+    }
+
     public Entity SpawnShip(int team)
     {
         // Instinct 187449 F1: spy and ship pass the same supply gate as
@@ -891,6 +963,27 @@ public class BattleManager : MonoBehaviour
             float hullW=ShipHullWidth(fbx);
             if(hullW<=0.01f) hullW=1.5f; // fallback hull beam below, if the FBX hull is unnamed
             AddTeamRing(e,hullW+0.5f,RiverWaterY+0.05f-go.transform.position.y);
+            // wake (Kesho, 2026-12-29): a real foam line behind the hull. One TrailRenderer per
+            // ship, no per-frame allocation, and it stops emitting the moment the ship stops. The
+            // five-particle stern puff stays on top of it as churn at the rudder.
+            var wakeGo=new GameObject("Wake");
+            wakeGo.transform.SetParent(go.transform,false);
+            wakeGo.transform.localPosition=new Vector3(0f,RiverWaterY+0.03f-go.transform.position.y,-2.1f);
+            var wakeTr=wakeGo.AddComponent<TrailRenderer>();
+            wakeTr.time=1.7f; wakeTr.startWidth=1.7f; wakeTr.endWidth=0.12f; wakeTr.minVertexDistance=0.35f;
+            wakeTr.numCapVertices=2; wakeTr.numCornerVertices=2;
+            wakeTr.material=WakeMaterial();
+            wakeTr.startColor=new Color(0.92f,0.97f,1f,0.80f);
+            wakeTr.endColor=new Color(0.92f,0.97f,1f,0f);
+            wakeTr.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+            wakeTr.receiveShadows=false;
+            e.wakeTrail=wakeTr;
+            // the sail is one transform in the model (ship_blue_sail_blue): a small billow on it
+            // costs nothing and stops the ship reading as a rigid prop
+            foreach(var str in fbx.GetComponentsInChildren<Transform>(true)){
+                if(str==null) continue;
+                if(str.name.ToLowerInvariant().Contains("sail")){ e.sail=str; e.sailBase=str.localRotation; break; }
+            }
             entities.Add(e);
             if(team==0) game.ShowBanner(Loc.T("bn.ship_launch"));
             AudioManager.PlayId("unt_ship_launch");
@@ -2018,17 +2111,41 @@ public class BattleManager : MonoBehaviour
             if(!e.atSea){
                 float dir=e.lane>=0?1f:-1f;
                 float laneZ=((Mathf.Abs(e.battalionId*3+e.team*5)%10)-4.5f)*1.05f; // 10 ship lanes across wide river
-                pos.x+=dir*e.speed*dt; pos.z=Mathf.Lerp(pos.z,laneZ,dt*1.5f);
+                // Kesho, 2026-12-29: two of the ten lanes fall inside a pier plinth, and ships have
+                // no collision, so a lane change alone could never fix this. Inside the bridge
+                // corridor the lane TARGET itself moves to the open centre gap the piers leave
+                // (|z| < 3.35), so there is one pull on z, not two fighting each other; the guard
+                // below means a ship cannot end a frame inside the stone however it got there.
+                if(Mathf.Abs(Mathf.Abs(pos.x)-BridgeX)<14f)
+                    laneZ=Mathf.Clamp(laneZ,-ShipCentreGap,ShipCentreGap);
+                pos.x+=dir*e.speed*dt; pos.z=Mathf.Lerp(pos.z,laneZ,dt*(Mathf.Abs(Mathf.Abs(pos.x)-BridgeX)<14f?2.6f:1.5f));
                 heading=new Vector3(dir,0,0);
-                // v3.9: the sea circuit is the island plus 6 m on each axis, so it is derived
-                // from the map and a ship keeps the same distance off the new shore
-                if(Mathf.Abs(pos.x)>MapHalfX+4f){ e.atSea=true;
-                    e.shipAngle=Mathf.Atan2(pos.z/(MapHalfZ+6f),pos.x/(MapHalfX+6f)); }
+                if(Mathf.Abs(Mathf.Abs(pos.x)-BridgeX)<PierHalfX+ShipHalfBeam &&
+                   Mathf.Abs(Mathf.Abs(pos.z)-PierZ)<PierHalfZ+ShipHalfBeam){
+                    pos.z=(pos.z>=0f?1f:-1f)*PierSafeZ;
+                }
+                // out at the river mouth the ship joins the coastline path, which follows the real
+                // shore instead of an ellipse drawn inside the map rectangle
+                if(Mathf.Abs(pos.x)>MapHalfX-8f){ e.atSea=true; e.seaIdx=-1; }
             } else {
-                e.shipAngle+=dt*e.speed/(MapHalfX+6f)*(e.lane>=0?1f:-1f);
-                Vector3 target=new Vector3(Mathf.Cos(e.shipAngle)*(MapHalfX+6f),0,Mathf.Sin(e.shipAngle)*(MapHalfZ+6f)); // sea circuit AROUND island
-                heading=target-pos; heading.y=0;
-                pos=Vector3.MoveTowards(pos,target,e.speed*1.35f*dt);
+                var path=SeaPath;
+                if(e.seaIdx<0||e.seaIdx>=path.Length){
+                    // join the path at the nearest point ahead of the ship
+                    int best=0; float bd=float.MaxValue;
+                    for(int pi=0;pi<path.Length;pi++){
+                        float d=(path[pi]-pos).sqrMagnitude;
+                        if(d<bd){ bd=d; best=pi; }
+                    }
+                    e.seaIdx=best;
+                }
+                Vector3 wp=path[e.seaIdx];
+                Vector3 to=wp-pos; to.y=0f;
+                if(to.magnitude<3.2f){
+                    e.seaIdx=(e.seaIdx+(e.lane>=0?1:-1)+path.Length)%path.Length;
+                    wp=path[e.seaIdx]; to=wp-pos; to.y=0f;
+                }
+                heading=to.sqrMagnitude>0.0001f?to.normalized:new Vector3(e.lane>=0?1f:-1f,0f,0f);
+                pos=Vector3.MoveTowards(pos,wp,e.speed*1.35f*dt);
             }
             pos.y=0.02f+Mathf.Sin(t*1.1f+e.battalionId*1.7f+e.team)*0.055f; // gentle bob on waves
             // v2.3 Adam: ships sailed sideways — heading now comes from the
@@ -2049,10 +2166,16 @@ public class BattleManager : MonoBehaviour
                 e.teamRing.transform.position=new Vector3(pos.x,wy+0.05f,pos.z);
                 e.teamRing.transform.rotation=Quaternion.identity;
             }
-            // wake foam at stern
+            // wake: the trail only emits while the ship is actually moving, then the stern churn
+            // and the bow spray ride on top of it
+            if(e.wakeTrail!=null) e.wakeTrail.emitting=e.speed>0.05f;
             e.wakeT-=dt;
             if(e.wakeT<=0){ e.wakeT=0.16f;
-                Burst(pos-e.transform.forward*1.9f+new Vector3(0,-0.05f,0),new Color(0.85f,0.95f,1f),5); }
+                Burst(pos-e.transform.forward*1.9f+new Vector3(0,-0.05f,0),new Color(0.85f,0.95f,1f),5);
+                Burst(pos+e.transform.forward*2.0f+new Vector3(0,0.02f,0),new Color(0.92f,0.97f,1f),3);
+            }
+            // sail billow: one transform, a few degrees, no cost worth counting
+            if(e.sail!=null) e.sail.localRotation=e.sailBase*Quaternion.Euler(0f,Mathf.Sin(t*1.35f+e.team*1.9f)*3.2f,0f);
             // cannon fire while sailing
             Entity foe=null; float bd=e.range+2.5f;
             foreach(var f in entities){

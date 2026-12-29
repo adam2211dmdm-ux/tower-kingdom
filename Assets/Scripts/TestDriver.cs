@@ -5944,6 +5944,30 @@ Capture("05-battle-mid");
                     Debug.Log("[TKSHIP] bridge lane: closest approach to a pier centre="+minPier.ToString("0.00")+
                               " m, entered the pier footprint="+insidePier+
                               " (plinth 5.6 x 1.7 m at z=+-4.2, top y=-0.15, water y="+BattleManager.RiverWaterY.ToString("0.00")+")");
+                    Check("ships route around the bridge piers (closest approach "+minPier.ToString("0.00")+
+                          " m, entered the stone="+insidePier+")", !insidePier);
+                    // the coastline circuit, proved against the terrain's own height field: every
+                    // waypoint must sit on water, not on the beach the old ellipse cut across
+                    // the circuit proved against the map itself: the island's ground runs to the map
+                    // edge and rises into a cliff ring, so "in water" means "outside the island", and
+                    // every waypoint must be outside the map bounds, never on the beach the old
+                    // ellipse cut across.
+                    var sp=BattleManager.SeaPath;
+                    int insideMap=0; float minClear=999f;
+                    foreach(var wpP in sp){
+                        float clear=Mathf.Max(Mathf.Abs(wpP.x)-BattleManager.MapHalfX,
+                                              Mathf.Abs(wpP.z)-BattleManager.MapHalfZ);
+                        if(clear<0f) insideMap++;
+                        minClear=Mathf.Min(minClear,clear);
+                    }
+                    Debug.Log("[TKSHIP] sea path: "+sp.Length+" points, "+insideMap+" inside the map, closest point "+
+                              minClear.ToString("0.00")+" m clear of the map edge");
+                    Check("the sea circuit stays off the island ("+insideMap+" of "+sp.Length+
+                          " points inside the map, closest "+minClear.ToString("0.00")+" m clear)", insideMap==0&&minClear>1.5f);
+                    Debug.Log("[TKSHIP] wake: trail="+(ship.wakeTrail!=null)+
+                              (ship.wakeTrail!=null?(" width "+ship.wakeTrail.startWidth.ToString("0.0")+" -> "+
+                               ship.wakeTrail.endWidth.ToString("0.0")+" m, time "+ship.wakeTrail.time.ToString("0.0")+" s"):"")+
+                              ", sail="+(ship.sail!=null?ship.sail.name:"none in the model"));
                     game.camOverride=false;
                 } else Debug.Log("[TKSHIP] SpawnShip returned null (supply gate) - ship captures skipped");
             }
