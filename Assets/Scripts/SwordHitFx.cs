@@ -52,7 +52,7 @@ public class SwordHitInstance : MonoBehaviour
                 if(tex!=null) m.mainTexture=tex;
                 m.color=Color.white;
                 m.renderQueue=3100;               // the cards draw over the world, never behind it
-                TexLog.Bind("sh_v7",p.r.sharedMaterial!=null?p.r.sharedMaterial.name:"none",tex,m,true);
+    // [binding log paused 2026-12-29] TexLog.Bind("sh_v7",p.r.sharedMaterial!=null?p.r.sharedMaterial.name:"none",tex,m,true);
                 p.r.sharedMaterial=m;
                 p.r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
                 p.r.receiveShadows=false;
@@ -161,7 +161,7 @@ public static class SwordHitFx
     static Texture2D texSpark,texFlash,texGlow,texAtlas;
     public static int Spawned,Reused,PartsLod0,LastLod=-1;
 
-    public static void ResetCounters(){ Spawned=0; Reused=0; PartsLod0=0; LastLod=-1; TexLog.Reset("sh_v7"); }
+    public static void ResetCounters(){ Spawned=0; Reused=0; PartsLod0=0; LastLod=-1; }
 
     static Texture2D LoadTex(string n)
     {

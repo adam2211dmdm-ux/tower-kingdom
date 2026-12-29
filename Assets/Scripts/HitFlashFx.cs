@@ -46,7 +46,7 @@ public class HitFlashInstance : MonoBehaviour
             if(p.r!=null){
                 var m=sh!=null?new Material(sh):Models.SafeMaterial("Unlit/Color");
                 if(tex!=null) m.mainTexture=tex;
-                TexLog.Bind("hf_v4",p.r.sharedMaterial!=null?p.r.sharedMaterial.name:"none",tex,m,true);
+    // [binding log paused 2026-12-29] TexLog.Bind("hf_v4",p.r.sharedMaterial!=null?p.r.sharedMaterial.name:"none",tex,m,true);
                 // the CHANGES gives each class its own texture strength; the material colour is
                 // where that strength lives, so one texture serves all three
                 float strength=p.cls==Hot?2.4f:p.cls==Card?1.25f:1f;
@@ -174,7 +174,7 @@ public static class HitFlashFx
     static Texture2D tex;
     public static int Spawned,Reused,PartsLod0,LastLod=-1;
 
-    public static void ResetCounters(){ Spawned=0; Reused=0; PartsLod0=0; LastLod=-1; TexLog.Reset("hf_v4"); }
+    public static void ResetCounters(){ Spawned=0; Reused=0; PartsLod0=0; LastLod=-1; }
 
     static Texture2D whiteCore;
     // A plain white radial dot, generated: the hot core's own texture is the asset's warm card,

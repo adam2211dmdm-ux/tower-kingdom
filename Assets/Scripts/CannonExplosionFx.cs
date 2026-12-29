@@ -66,7 +66,7 @@ public class CannonExplosionInstance : MonoBehaviour
                     m=sh!=null?new Material(sh):Models.SafeMaterial("Unlit/Color");
                     if(tex!=null){ m.mainTexture=tex; m.color=Color.white; }
                     m.renderQueue=3095;
-                    TexLog.Bind("cn_v2",orig!=null?orig.name:"none",tex,m,true);
+    // [binding log paused 2026-12-29] TexLog.Bind("cn_v2",orig!=null?orig.name:"none",tex,m,true);
                 }
                 p.r.sharedMaterial=m;
                 p.r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -183,7 +183,7 @@ public static class CannonExplosionFx
     public static int Spawned,Reused,PartsLod0,LastLod=-1;
     public static bool GroundOpaque=true;
 
-    public static void ResetCounters(){ Spawned=0; Reused=0; PartsLod0=0; LastLod=-1; GroundOpaque=true; TexLog.Reset("cn_v2"); }
+    public static void ResetCounters(){ Spawned=0; Reused=0; PartsLod0=0; LastLod=-1; GroundOpaque=true; }
 
     static Texture2D Load(string n)
     {

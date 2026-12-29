@@ -56,8 +56,8 @@ public class CatapultImpactInstance : MonoBehaviour
                 // inner class cannot reach (CS0103, three runs in a row).
                 string bindName=orig!=null?orig.name:"none";
                 string bindLower=bindName.ToLowerInvariant();
-                TexLog.Bind("ci_v4",bindName,tex,m,
-                            bindLower.Contains("dust")||bindLower.Contains("crack"));
+                // [binding log paused 2026-12-29] TexLog.Bind("ci_v4",bindName,tex,m,
+                // [binding log paused 2026-12-29]   bindLower.Contains("dust")||bindLower.Contains("crack"));
                 m.renderQueue=3090;
                 p.r.sharedMaterial=m;
                 p.r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -165,7 +165,7 @@ public static class CatapultImpactFx
     static Texture2D tDustBig,tDustRing,tCrack;
     public static int Spawned,Reused,PartsLod0,LastLod=-1;
 
-    public static void ResetCounters(){ Spawned=0; Reused=0; PartsLod0=0; LastLod=-1; TexLog.Reset("ci_v4"); }
+    public static void ResetCounters(){ Spawned=0; Reused=0; PartsLod0=0; LastLod=-1; }
 
     static Texture2D Load(string n)
     {
