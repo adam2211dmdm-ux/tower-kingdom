@@ -5818,6 +5818,24 @@ Capture("05-battle-mid");
             int missA=AudioManager.AuditClips();
             Check("audio: every catalogue clip loads (missing="+missA+")", missA==0);
         }
+        // ===== the camera the player actually starts with (field pass, 2026-12-29) =====
+        // The field pass derived a frame from pan/zoom/yaw/fov and got a different picture, so the
+        // resolved transform goes in the log: world position, rotation, fov, aspect, near/far and
+        // the parent, which is what a scene has to match.
+        {
+            var cm=Camera.main;
+            if(cm!=null){
+                var t2=cm.transform;
+                Debug.Log("[TKCAM] pos="+t2.position.x.ToString("0.00")+","+t2.position.y.ToString("0.00")+","+
+                          t2.position.z.ToString("0.00")+" rot="+t2.eulerAngles.x.ToString("0.00")+","+
+                          t2.eulerAngles.y.ToString("0.00")+","+t2.eulerAngles.z.ToString("0.00")+
+                          " fov="+cm.fieldOfView.ToString("0.0")+" aspect="+cm.aspect.ToString("0.000")+
+                          " near="+cm.nearClipPlane.ToString("0.00")+" far="+cm.farClipPlane.ToString("0")+
+                          " ortho="+cm.orthographic+
+                          " parent="+(t2.parent!=null?t2.parent.name:"none")+
+                          " camZoom="+game.CamZoomForTest.ToString("0.000"));
+            } else Debug.Log("[TKCAM] no Camera.main");
+        }
         // ===== building idle motion: three buildings, three motion types, two frames apart =====
         // (Kesho, 2026-12-29: close enough that the motion is readable)
         {
