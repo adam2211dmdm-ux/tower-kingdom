@@ -2325,16 +2325,25 @@ public class GameBootstrap : MonoBehaviour
             if(r==null) continue;
             var mats=r.sharedMaterials; bool changed=false;
             for(int i=0;i<mats.Length;i++){
-                var m=mats[i]; if(m==null||m.mainTexture==null) continue;
+                var m=mats[i]; if(m==null) continue;
+                // a pennant may arrive with no texture at all (its cloth is the team colour), so the
+                // null-texture skip cannot come before the pennant rule
+                bool pennantName=m.name.ToLowerInvariant().Contains("pennant");
+                if(m.mainTexture==null&&!pennantName) continue;
                 // match on the letters, not the separators: the mine v5 package names its cloth
                 // BannerRed / BannerBlue with no underscore, while the older buildings use
                 // banner_red / team_red, and a texture that misses this keeps the player's
                 // building red
-                string tn=System.Text.RegularExpressions.Regex.Replace(
-                    m.mainTexture.name.ToLowerInvariant(),"[^a-z0-9]","");
+                string tn=m.mainTexture!=null?System.Text.RegularExpressions.Regex.Replace(
+                    m.mainTexture.name.ToLowerInvariant(),"[^a-z0-9]",""):"";
+                // the hospital's side pennants (Muse, 2026-12-29): a small cloth whose material is
+                // named *pennant* carries the team colour even when its texture is not a team sheet
+                string mn2=System.Text.RegularExpressions.Regex.Replace(
+                    m.name.ToLowerInvariant(),"[^a-z0-9]","");
                 Texture2D blue=null;
                 if(tn.Contains("bannerred")) blue=bannerBlue;
                 else if(tn.Contains("teamred")) blue=teamBlue;
+                else if(mn2.Contains("pennant")) blue=bannerBlue;
                 if(blue==null) continue;
                 var nm=new Material(m); nm.mainTexture=blue; mats[i]=nm; changed=true; swapped++;
             }
@@ -2616,6 +2625,11 @@ public class GameBootstrap : MonoBehaviour
             if(kind=="forge"&&team==0) BlueBanner(model);      // forge v7: team_red -> team_blue
             if(kind=="waterworks"&&team==0) BlueBanner(model); // waterworks v3 carries the red banner
             if(kind=="goldmine"&&team==0) BlueBanner(model);   // goldmine v2 carries the red banner and team_red cloth
+            // hospital: the green cross stays green for BOTH factions (it is the building's identity),
+            // and only the two small side pennants carry the team colour. Muse is adding those
+            // pennants now, so the swap runs here already: BlueBanner matches a banner/team texture
+            // by name, and a material called *pennant* is matched by the pennant rule below.
+            if(kind=="hospital"&&team==0) BlueBanner(model);
             if(kind=="princess") BuildArcherPlatform(go,model,civ2);
             if(kind=="farm" && bm!=null){
                 float fs=team==0?-1f:1f;

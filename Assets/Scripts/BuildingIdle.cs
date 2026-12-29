@@ -54,6 +54,10 @@ public class BuildingIdle : MonoBehaviour
 
     Part[] parts;
     public int PartCount { get { return parts != null ? parts.Length : 0; } }
+    // A building is always "moving"; a catapult unit sets this from its own velocity, and while it
+    // is false every Spin part holds still. Sway/pulse/rise parts keep going: a parked catapult's
+    // banner and lantern still move, only the wheels stop.
+    public bool motionGate = true;
 
     // Proof surface: what the driver decided for this building, part by part - mode, amplitude,
     // period, phase. The run log carries it, so the spec reconciliation can be read off a build
@@ -133,8 +137,12 @@ public class BuildingIdle : MonoBehaviour
         "anim_dryingrack",         // hunter hut v1: same
         "anim_sway_torchleft",     // knighthall v5 / cookhouse v4: fixed holder, only the flame moves
         "anim_sway_torchright",
-        "throw_arm",               // catapult: firing overrides; holds at idle
-        "wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr"   // catapult: parked
+        "throw_arm",               // catapult, old unprefixed model: holds at idle
+        "anim_sway_throwarm",      // catapult, Muse's renamed parts: holds at idle, moves on fire
+        // The wheels are NOT held any more (Kesho, 2026-12-29): a catapult unit really travels, so
+        // they should turn while it moves and stop when it stops. That is what motionGate does -
+        // every Spin part stops when the owner is parked - so a parked catapult never has wheels
+        // turning, and a moving one does.
     };
 
     // A LOD1 copy is either an instantiated twin (Unity may add ".001") or a generated clone
@@ -545,6 +553,7 @@ public class BuildingIdle : MonoBehaviour
             switch (p.mode)
             {
                 case Spin:
+                    if (!motionGate) break;      // parked: the wheel stops where it is
                     p.t.localRotation = p.baseRot * Quaternion.AngleAxis(t * p.freq * 360f, p.axis);
                     break;
                 case Slew: case Swing: case Hinge: case Sway: case Flap:

@@ -94,6 +94,7 @@ public class Entity : MonoBehaviour
     // ships (Kesho, 2026-12-29): a foam trail behind the hull, the sail that billows, and where on
     // the coastline path this ship is heading
     public TrailRenderer wakeTrail; public Transform sail; public Quaternion sailBase; public int seaIdx=-1;
+    public BuildingIdle idle;   // the idle driver on this model, if any (catapults have one)
     public bool hasOrder, holdPosition, patrol; public Vector3 orderPos, patrolPos;
     public bool attackOrder; public Vector3 anchorPos; public bool hasAnchor; // v2.5 Adam: attack only on order or defensive range
     // Instinct 186788#3: the objective an attack order was given against,
@@ -3489,7 +3490,10 @@ public class BattleManager : MonoBehaviour
             // The catapult is a unit, not a building, so the idle driver never reached it and its
             // banner and lantern stood still on the field (Kesho, 2026-12-29). Same driver here:
             // two parts per catapult, and its throw arm and wheels stay held by the hold list.
-            if(def.kind=="catapult"||def.kind=="darkcatapult") BuildingIdle.Attach(e);
+            if(def.kind=="catapult"||def.kind=="darkcatapult"){
+                BuildingIdle.Attach(e);
+                e.idle=model.GetComponentInChildren<BuildingIdle>(true);
+            }
             AttachWeapon(model,def.kind);
             if(mxRole!=null) MixamoWeapons.Dress(model,def.kind); // the swordsman's sword and shield
             TintTeam(model,team);
@@ -4352,6 +4356,8 @@ public class BattleManager : MonoBehaviour
         // fogOff / not-running snaps fogT to visible so proof frames are never
         // caught mid-ramp.
         foreach(var e in entities){
+            // a catapult's wheels turn only while it travels (Kesho, 2026-12-29)
+            if(e.idle!=null) e.idle.motionGate=e.vel.magnitude>0.12f;
             if(e.shieldCooldownT>0f) e.shieldCooldownT-=Time.deltaTime;
             if(e.shieldBubble!=null && e.shieldBubble.activeSelf){
                 e.shieldFlashT-=Time.deltaTime;

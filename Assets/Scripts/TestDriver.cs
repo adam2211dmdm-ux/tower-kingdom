@@ -5971,6 +5971,37 @@ Capture("05-battle-mid");
                     game.camOverride=false;
                 } else Debug.Log("[TKSHIP] SpawnShip returned null (supply gate) - ship captures skipped");
             }
+            // ===== the ship model itself (field pass/Kesho, 2026-12-29): both factions, closeup and
+            // gameplay distance, so the model can be judged rather than nodded at.
+            {
+                var sBlue=game.battle.SpawnShip(0);
+                var sRed=game.battle.SpawnShip(1);
+                Vector3 pose=new Vector3(-4f,0f,-52f);
+                if(sBlue!=null){ sBlue.speed=0f; sBlue.transform.position=pose; sBlue.transform.rotation=Quaternion.LookRotation(Vector3.forward); }
+                if(sRed!=null){ sRed.speed=0f; sRed.transform.position=pose+new Vector3(5.5f,0f,0f); sRed.transform.rotation=Quaternion.LookRotation(Vector3.forward); }
+                yield return new WaitForSeconds(0.5f);
+                string bn=sBlue!=null&&sBlue.model!=null?sBlue.model.name:"-";
+                string rn=sRed!=null&&sRed.model!=null?sRed.model.name:"-";
+                int bRend=sBlue!=null&&sBlue.model!=null?sBlue.model.GetComponentsInChildren<Renderer>(true).Length:0;
+                int rRend=sRed!=null&&sRed.model!=null?sRed.model.GetComponentsInChildren<Renderer>(true).Length:0;
+                string dims="no renderers";
+                if(sBlue!=null&&sBlue.model!=null){
+                    var br=sBlue.model.GetComponentsInChildren<Renderer>(true);
+                    if(br.Length>0){
+                        var bb=br[0].bounds;
+                        for(int i=1;i<br.Length;i++) if(br[i]!=null) bb.Encapsulate(br[i].bounds);
+                        dims=bb.size.x.ToString("0.00")+" x "+bb.size.y.ToString("0.00")+" x "+bb.size.z.ToString("0.00")+" m";
+                    }
+                }
+                Debug.Log("[TKSHIPMODEL] blue="+bn+" ("+bRend+" renderers, "+dims+") red="+rn+" ("+rRend+" renderers)");
+                game.SnapCamForTest(0.45f,pose.x+2.7f,pose.z);
+                yield return new WaitForSeconds(0.4f);
+                Capture("19-ships-closeup");
+                game.SnapCamForTest(1.0f,pose.x+2.7f,pose.z);
+                yield return new WaitForSeconds(0.4f);
+                Capture("19-ships-gameplay");
+                game.camOverride=false;
+            }
             // ===== building scale (field pass, Kesho, 2026-12-29) =====
             // The game does NOT normalise a model to its target height: Models.Spawn sets
             // localScale = one * (target / raw) (Models.cs:194, GameBootstrap.cs:6733), where raw is
