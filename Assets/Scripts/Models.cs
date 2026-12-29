@@ -474,6 +474,35 @@ public static class Models
             if(ch) r.sharedMaterials=mats;
         }
         if(faded>0) bound+=faded;
+        // Normal maps (Kesho, 2026-12-29): the surfaces read as smooth plastic because the
+        // binder had no bump path. Every material on the model gets its own normal when the
+        // package ships one, and a flat material with a bump map loses the hard highlight that
+        // made it look moulded.
+        int normals=0;
+        foreach(var r in rends){
+            if(r==null) continue;
+            var mats=r.sharedMaterials; bool chN=false;
+            for(int i=0;i<mats.Length;i++){
+                var m=mats[i]; if(m==null) continue;
+                if(m.GetTexture("_BumpMap")!=null) continue;
+                var nt=TempNormal(folder,m.name);
+                if(nt==null) continue;
+                string keyN=folder+"/"+m.name+"|bump|"+nt.name;
+                Material mn2;
+                if(!tmpTexMats.TryGetValue(keyN,out mn2)||mn2==null){
+                    mn2=new Material(m);
+                    mn2.SetTexture("_BumpMap",nt);
+                    mn2.EnableKeyword("_NORMALMAP");
+                    if(mn2.HasProperty("_Glossiness")&&mn2.GetFloat("_Glossiness")>0.5f)
+                        mn2.SetFloat("_Glossiness",0.25f);   // a bump map over a mirror is still plastic
+                    tmpTexMats[keyN]=mn2;
+                }
+                mats[i]=mn2; chN=true; normals++;
+            }
+            if(chN) r.sharedMaterials=mats;
+        }
+        if(normals>0){ bound+=normals;
+            Debug.Log("[TKTEX] "+modelName+": "+normals+" normal map(s) bound"); }
         return bound;
     }
     static readonly Dictionary<string,Texture2D[]> tmpTexSets=new Dictionary<string,Texture2D[]>();
@@ -535,8 +564,34 @@ public static class Models
         else if(n.Contains("rock")||n.Contains("recess")||n.Contains("soot")||n.Contains("stone")||n.Contains("wall")||n.Contains("trim")) want=new[]{"rockcrag","stonewall","stonedark","rock"};
         else want=new string[0];
         foreach(var w in want){
-            foreach(var t in set) if(NormName(t.name)==w) return t;
-            foreach(var t in set) if(NormName(t.name).Contains(w)) return t;
+            foreach(var t in set) if(!IsNormalTex(t.name)&&NormName(t.name)==w) return t;
+            foreach(var t in set) if(!IsNormalTex(t.name)&&NormName(t.name).Contains(w)) return t;
+        }
+        return null;
+    }
+    // Normal maps (Kesho, 2026-12-29): the castle shipped stone, roof and moss normals and the
+    // binder carried no path for them, so every surface read as smooth plastic. A texture named
+    // <material>_n or <material>_normal in the model's folder or its textures/ is that material's
+    // bump map. Nothing is invented: a material with no such file keeps a flat normal.
+    static bool IsNormalTex(string name)
+    {
+        // the raw name, not the normalised one: "banner" ends in n and is cloth, while
+        // "castle_stone_n" ends in _n and is the bump map
+        string l=name.ToLowerInvariant();
+        return l.EndsWith("_n")||l.EndsWith("-n")||l.Contains("_normal")||l.Contains("normalmap");
+    }
+    static Texture2D TempNormal(string folder,string matName)
+    {
+        var set=TempTextures(folder);
+        if(set.Length==0) return null;
+        string n=NormName(matName);
+        foreach(var t in set){
+            string tn=NormName(t.name);
+            if(tn==n+"n"||tn==n+"normal") return t;
+        }
+        foreach(var t in set){
+            string tn=NormName(t.name);
+            if(tn.StartsWith(n)&&(tn.EndsWith("n")||tn.EndsWith("normal"))) return t;
         }
         return null;
     }

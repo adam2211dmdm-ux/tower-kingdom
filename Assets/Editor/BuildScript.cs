@@ -165,6 +165,23 @@ public static class BuildScript
             }
             imp.SaveAndReimport();
         }
+        // Normal maps (Kesho, 2026-12-29): a bump map only works when the texture is imported as
+        // one. The default import makes it a colour texture, the shader ignores it, and the
+        // surface keeps the smooth plastic highlight it was meant to break up.
+        int nrmCount=0;
+        foreach (var guid in AssetDatabase.FindAssets("t:Texture2D", new[]{"Assets/Resources/Models"}))
+        {
+            string path = AssetDatabase.GUIDToAssetPath(guid);
+            string file = System.IO.Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
+            bool isN = file.EndsWith("_n") || file.EndsWith("-n") || file.Contains("_normal") || file.Contains("normalmap");
+            if (!isN) continue;
+            var ti = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (ti == null || ti.textureType == TextureImporterType.NormalMap) continue;
+            ti.textureType = TextureImporterType.NormalMap;
+            ti.SaveAndReimport();
+            nrmCount++;
+        }
+        if (nrmCount > 0) UnityEngine.Debug.Log("NORMALS: " + nrmCount + " texture(s) imported as normal maps");
         AssetDatabase.Refresh();
     }
 
