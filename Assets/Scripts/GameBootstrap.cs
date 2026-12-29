@@ -431,6 +431,7 @@ public class GameBootstrap : MonoBehaviour
         gameObject.AddComponent<RecordDriver>();
         // last, so a tier the player saved wins over the device optimisation above
         Safe("settings", TKSettings.ApplyAll);
+        Safe("buildmap", LogBuildingMap);
     }
 
     void SetupScene()
@@ -2582,6 +2583,20 @@ public class GameBootstrap : MonoBehaviour
             // back. Models that are authored that way carry a yaw offset here; it is a visual
             // turn of the mesh only - the entity's forward, footprint and pathing are untouched.
             model=Models.Spawn(modelName,go.transform,Vector3.zero,rot+Models.ModelYawOffset(kind),modelScale);
+            // Kesho, 2026-12-29: the cookhouse drew the forge's prefab. Nothing in the mapping
+            // said so, so the run now prints what each building actually loaded: the name the
+            // code asked for, the object that came back, and the first materials on it.
+            if(model!=null && buildMapLogged.Add(kind+"|"+team+"|"+bciv)){
+                var mrs=model.GetComponentsInChildren<Renderer>(true);
+                string mats="";
+                for(int mi=0;mi<mrs.Length&&mi<3;mi++){
+                    var ms=mrs[mi].sharedMaterials;
+                    for(int k=0;k<ms.Length&&k<3;k++) if(ms[k]!=null) mats+=(mats.Length>0?",":"")+ms[k].name;
+                }
+                Debug.Log("[TKBUILD] kind="+kind+" team="+team+" civ="+bciv+
+                          " asked="+modelName+" loaded="+model.name+
+                          " renderers="+mrs.Length+" materials="+mats);
+            }
             // wall team mark is added below, on top of the measured wall
             // (scale-fix: fixed 2.6 m sat inside the 5 m wall).
         }
@@ -3459,6 +3474,25 @@ public class GameBootstrap : MonoBehaviour
             });
         }
         return bar.gameObject;
+    }
+
+    static readonly System.Collections.Generic.HashSet<string> buildMapLogged=new System.Collections.Generic.HashSet<string>();
+    // The whole kind -> model table, resolved and checked on disk at boot, so a wrong or missing
+    // mapping is a line in the log instead of a surprise on someone's phone (Kesho, 2026-12-29).
+    public void LogBuildingMap()
+    {
+        string[] kinds={"king","princess","barracks","archery","knighthall","hunterhut","hospital",
+            "wall","bowworkshop","sawmill","forge","farm","waterworks","fishery","cookhouse","port",
+            "goldstore","meatstore","dragonroost","goldmine","gate"};
+        var sb=new System.Text.StringBuilder();
+        for(int civ=0;civ<2;civ++) for(int t=0;t<2;t++){
+            foreach(var k in kinds){
+                string m=Models.Building(k,t,civ);
+                bool ok=Resources.Load<GameObject>(m.StartsWith("Characters/")?m:"Models/"+m)!=null;
+                sb.Append("\n[TKBUILDMAP] civ="+civ+" team="+t+" kind="+k+" -> "+m+" exists="+ok);
+            }
+        }
+        Debug.Log(sb.ToString());
     }
 
     GameObject BuildHome()

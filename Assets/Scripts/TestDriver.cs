@@ -5752,6 +5752,22 @@ Capture("05-battle-mid");
             Check("audit: nobody under ground (worstAboveGround="+worstAbove.ToString("0.00")+")", !anyUnder);
             Check("audit: nobody in river off bridge", !anyInRiver);
         }
+        // ===== cookhouse: which prefab it actually loads (Kesho, 2026-12-29) =====
+        {
+            var ck=game.battle.FindBuilding(0,"cookhouse");
+            if(ck==null){ ck=game.PlaceBuilding(0,"cookhouse",new Vector3(30f,0,-30f)); if(ck!=null) ck.constructT=0f; }
+            yield return new WaitForSeconds(0.7f);
+            if(ck!=null&&ck.model!=null){
+                var ckr=ck.model.GetComponentsInChildren<Renderer>(true);
+                string ckm=""; for(int i=0;i<ckr.Length&&i<4;i++){ var ms=ckr[i].sharedMaterials; for(int k=0;k<ms.Length&&k<2;k++) if(ms[k]!=null) ckm+=(ckm.Length>0?",":"")+ms[k].name; }
+                Debug.Log("[TKCOOK] cookhouse loaded="+ck.model.name+" renderers="+ckr.Length+" materials="+ckm);
+                game.SnapCamForTest(0.34f,ck.Pos.x,ck.Pos.z);
+                yield return new WaitForSeconds(0.7f);
+                Capture("14-cookhouse");
+                Check("cookhouse loads its own model, not the forge ("+ck.model.name+")",
+                    ck.model.name.ToLowerInvariant().Contains("ck_v4")||ck.model.name.ToLowerInvariant().Contains("cook"));
+            } else Debug.Log("[TKCOOK] no cookhouse to test");
+        }
         // ===== dragon v4 from the play camera (Kesho, 2026-12-29) =====
         {
             var roost=game.battle.FindBuilding(0,"dragonroost");
