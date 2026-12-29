@@ -507,7 +507,9 @@ public static class UiFactory
     // catalogue's BldIconUv. Kinds not listed keep the full frame.
     static readonly System.Collections.Generic.Dictionary<string,Rect> ResIconUv=
         new System.Collections.Generic.Dictionary<string,Rect>{
-        {"gold",  new Rect(0.049f,0.113f,0.902f,0.773f)},
+        {"gold",  new Rect(0.076f,0.068f,0.848f,0.863f)},   // icon_gold v2 (flat coin stack) alpha bbox
+        {"elixir",new Rect(0.201f,0.096f,0.598f,0.824f)},   // the potion is tall and narrow; without its
+                                                            // own bbox it draws small in a 46-unit cell
         {"wood",  new Rect(0.068f,0.049f,0.863f,0.902f)},
         {"iron",  new Rect(0.049f,0.102f,0.900f,0.797f)},
         {"mana",  new Rect(0.309f,0.049f,0.383f,0.900f)},

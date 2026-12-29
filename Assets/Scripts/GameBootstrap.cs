@@ -3274,7 +3274,7 @@ public class GameBootstrap : MonoBehaviour
         // v3.9.8 Kesho: this list was cleared on every build, so only the last-built screen's coin
         // slot was ever rewritten and every other screen kept the number it was born with. The shop
         // shows the coin count, so every slot is registered and kept true.
-        coinsTexts.Add(SlotValue(parent,"Coins",12f,14f,256f,80f,"icon_coin",coins.ToString()));
+        coinsTexts.Add(SlotValue(parent,"Coins",12f,14f,256f,80f,"icon_gold",coins.ToString()));
         gemsTexts.Add(SlotValue(parent,"Gems",12f,106f,256f,80f,"icon_gems",gems.ToString()));
         trophiesText=SlotValue(parent,"Trophies",874f,14f,300f,80f,"icon_trophy",trophies.ToString());
         // Instinct 188988: on the cards screen the top-right slot is the Back button, in the
@@ -3591,13 +3591,13 @@ public class GameBootstrap : MonoBehaviour
         if(Loc.Rtl){
             wordText=UiFactory.Label(img.transform,word,22,ink,new Vector2(0,.5f),
                 new Vector2(gx+pw+gapB+coinS+gapA+wordW*0.5f,0),new Vector2(wordW,34f),TextAnchor.MiddleRight,true,true);
-            coin=UISprite(img.transform,"Coin",new Vector2(0,.5f),new Vector2(gx+pw+gapB+coinS*0.5f,0),new Vector2(coinS,coinS),"icon_coin").gameObject;
+            coin=UISprite(img.transform,"Coin",new Vector2(0,.5f),new Vector2(gx+pw+gapB+coinS*0.5f,0),new Vector2(coinS,coinS),"icon_gold").gameObject;
             priceText=UiFactory.Label(img.transform,"",22,ink,new Vector2(0,.5f),
                 new Vector2(gx+pw*0.5f,0),new Vector2(pw,34f),TextAnchor.MiddleCenter,true);
         } else {
             wordText=UiFactory.Label(img.transform,word,22,ink,new Vector2(0,.5f),
                 new Vector2(gx+wordW*0.5f,0),new Vector2(wordW,34f),TextAnchor.MiddleLeft,true,true);
-            coin=UISprite(img.transform,"Coin",new Vector2(0,.5f),new Vector2(gx+wordW+gapA+coinS*0.5f,0),new Vector2(coinS,coinS),"icon_coin").gameObject;
+            coin=UISprite(img.transform,"Coin",new Vector2(0,.5f),new Vector2(gx+wordW+gapA+coinS*0.5f,0),new Vector2(coinS,coinS),"icon_gold").gameObject;
             priceText=UiFactory.Label(img.transform,"",22,ink,new Vector2(0,.5f),
                 new Vector2(gx+wordW+gapA+coinS+gapB+pw*0.5f,0),new Vector2(pw,34f),TextAnchor.MiddleCenter,true);
         }
@@ -3733,7 +3733,7 @@ public class GameBootstrap : MonoBehaviour
                 Skin("kitbadge2",64,64,32f,Hex("1C2742"),Hex("141D33"),Hex("0E1424"),
                     2f,C_Bronze,0f,Color.white),false);
             badge.raycastTarget=false;
-            UISprite(badge.transform,"Coin",new Vector2(0,.5f),new Vector2(15f,0),new Vector2(22f,22f),"icon_coin");
+            UISprite(badge.transform,"Coin",new Vector2(0,.5f),new Vector2(15f,0),new Vector2(22f,22f),"icon_gold");
             cardCosts[i]=UiFactory.Label(badge.transform,def.cost.ToString(),24,C_Text,new Vector2(0,.5f),
                 new Vector2(24f+17f,0),new Vector2(34f,34f),TextAnchor.MiddleCenter,true);
             cardLevels[i]=UiFactory.Label(card.transform,"",22,C_Gold,new Vector2(0,1),
@@ -4469,7 +4469,11 @@ public class GameBootstrap : MonoBehaviour
                     // wide, so 46 still leaves 9/side clear of separators.
                     var ir=UiFactory.Rect(top,"ResIcon_"+c.kind,new Vector2(0,1),new Vector2(cx,-36),new Vector2(46,46));
                     var ii=ir.gameObject.AddComponent<Image>();
-                    ii.sprite=UiFactory.ResourceIcon(c.kind); ii.preserveAspect=true; ii.raycastTarget=false; // icon-surfaces fixes (staged 2026-12-26)
+                    // Kesho 2026-12-29: inside a match there is no gold. The cell keeps the kind
+                    // "gold" because the cap and the red alarm key off that name, but the icon it
+                    // draws is the elixir potion, the one currency the match actually spends. Gold
+                    // is the out-of-match currency and keeps the flat coin stack.
+                    ii.sprite=UiFactory.ResourceIcon(c.kind=="gold"?"elixir":c.kind); ii.preserveAspect=true; ii.raycastTarget=false; // icon-surfaces fixes (staged 2026-12-26)
                     ii.color=new Color(1.25f,1.25f,1.25f,1f);
                     resIcons[i]=ii;
                 }
@@ -6958,8 +6962,22 @@ public class GameBootstrap : MonoBehaviour
         bool valid = CanBuildAt(0,placingKind,worldPos);
         if(!valid){ ShowBanner(placingKind=="waterworks"?Loc.T("bld.river"):Loc.T("bld.bad_spot")); AudioManager.PlayId("bld_place_invalid"); return; }
         if(placingKind!="wall"&&!battle.CanPlaceMore(0)){ ShowBanner(Loc.T("bld.cap",BattleManager.BuildCapPerSide)); AudioManager.PlayId("bld_place_invalid"); return; }
-        battle.elixirP-=BattleManager.BuildCost(placingKind);
-        PlaceBuilding(0,placingKind,new Vector3(worldPos.x,0,worldPos.z),float.NaN,placingGate);
+        // Kesho 2026-12-29: elixir is never taken for a building that did not appear. The
+        // check that ran when the ghost went up (StartPlacing) is not enough by itself - the
+        // pool can move while the ghost is up - and PlaceBuilding refuses at the 24-building
+        // cap and returns null. So the money is checked here, the building is placed, and the
+        // charge happens only when an entity came back.
+        int placeCost=BattleManager.BuildCost(placingKind);
+        if(battle.elixirP<placeCost){
+            ShowBanner(Loc.T("bld.noelixir")); AudioManager.PlayId("bld_place_invalid"); CantAfford("gold");
+            placingKind=null; placingGate=false;
+            if(ghost!=null) Destroy(ghost);
+            return;
+        }
+        var built=PlaceBuilding(0,placingKind,new Vector3(worldPos.x,0,worldPos.z),float.NaN,placingGate);
+        if(built==null){ // refused: nothing placed, nothing charged, the ghost stays up for another tap
+            ShowBanner(Loc.T("bld.cap",BattleManager.BuildCapPerSide)); AudioManager.PlayId("bld_place_invalid"); return; }
+        battle.elixirP-=placeCost;
         placingKind=null; placingGate=false;
         if(ghost!=null) Destroy(ghost);
         AudioManager.PlayId("bld_place");
@@ -7130,10 +7148,16 @@ public class GameBootstrap : MonoBehaviour
         var build=new System.Collections.Generic.List<Vector3>();
         for(int i=0;i<wallGhostPos.Count;i++) if(wallGhostGreen[i]) build.Add(wallGhostPos[i]);
         float rot=wallRotY; bool gate=placingGate; // capture before EndWallDrag resets it
-        int total=build.Count*BattleManager.BuildCost("wall");
-        battle.elixirP-=total; // one deduction for the whole row
-        int placed=0;
-        foreach(var p in build) if(PlaceBuilding(0,"wall",p,rot,gate)!=null) placed++; // 188310: isGate caller
+        // Kesho 2026-12-29: charge for the pieces that actually went up, never for the row.
+        // The old line took build.Count x cost up front, so a piece PlaceBuilding refused
+        // (the 40-piece wall cap, the 24-building cap) was paid for and never built.
+        int unitCost=BattleManager.BuildCost("wall");
+        int total=0, placed=0;
+        foreach(var p in build){
+            if(battle.elixirP-total<unitCost) break; // the row never overdraws the pool
+            if(PlaceBuilding(0,"wall",p,rot,gate)!=null){ placed++; total+=unitCost; } // 188310: isGate caller
+        }
+        battle.elixirP-=total; // one deduction for what was built
         EndWallDrag();
         AudioManager.PlayId(placed>0?"bld_place":"bld_place_invalid");
         RefreshBattleHud();
