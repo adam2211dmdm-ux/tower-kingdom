@@ -4014,14 +4014,43 @@ public class TestDriver : MonoBehaviour
                     game.camOverridePos=ClearCamSpot(mp,new Vector3(0.3f,0f,-0.95f),gmD,gmD*0.45f,out gmLook);
                     game.camOverrideLook=gmLook;
                     yield return new WaitForSeconds(0.4f);
+                    // renderer.enabled is re-set every frame by the game's fog pass, which is why
+                    // run 33's two isolation captures came out identical. Swapping the MATERIAL for a
+                    // fully transparent one survives that pass: the fog system does not touch
+                    // materials, so what is hidden stays hidden for the capture.
                     var gmr=mroot.GetComponentsInChildren<MeshRenderer>(true);
-                    foreach(var r in gmr) if(r!=null) r.enabled=(r.gameObject.name.IndexOf("Rock",System.StringComparison.OrdinalIgnoreCase)>=0);
+                    var savedMats=new Dictionary<MeshRenderer,Material[]>();
+                    var invis=new Material(Shader.Find("Sprites/Default"));
+                    invis.color=new Color(1f,1f,1f,0f);
+                    invis.renderQueue=3000;
+                    foreach(var r in gmr) if(r!=null) savedMats[r]=r.sharedMaterials;
+                    System.Action<bool> onlyRocks=(bool rocksOnly)=>{
+                        foreach(var r in gmr){
+                            if(r==null) continue;
+                            bool isRock=r.gameObject.name.IndexOf("Rock",System.StringComparison.OrdinalIgnoreCase)>=0;
+                            if(isRock==rocksOnly) continue;      // this one keeps its material
+                            var n=Mathf.Max(1,r.sharedMaterials.Length);
+                            var inv=new Material[n];
+                            for(int i=0;i<n;i++) inv[i]=invis;
+                            r.sharedMaterials=inv;
+                        }
+                    };
+                    onlyRocks(true);
                     yield return new WaitForSeconds(0.2f);
                     Capture("tk32-goldmine-only-rock");
-                    foreach(var r in gmr) if(r!=null) r.enabled=(r.gameObject.name.IndexOf("Rock",System.StringComparison.OrdinalIgnoreCase)<0);
+                    foreach(var kv in savedMats) if(kv.Key!=null) kv.Key.sharedMaterials=kv.Value;
+                    onlyRocks(false);
                     yield return new WaitForSeconds(0.2f);
                     Capture("tk32-goldmine-no-rock");
-                    foreach(var r in gmr) if(r!=null) r.enabled=true;
+                    foreach(var kv in savedMats) if(kv.Key!=null) kv.Key.sharedMaterials=kv.Value;
+                    // and a low camera: a 15 m rock is unmissable from ground level, a plot pad is not
+                    Vector3 lowLook=mp+Vector3.up*4f;
+                    game.camOverridePos=mp+new Vector3(0.55f,0f,0.83f)*14f+Vector3.up*2.5f;
+                    game.camOverrideLook=lowLook;
+                    yield return new WaitForSeconds(0.4f);
+                    Capture("tk32-goldmine-low-camera");
+                    Debug.Log("[TKGMOBJ] goldmine low camera at "+Vector3.Distance(game.camOverridePos,mp).ToString("F1")+
+                              " m, 2.5 m up, looking at the mine centre 4 m above its base");
                     if(gmHud!=null) gmHud.SetActive(gmHudWas);
                     game.camOverride=false;
                     Debug.Log("[TKGMOBJ] goldmine isolation captures at "+gmD.ToString("F1")+" m for a "+
