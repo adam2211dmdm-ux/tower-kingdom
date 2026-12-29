@@ -259,9 +259,10 @@ public static class Models
         else if(n.Contains("timber")||n.Contains("wood")||n.Contains("plank")||n.Contains("cart")) want=new[]{"woodplanks","wood","timber"};
         else if(n.Contains("canvas")||n.Contains("awning")||n.Contains("sack")||n.Contains("cloth")) want=new[]{"canvasawning","canvas","cloth"};
         else if(n.Contains("leather")||n.Contains("apron")) want=new[]{"leatherapron","leather"};
-        else if(n.Contains("flame")||n.Contains("fire")||n.Contains("glow")||n.Contains("furnace")) want=new[]{"furnacefire","flamegradient","flame","fire"};
+        else if(n.Contains("flame")) want=new[]{"flamegradient","flame","furnacefire"};
+        else if(n.Contains("fire")||n.Contains("glow")||n.Contains("furnace")) want=new[]{"furnacefire","fire","glow","flamegradient"};
         else if(n.Contains("dirt")||n.Contains("mud")||n.Contains("soil")) want=new[]{"dirtkit","dirt"};
-        else if(n.Contains("iron")||n.Contains("steel")||n.Contains("metal")) want=new[]{"stonedark","stonewall","rockcrag","metal"};
+        else if(n.Contains("iron")||n.Contains("steel")||n.Contains("metal")) want=new[]{"steeldark","stonedark","stonewall","rockcrag","metal","bronze"};
         else if(n.Contains("rock")||n.Contains("recess")||n.Contains("soot")||n.Contains("stone")||n.Contains("wall")||n.Contains("trim")) want=new[]{"rockcrag","stonewall","stonedark","rock"};
         else want=new string[0];
         foreach(var w in want){
