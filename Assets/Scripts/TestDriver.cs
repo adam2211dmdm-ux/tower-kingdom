@@ -286,6 +286,47 @@ public class TestDriver : MonoBehaviour
         }
         return false;
     }
+    // WHAT IS IN THE PICTURE, named. The model-sheet capture used to report only the entity and
+    // its size, so a capture that framed a different object read as "the model is wrong" and a
+    // capture that framed the right one read as "the camera is wrong" - neither could be proved
+    // (Kesho via main, 2026-12-29). This projects every enabled renderer near the camera onto the
+    // screen and names the three closest to the centre, with their sizes and how far each stands
+    // from the subject's own position, so the log and the picture cannot disagree.
+    string FramedLine(Entity e,Vector3 at)
+    {
+        var cam=game.Cam;
+        if(e==null||e.model==null) return " framed=none";
+        var go=e.model;
+        var rs=go.GetComponentsInChildren<Renderer>(true);
+        int n=0; bool has=false; Bounds b=new Bounds(at,Vector3.zero);
+        for(int i=0;i<rs.Length;i++){
+            if(rs[i]==null||!rs[i].enabled) continue;
+            n++;
+            if(!has){ b=rs[i].bounds; has=true; } else b.Encapsulate(rs[i].bounds);
+        }
+        string s=" framedModel="+go.name+" renderers="+n+
+                 " bounds="+(has?b.size.x.ToString("F2")+"x"+b.size.y.ToString("F2")+"x"+b.size.z.ToString("F2"):"none");
+        if(cam==null) return s;
+        var near=new List<System.Tuple<float,string,float,float>>();
+        foreach(var r in Object.FindObjectsOfType<MeshRenderer>()){
+            if(r==null||!r.enabled) continue;
+            Vector3 sp=cam.WorldToScreenPoint(r.bounds.center);
+            if(sp.z<=0f) continue;
+            float dx=(sp.x-Screen.width*0.5f)/Mathf.Max(1f,Screen.width*0.5f);
+            float dy=(sp.y-Screen.height*0.5f)/Mathf.Max(1f,Screen.height*0.5f);
+            float off=Mathf.Sqrt(dx*dx+dy*dy);
+            if(off>0.55f) continue;
+            float d=Vector3.Distance(r.bounds.center,at);
+            if(d>40f) continue;
+            near.Add(System.Tuple.Create(off,r.gameObject.name,Mathf.Max(r.bounds.size.x,Mathf.Max(r.bounds.size.y,r.bounds.size.z)),d));
+        }
+        near.Sort((x,y)=>x.Item1.CompareTo(y.Item1));
+        string top="";
+        for(int i=0;i<Mathf.Min(3,near.Count);i++)
+            top+=" ["+(i+1)+" "+near[i].Item2+" max"+near[i].Item3.ToString("F2")+"m fromSubject"+near[i].Item4.ToString("F1")+"m]";
+        return s+" inFrame="+near.Count+(top.Length>0?top:" NOTHING NEAR THE CENTRE");
+    }
+
     Vector3 ClearCamSpot(Vector3 target, Vector3 dir, float dist, float height, out Vector3 look)
     {
         look=target+Vector3.up*Mathf.Max(0.9f,height*0.45f);
@@ -4118,7 +4159,7 @@ public class TestDriver : MonoBehaviour
                 if(hudM!=null) hudM.SetActive(false);
                 // the biggest five objects, so "the extra comes from scenery inside the asset" is a
                 // list of names and sizes rather than a guess
-                if(mk[mi]=="port"||mk[mi]=="goldmine"||mk[mi]=="knighthall"){
+                if(mk[mi]=="port"||mk[mi]=="goldmine"||mk[mi]=="knighthall"||mk[mi]=="forge"){
                     // name, size, and how far it sits from the entity: a child left near the world
                     // origin stretches the AABB without being part of the building, and its offset
                     // is what gives it away (Kesho's hypothesis, 2026-12-28)
@@ -4347,19 +4388,54 @@ public class TestDriver : MonoBehaviour
                 Vector3 mFwd=me.transform.forward; mFwd.y=0f;
                 if(mFwd.sqrMagnitude<0.01f) mFwd=Vector3.forward;
                 mFwd.Normalize();
+                // The forge's fire mouth - the thing that makes it read as a forge rather than a
+                // cottage - faces away from the entity's own forward, and runs 32 and 42 both
+                // photographed the plain rear. When the model carries a fire, the FRONT shot is
+                // taken from the fire's own side instead of the entity's forward.
+                Vector3 fireSide=Vector3.zero; string fireName="";
+                if(me.model!=null){
+                    foreach(var fr in me.model.GetComponentsInChildren<Renderer>(true)){
+                        if(fr==null) continue;
+                        string mn=fr.sharedMaterial!=null?fr.sharedMaterial.name:"";
+                        string low=mn.ToLowerInvariant();
+                        if(low.Contains("flame")||low.Contains("furnace")||low.Contains("fire")){
+                            Vector3 off=fr.bounds.center-me.transform.position; off.y=0f;
+                            if(off.sqrMagnitude>fireSide.sqrMagnitude){ fireSide=off; fireName=fr.gameObject.name; }
+                        }
+                    }
+                }
+                if(fireSide.sqrMagnitude>0.25f){
+                    mFwd=fireSide.normalized;
+                    Debug.Log("[TKMODEL] "+mk[mi]+" carries a fire ("+fireName+"), so FRONT is shot from its side "+
+                              mFwd.x.ToString("F2")+","+mFwd.z.ToString("F2")+" instead of the entity forward");
+                }
                 Vector3 mLook;
                 game.camOverride=true;
                 game.camOverridePos=ClearCamSpot(mp,mFwd,mDist,mDist*0.42f,out mLook);
                 game.camOverrideLook=mLook;
                 yield return new WaitForSeconds(0.4f);
+                Vector3 frontCam=game.camOverridePos;
                 Debug.Log("[TKMODEL] "+mk[mi]+" closeup FRONT at "+mDist.ToString("F1")+" m for a "+
                           mSize.ToString("F1")+" m subject, facing "+
-                          mFwd.x.ToString("F2")+","+mFwd.z.ToString("F2"));
+                          mFwd.x.ToString("F2")+","+mFwd.z.ToString("F2")+" camera="+
+                          frontCam.x.ToString("F1")+","+frontCam.y.ToString("F1")+","+frontCam.z.ToString("F1")+
+                          FramedLine(me,mp));
                 Capture("tk32-"+mk[mi]+"-closeup");
-                game.camOverridePos=ClearCamSpot(mp,-mFwd,mDist,mDist*0.42f,out mLook);
+                // The back shot has to be a different place. ClearCamSpot takes the first clear
+                // direction it finds, so asking it for the opposite side can land it back on the
+                // front spot - run 42's forge FRONT and BACK came out as the same view. If it does,
+                // the mirrored point is used directly.
+                Vector3 backPos=ClearCamSpot(mp,-mFwd,mDist,mDist*0.42f,out mLook);
+                if(Vector3.Distance(backPos,frontCam)<Mathf.Max(4f,mDist*0.35f)){
+                    backPos=mp-mFwd*mDist+Vector3.up*(mDist*0.42f);
+                    mLook=mp+Vector3.up*Mathf.Max(0.9f,mDist*0.42f*0.45f);
+                }
+                game.camOverridePos=backPos;
                 game.camOverrideLook=mLook;
                 yield return new WaitForSeconds(0.4f);
-                Debug.Log("[TKMODEL] "+mk[mi]+" closeup BACK at "+mDist.ToString("F1")+" m");
+                Debug.Log("[TKMODEL] "+mk[mi]+" closeup BACK at "+mDist.ToString("F1")+" m camera="+
+                          backPos.x.ToString("F1")+","+backPos.y.ToString("F1")+","+backPos.z.ToString("F1")+
+                          FramedLine(me,mp));
                 Capture("tk32-"+mk[mi]+"-closeup-back");
                 if(hudM!=null) hudM.SetActive(hudMWas);
                 game.camOverride=false;
