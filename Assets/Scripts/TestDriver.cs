@@ -3801,9 +3801,9 @@ public class TestDriver : MonoBehaviour
                 "knighthall-atlas_LOD0.fbx -> Resources/Models/kh_v5/kh_v5.fbx",
                 "cookhouse-atlas_LOD0.fbx -> Resources/Models/ck_v4/ck_v4.fbx",
                 "forge-v11_LOD0.fbx -> Resources/Models/fg_v11/forge-v11_LOD0.fbx",
-                "port_LOD0.fbx -> Resources/Models/pt_v2/pt_v2.fbx",
+                "port_LOD0.fbx -> Resources/Models/pt_v3/port-atlas_LOD0.fbx",
                 "waterworks-atlas_LOD0.fbx -> Resources/Models/ww_v3/ww_v3.fbx",
-                "goldmine-v2_LOD0.fbx -> Resources/Models/gm_v2/gm_v2.fbx"};
+                "elixir_mine_LOD0.fbx -> Resources/Models/gm_v5/elixir-mine-v5_LOD0.fbx"};
             float[] mH={7.52f,8.05f,8.32f,9.02f,9.58f,7.96f,6.40f};
             float[] mX={4.49f,8.00f,9.20f,13.01f,8.13f,6.33f,11.47f};
             float[] mZ={5.08f,7.06f,7.95f,14.59f,8.40f,4.39f,12.72f};
@@ -3822,7 +3822,17 @@ public class TestDriver : MonoBehaviour
                     Check(mk[mi]+" places in game",false);
                     continue;
                 }
-                me.constructT=0f; me.constructTotal=0f; me.buildingLevel=1;
+                // The goldmine is the one building whose build time is rewritten by the game
+                // itself: Battle.DressTick does
+                //   if(fresh && kind=="goldmine" && pendingLevel==0 && constructTotal<=8.5f)
+                //       constructTotal=constructT=60f;
+                // so zeroing constructT before that first frame only makes the game start a
+                // fresh 60 s build, which puts a new BuildSite back and hides the model again
+                // (run 52448768236: goldmine hadSite=True modelActiveAfter=False while the other
+                // seven read False/True). Writing 60 first keeps the fresh branch from firing,
+                // then constructT=0 leaves nothing under construction.
+                me.constructTotal=mk[mi]=="goldmine"?60f:0f;
+                me.constructT=0f; me.buildingLevel=1;
                 yield return new WaitForSeconds(0.6f);
                 // A building placed in the harness starts under construction, and the construction
                 // scaffold (BuildSite_<kind>: a flat pad and a rail fence, sized from the model's own

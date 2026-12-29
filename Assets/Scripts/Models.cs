@@ -174,7 +174,7 @@ public static class Models
         if(go==null||string.IsNullOrEmpty(modelName)) return 0;
         int slash=modelName.LastIndexOf('/');
         if(slash<=0) return 0;                        // only models installed in their own folder
-        string folder=modelName.Substring(0,slash);   // e.g. "gm_v2"
+        string folder=modelName.Substring(0,slash);   // e.g. "gm_v5"
         // Bind only what the package actually ships, in the model's own folder or its textures/
         // subfolder. A material whose texture is not in the package is left flat and named in the
         // log; nothing is invented, so a package that ships nothing (the catapult) stays visibly
@@ -256,6 +256,10 @@ public static class Models
                 var shStd=Shader.Find("Standard");
                 if(shStd==null) break;
                 var tr=new Material(shStd);
+                // keep the export's own name on the replacement: the transparency pass is a
+                // diagnostic as well as a fix, and a material that comes back as "Standard"
+                // makes every later report of it (the port's smoke line) say it is missing
+                tr.name=m.name;
                 tr.mainTexture=m.mainTexture;
                 tr.color=new Color(1f,1f,1f,1f);
                 tr.SetFloat("_Mode",2f);
@@ -399,7 +403,11 @@ public static class Models
             // headframe BuildingArt used to build over the old rock is not added any more; the
             // model's banner, cart and lantern are separate objects with their own pivots and
             // BuildingIdle drives them by name (Sway, Roll, Swing).
-            case "goldmine": return "gm_v2/gm_v2";
+            // elixir mine v5 (2026-12-29, Muse, Kesho approved): v4 with the smooth purple dome
+            // replaced by a faceted crystal cluster on the peak; everything else identical. One
+            // texture per material, shipped in the package's own textures/ folder. The v2 package
+            // is gone (git history keeps it).
+            case "goldmine": return "gm_v5/elixir-mine-v5_LOD0";
             case "meatstore": return "meat_store_"+c; // v1.9 harbor model
             default: return "building_home_A_"+c;
         }

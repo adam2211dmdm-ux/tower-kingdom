@@ -2319,10 +2319,15 @@ public class GameBootstrap : MonoBehaviour
             var mats=r.sharedMaterials; bool changed=false;
             for(int i=0;i<mats.Length;i++){
                 var m=mats[i]; if(m==null||m.mainTexture==null) continue;
-                string tn=m.mainTexture.name.ToLowerInvariant();
+                // match on the letters, not the separators: the mine v5 package names its cloth
+                // BannerRed / BannerBlue with no underscore, while the older buildings use
+                // banner_red / team_red, and a texture that misses this keeps the player's
+                // building red
+                string tn=System.Text.RegularExpressions.Regex.Replace(
+                    m.mainTexture.name.ToLowerInvariant(),"[^a-z0-9]","");
                 Texture2D blue=null;
-                if(tn.Contains("banner_red")) blue=bannerBlue;
-                else if(tn.Contains("team_red")) blue=teamBlue;
+                if(tn.Contains("bannerred")) blue=bannerBlue;
+                else if(tn.Contains("teamred")) blue=teamBlue;
                 if(blue==null) continue;
                 var nm=new Material(m); nm.mainTexture=blue; mats[i]=nm; changed=true; swapped++;
             }
@@ -6678,7 +6683,10 @@ public class GameBootstrap : MonoBehaviour
             case "archery": return new Vector2(3.666f,3.449f);
             case "knighthall": return new Vector2(4.045f,3.565f);
             case "goldstore": return new Vector2(2.933f,2.766f);
-            case "goldmine": return new Vector2(5.994f,5.550f);
+            // goldmine: the collider follows the model, not the old rock it was authored against.
+            // Run 52448768236 measured the parts above 1 m at +-7.45 x +-7.36 m against a +-5.99 x
+            // +-5.55 rect, so units were walking 1.4-1.8 m into the rock on every side (Kesho).
+            case "goldmine": return new Vector2(7.450f,7.360f);
             case "meatstore": return new Vector2(1.776f,2.107f);
             case "waterworks": return new Vector2(3.165f,2.195f); // waterworks v3: 6.33 x 4.39
             case "fishery": return new Vector2(2.104f,2.284f);
