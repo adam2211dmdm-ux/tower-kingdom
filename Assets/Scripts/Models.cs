@@ -53,6 +53,22 @@ public static class Models
         var m = SafeMaterial(shaderName); m.color = color; return m;
     }
     static Dictionary<string,GameObject> cache = new Dictionary<string,GameObject>();
+    // A building's distinctive face has to look at the player, not away from him. The gameplay
+    // camera stands on the -x/-z side of the point it looks at, so a model whose front faces +z
+    // shows its plain back all match (Kesho, 2026-12-29). The forge is the one that reads wrong:
+    // its fire mouth, banner and anvil are on the far side, and a player sees a stone cottage.
+    // Run 42 proved the geometry - the FRONT shot from +z and the real gameplay camera from
+    // -x/-z both showed plain wall, so the fire is on +x and a half turn puts it on -x, the side
+    // the camera is on. This is a visual yaw only: the entity's forward, footprint and pathing
+    // are unchanged, and everything that aims at the building keeps aiming at the same place.
+    public static float ModelYawOffset(string kind)
+    {
+        switch(kind){
+            case "forge": return 180f;   // fg_v11: fire mouth, banner and anvil to the player
+            default: return 0f;
+        }
+    }
+
     public static GameObject Load(string name)
     {
         GameObject go;

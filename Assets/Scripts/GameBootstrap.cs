@@ -2571,7 +2571,11 @@ public class GameBootstrap : MonoBehaviour
             // installed, the plain wall until then (never invisible).
             string modelName=kind=="wall"&&isGate&&Models.HasGate
                 ?Models.Building("gate",team,bciv):Models.Building(kind,team,bciv);
-            model=Models.Spawn(modelName,go.transform,Vector3.zero,rot,modelScale);
+            // The player's camera stands on the -x/-z side of what it looks at (LateUpdate puts
+            // it at camPan + (-19,25,-15)), so a model whose front faces +z shows the player its
+            // back. Models that are authored that way carry a yaw offset here; it is a visual
+            // turn of the mesh only - the entity's forward, footprint and pathing are untouched.
+            model=Models.Spawn(modelName,go.transform,Vector3.zero,rot+Models.ModelYawOffset(kind),modelScale);
             // wall team mark is added below, on top of the measured wall
             // (scale-fix: fixed 2.6 m sat inside the 5 m wall).
         }
