@@ -3719,6 +3719,14 @@ public class BattleManager : MonoBehaviour
                 // (was Time.time*7 + y set here AND in ClampToLand/MoveToward
                 // fighting each other every frame = bobbing glitch)
                 e.gaitPhase+=dt*(4.6f+e.vel.magnitude*0.9f);
+                // wing wash: a thin trail off the wings while it moves, a few particles every
+                // fifth of a second, no texture (Kesho, 2026-12-29)
+                e.dustT-=dt;
+                if(e.dustT<=0f&&e.vel.magnitude>0.4f){
+                    e.dustT=0.2f;
+                    Burst(e.Pos+Vector3.up*4.6f-Vector3.forward*0.8f,
+                          new Color(0.86f,0.88f,0.92f,0.55f),3,true);
+                }
                 float flap=Mathf.Sin(e.gaitPhase)*34f;
                 foreach(var wt in e.GetComponentsInChildren<Transform>()){
                     if(wt.name.Contains("WingL")) wt.localRotation=Quaternion.Euler(0,0,flap);
@@ -5232,6 +5240,11 @@ public class BattleManager : MonoBehaviour
     }
     public void Damage(Entity t,float dmg,int fromTeam,string fromKind="",Entity attacker=null)
     {
+        if(t!=null&&t.kind=="octo"&&t.Alive) InkBurst(t.Pos);   // ink on every hit (Kesho, 2026-12-29)
+        DamageCore(t,dmg,fromTeam,fromKind,attacker);
+    }
+    void DamageCore(Entity t,float dmg,int fromTeam,string fromKind="",Entity attacker=null)
+    {
         if(t==null||!t.Alive||over) return;
         if(fromTeam==0||fromTeam==1) dmg*=supplyDmg[fromTeam]; // starving army hits softer
         if(t.kind=="king" && KingShielded(t)){
@@ -5349,6 +5362,7 @@ public class BattleManager : MonoBehaviour
         // haptics on the events that matter, and only when the switch is on (Kesho, 2026-12-29):
         // losing one of the player's own units is a short buzz, losing a building is a longer one
         if(t.team==0) TKSettings.Buzz();
+        if(t.kind=="octo") InkBurst(t.Pos);   // ink on death too (Kesho, 2026-12-29)
         t.hp=0; t.dead=true; t.deathT=0; t.vel=Vector3.zero; ClampToLand(t);
         // Garrison and hospital hide a unit's model. If it dies while hidden nothing
         // else restores it, and the corpse is never drawn: the same class of defect
@@ -6326,6 +6340,17 @@ public class BattleManager : MonoBehaviour
     // from code before: core sphere 0.22 s, sparks life 0.65 s, rising
     // gold embers 0.8 s (the fire read), ring 0.42 s / light 0.3 s /
     // smoke 1.5 s only at count>=18 (completion is 14, so none of those).
+    // Octopus ink (Kesho, 2026-12-29): the same pooled particle layer Burst uses, in ink
+    // colour, small and heavy so it falls instead of flashing. Twelve particles, no new
+    // texture, no new object lifetime to manage.
+    public void InkBurst(Vector3 pos)
+    {
+        FxLayer(pos+Vector3.up*0.9f,new Color(0.10f,0.06f,0.18f,0.92f),12,2.0f,0.30f,0.95f,0.9f,
+                ParticleSystemShapeType.Sphere,0.35f);
+        FxLayer(pos+Vector3.up*0.6f,new Color(0.06f,0.04f,0.12f,0.75f),6,1.1f,0.45f,1.2f,1.1f,
+                ParticleSystemShapeType.Sphere,0.25f);
+    }
+
     public void Burst(Vector3 pos,Color color,int count,bool brief=false)
     {
         float scale=Mathf.Clamp(count/28f,0.45f,2.6f);
