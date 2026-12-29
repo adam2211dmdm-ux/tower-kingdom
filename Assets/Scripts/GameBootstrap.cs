@@ -7976,12 +7976,13 @@ public class GameBootstrap : MonoBehaviour
         if(battleHud==null||!battleHud.activeSelf) return;
         // v2.4 perf: HUD text/loops at ~7Hz, not every frame (phone stutter)
         if(Time.time-hudT<0.14f) return; hudT=Time.time;
-        // v3.9.7 Adam: the clock counts up from 0:00, which is what the design draws. Past an hour it
-        // grows an hours field instead of showing 73:20.
-        int t=Mathf.Max(0,Mathf.FloorToInt(battle.matchElapsed));
+        // Kesho 2026-12-29 (decision (ج)): the match now has a ten-minute clock, so the HUD counts
+        // DOWN from it. A limit the player cannot see is a limit that feels like a bug when it ends
+        // the match. Under a minute the clock turns amber.
+        int t=Mathf.Max(0,Mathf.CeilToInt(BattleManager.MatchClockSeconds-battle.matchElapsed));
         timerText.text=t>=3600 ? string.Format("{0}:{1:00}:{2:00}",t/3600,(t%3600)/60,t%60)
                                : string.Format("{0}:{1:00}",t/60,t%60);
-        timerText.color=Color.white;
+        timerText.color=t<=60?new Color(1f,0.72f,0.30f):Color.white;
         // v3.9.12 (Instinct): ten cells, one integer each (supply excepted, below).
         // Instinct 189518 supersedes the old cap alarm: no blink, no red for
         // a full store (calm neutral mark, steady); red only on the missing

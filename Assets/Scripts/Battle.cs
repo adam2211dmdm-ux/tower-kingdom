@@ -149,6 +149,9 @@ public class Entity : MonoBehaviour
     public Transform[] rigLegs,rigArms,rigTorsos,rigHeads,rigTent;
     public Quaternion[] rigLegQ,rigArmQ,rigTorsoQ,rigHeadQ,rigTentQ;
     public float rigPhase,rigAmp; public bool rigReady;
+    // the model brings its own animation (the motion-captured characters): its limbs are driven by
+    // the Animator, so the procedural rig must not touch them
+    public bool rigAnimDriven;
     public float strideLength=1.15f; // metres of ground per full leg cycle, measured per model in CacheRig
     // gold mine / gold store (economy patch): pendingLevel is the level an
     // upgrade is building towards, dressLevel is the procedural art level that
@@ -3012,9 +3015,14 @@ public class BattleManager : MonoBehaviour
         }
         UpdateMines(dt); // gold mines: continuous income, capped by the gold store
         UpdatePhases(dt);
-        // v3.9.7 Adam: no countdown and no overtime. The clock runs up and is only what the player
-        // reads and what the cup rule measures; the match ends when a king falls.
+        // Kesho 2026-12-29 (decision (ج), relayed by Instinct): the match has a clock again - ten
+        // minutes. If neither king has fallen by then, the team with more on the field wins:
+        // standing buildings plus kills, read from the game's own BuildingCount (walls excluded)
+        // and the kill counter the result screen already keeps. Equal on both is a draw. This
+        // replaces the v3.9.7 rule that a match could only end with a king: with no limit a
+        // match had no end at all, which is what the checks caught.
         matchElapsed += dt;
+        if(!over && !IsTenBase && matchElapsed>=MatchClockSeconds) EndMatchOnClock();
         UpdateTraining(dt);
         UpdateHunters(dt);
         UpdateConstruction(dt);
@@ -4376,11 +4384,18 @@ public class BattleManager : MonoBehaviour
         // model is pending Destroy and still a child this frame; caching
         // its pivots threw MissingReference every LateUpdate (v2.3)
         Transform scanRoot=e.fluid!=null?e.fluid:e.model.transform;
+        // Kesho 2026-12-29: the motion-captured characters are skinned and driven by their own
+        // Animator, and their limbs are the Mixamo bones (mixamorig:LeftLeg, mixamorig:RightArm),
+        // not the procedural part names. They are rigged, just not by this code: the bones are
+        // collected so the checks can measure the clip, and rigAnimDriven keeps the procedural
+        // rig off them so it cannot fight the Animator for the same transforms.
+        var anim=e.model.GetComponentInChildren<Animator>(true);
+        bool animDriven=anim!=null&&anim.runtimeAnimatorController!=null;
         foreach(var t in scanRoot.GetComponentsInChildren<Transform>(true)){
             string n=RigKey(t.name); // .001 suffixes, underscores and dots all collapse here
             if(n.StartsWith("rider")||n.StartsWith("horse")) continue;
-            if(n.EndsWith("legl")||n.EndsWith("legr")) legs.Add(t);
-            else if(n.EndsWith("arml")||n.EndsWith("armr")) arms.Add(t);
+            if(n.EndsWith("legl")||n.EndsWith("legr")||n.EndsWith("leftleg")||n.EndsWith("rightleg")) legs.Add(t);
+            else if(n.EndsWith("arml")||n.EndsWith("armr")||n.EndsWith("leftarm")||n.EndsWith("rightarm")) arms.Add(t);
             else if(n.EndsWith("torso")) torsos.Add(t);
             else if(n.EndsWith("head")) heads.Add(t);
             else if(n.StartsWith("tentacle")) tent.Add(t);
@@ -4396,6 +4411,7 @@ public class BattleManager : MonoBehaviour
         e.rigTentQ=bases(e.rigTent);
         e.rigPhase=(Mathf.Abs(e.Pos.x*1.3f+e.Pos.z*2.9f)+e.gaitOffset*6.283f)%6.28f; // de-sync (188457: + own phase)
         e.rigReady=legs.Count>=2&&arms.Count>=2;
+        e.rigAnimDriven=animDriven&&e.rigReady;
         // Adam: one fixed stride for every model meant feet slid whenever a model's legs
         // were shorter or longer than the assumption. Measure hip-to-sole instead.
         if(e.rigReady&&e.rigLegs[0]!=null&&e.model!=null){
@@ -4552,7 +4568,7 @@ public class BattleManager : MonoBehaviour
         }
         // ---- all-models rig: walk/run, attack/chop, idle (Adam v2.3) ----
         foreach(var e in entities){
-            if(!e.rigReady||IsCavalry(e.kind)||e.dead||e.downed||e.inHospital) continue;
+            if(!e.rigReady||e.rigAnimDriven||IsCavalry(e.kind)||e.dead||e.downed||e.inHospital) continue;
             if(e.rigLegs==null||e.rigLegs.Length==0||e.rigLegs[0]==null) continue; // model swapped away
             float sp=e.vel.magnitude;
             float targetAmp=Mathf.Clamp01(sp/1.6f);
@@ -6499,6 +6515,20 @@ public class BattleManager : MonoBehaviour
         }
         tower.garrison=0; tower.dmg=TowerBaseDamage; // 187512: empty tower keeps its base shot
         return n;
+    }
+    // Kesho 2026-12-29: ten minutes, then buildings + kills decide. One constant, so the HUD
+    // countdown and the rule that ends the match can never disagree.
+    public const float MatchClockSeconds=600f;
+    public int MatchScore(int team){ return BuildingCount(team)+kills[team]; }
+    void EndMatchOnClock()
+    {
+        int sp=MatchScore(0), sc=MatchScore(1);
+        int winner = sp>sc?0 : sc>sp?1 : (kills[0]>kills[1]?0 : kills[1]>kills[0]?1 : -1);
+        Debug.Log("[TKMATCH] clock t="+matchElapsed.ToString("F1")+"s rule=10min buildings+kills"+
+                  " playerBuildings="+BuildingCount(0)+" cpuBuildings="+BuildingCount(1)+
+                  " playerKills="+kills[0]+" cpuKills="+kills[1]+
+                  " score="+sp+"/"+sc+" tieBreak="+(sp==sc?"kills":"none")+" winner="+winner);
+        EndMatch(winner);
     }
     public void EndMatch(int winner) // 0 player,1 cpu,-1 draw
     {
