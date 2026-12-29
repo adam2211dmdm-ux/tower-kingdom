@@ -4003,6 +4003,31 @@ public class TestDriver : MonoBehaviour
                                   " "+uvInfo+" enabled="+r.enabled);
                     }
                     Debug.Log("[TKGMOBJ] goldmine has "+gmObjs+" renderers");
+                    // WHAT IS THE BOX. Everything drawn within 12 m of the mine, whether or not it
+                    // belongs to the model, with the chain of parents so a plot marker, a generated
+                    // pad or the model itself can be told apart (Kesho, 2026-12-29).
+                    int near=0;
+                    foreach(var sr in Object.FindObjectsOfType<MeshRenderer>()){
+                        if(sr==null||!sr.enabled) continue;
+                        if(Vector3.Distance(sr.bounds.center,mp)>12f) continue;
+                        string chain=sr.gameObject.name;
+                        var par=sr.transform.parent;
+                        for(int up=0;up<4&&par!=null;up++){ chain=par.gameObject.name+"/"+chain; par=par.parent; }
+                        bool inModel=me.model!=null&&sr.transform.IsChildOf(me.model.transform);
+                        var sm=sr.sharedMaterial;
+                        near++;
+                        Debug.Log("[TKGNEAR] "+chain+" size="+sr.bounds.size.x.ToString("F2")+"x"+
+                                  sr.bounds.size.y.ToString("F2")+"x"+sr.bounds.size.z.ToString("F2")+
+                                  " y="+sr.bounds.center.y.ToString("F2")+
+                                  " mat="+(sm!=null?sm.name:"none")+
+                                  " tex="+(sm!=null&&sm.mainTexture!=null?sm.mainTexture.name:"NONE")+
+                                  " inModel="+inModel);
+                    }
+                    Debug.Log("[TKGNEAR] "+near+" renderers within 12 m of the mine; model child of entity="+
+                              (me.model!=null&&me.model.transform.IsChildOf(me.transform))+
+                              " entity y="+me.transform.position.y.ToString("F2")+
+                              " model y="+(me.model!=null?me.model.transform.position.y.ToString("F2"):"none")+
+                              " ground y="+mGround.ToString("F2"));
                     // which object IS the plate: the rock alone, then everything except the rock,
                     // both from the same framed camera and with the HUD out of the way
                     var gmHud=GameObject.Find("BattleHud");
