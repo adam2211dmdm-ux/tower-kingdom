@@ -27,7 +27,7 @@ public static class UpdateCheck
     public const int VersionCode = 23;
 
     // the public gist raw link (replace the placeholder once the gist exists)
-    public const string Url = "https://gist.githubusercontent.com/PLACEHOLDER/raw/update.json";
+    public const string Url = "https://gist.githubusercontent.com/adam2211dmdm-ux/f5e03f92b2e59eed1636f9635f3f12e9/raw/version.json";
 
     public const string StoreUrl = "market://details?id=com.adam.towerkingdom";
 
