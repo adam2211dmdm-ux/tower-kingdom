@@ -5038,8 +5038,10 @@ public class TestDriver : MonoBehaviour
         //    soldier must answer the shooter, not pass by doing nothing
         {
             var victim26=game.battle.SpawnUnit(0,UnitDef.DefsFor(game.playerCiv)[0],new Vector3(-24f,0,-30f));
-            victim26.hp=victim26.maxHp=100000f; victim26.holdPosition=true;
-            victim26.anchorPos=victim26.Pos; victim26.hasAnchor=true;
+            // the victim is NOT held: the check asks whether a shot soldier answers the shooter, and
+            // a unit on hold position cannot answer anything. Only the shooter is anchored.
+            victim26.hp=victim26.maxHp=100000f; victim26.holdPosition=false;
+            victim26.hasAnchor=false;
             var shooter=game.battle.SpawnUnit(1,UnitDef.DefsFor(1-game.playerCiv)[1],new Vector3(-24f,0,-24.6f));
             shooter.hp=shooter.maxHp=100000f; shooter.holdPosition=true;
             shooter.anchorPos=shooter.Pos; shooter.hasAnchor=true;
@@ -5138,7 +5140,16 @@ public class TestDriver : MonoBehaviour
         Entity cpuKing=null;
         foreach(var e in game.battle.entities) if(e.kind=="king"&&e.team==1) cpuKing=e;
         Check("cpu king exists", cpuKing!=null);
-        Check("king exposed until towers built", cpuKing!=null && !game.battle.KingShielded(cpuKing));
+        // 187512 changed this rule after the check was written: an early push must not close the
+        // match before the CPU's first tower, so the CPU king is shielded until one stands, while
+        // the player's king is exposed unless he builds a princess tower. The check now asserts the
+        // rule as it is, on both kings.
+        Entity playerKing=null;
+        foreach(var e in game.battle.entities) if(e.kind=="king"&&e.team==0) playerKing=e;
+        bool pkExposed=playerKing!=null&&!game.battle.KingShielded(playerKing);
+        bool ckShielded=cpuKing!=null&&game.battle.KingShielded(cpuKing);
+        Check("king exposure rule (player exposed="+pkExposed+" cpu shielded until first tower="+ckShielded+")",
+            pkExposed&&ckShielded);
         game.SetCamForTest(0.9f,-34f);
         yield return new WaitForSeconds(0.8f);
         Capture("04-battle-base");
