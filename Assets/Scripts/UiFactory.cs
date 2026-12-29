@@ -99,18 +99,19 @@ public static class UiFactory
         }
         return px*characterSize/10f;
     }
-    // The coin itself, as a sprite quad in the world: the same icon_coin
+    // The coin itself, as a sprite quad in the world: the same icon_gold
     // the top bar and price buttons already use, cropped to its measured
-    // alpha bbox (78,25)-(433,486) of the 512 source. A drawn circle
-    // glyph is not a coin and TK has no circle to draw anyway (189760).
+    // alpha bbox (39,35)-(472,476) of the 512 source. One currency, one
+    // icon (Kesho 2026-12-29). A drawn circle glyph is not a coin and TK
+    // has no circle to draw anyway (189760).
     static Material _coinMat;
     public static GameObject WorldCoin(Transform parent,Vector3 pos,float height){
         if(_coinMat==null){
             var sh=Shader.Find("Sprites/Default");
             _coinMat=sh!=null?new Material(sh):new Material(Shader.Find("Unlit/Transparent"));
-            _coinMat.mainTexture=Resources.Load<Texture2D>("Textures/icon_coin");
-            _coinMat.mainTextureOffset=new Vector2(78f/512f,26f/512f);
-            _coinMat.mainTextureScale=new Vector2(355f/512f,461f/512f);
+            _coinMat.mainTexture=Resources.Load<Texture2D>("Textures/icon_gold");
+            _coinMat.mainTextureOffset=new Vector2(39f/512f,35f/512f);
+            _coinMat.mainTextureScale=new Vector2(434f/512f,442f/512f);
         }
         var go=GameObject.CreatePrimitive(PrimitiveType.Quad);
         go.name="CoinSprite";
