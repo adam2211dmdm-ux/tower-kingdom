@@ -1,4 +1,4 @@
-#if UNITY_EDITOR
+﻿#if UNITY_EDITOR
 // MixamoControllers.cs — Tower Kingdom
 // EDITOR ONLY (runs inside the build, through BuildScript.Prepare).
 //
@@ -55,8 +55,52 @@ public static class MixamoControllers
     {
         Directory.CreateDirectory(CtrlDir);
         foreach (var r in Roles) Create(r);
+        CreateHorse();
         AssetDatabase.SaveAssets();
         Debug.Log("[TKMX] controllers done");
+    }
+
+    // The Arabian horse (Grab3D pack) imports with its own takes but NO legacy Animation
+    // component, so CavalryHorse found no clips at all and the horse stood still:
+    //   [TKHORSE] ... player=False clips idle=NONE move=NONE
+    // It gets the same treatment as the characters - one controller with a state per clip, the
+    // state named after the clip - so the horse can be driven by an Animator instead.
+    const string HorseModel = "Assets/Resources/Models/hr_v1/arabian-horse-30k_LOD0.fbx";
+    const string HorseCtrl = "Assets/Resources/Controllers/mx_horse.controller";
+
+    static void CreateHorse()
+    {
+        if (!File.Exists(HorseModel))
+        {
+            Debug.LogWarning("[TKMX] horse model not found: " + HorseModel + " - no horse controller built");
+            return;
+        }
+        var clips = new List<AnimationClip>();
+        foreach (var o in AssetDatabase.LoadAllAssetsAtPath(HorseModel))
+        {
+            var c = o as AnimationClip;
+            if (c != null && !c.name.StartsWith("__preview")) clips.Add(c);
+        }
+        if (clips.Count == 0)
+        {
+            Debug.LogWarning("[TKMX] " + HorseModel + " carries no animation clip - no horse controller built");
+            return;
+        }
+        if (File.Exists(HorseCtrl)) AssetDatabase.DeleteAsset(HorseCtrl);
+        var ctrl = AnimatorController.CreateAnimatorControllerAtPath(HorseCtrl);
+        var sm = ctrl.layers[0].stateMachine;
+        AnimatorState idle = null;
+        foreach (var c in clips)
+        {
+            var st = sm.AddState(c.name);
+            st.motion = c;
+            if (idle == null || c.name.ToLowerInvariant().Contains("idle")) idle = st;
+        }
+        sm.defaultState = idle;
+        EditorUtility.SetDirty(ctrl);
+        var names = new List<string>();
+        foreach (var c in clips) names.Add(c.name);
+        Debug.Log("[TKMX] " + HorseCtrl + " -> " + string.Join(", ", names.ToArray()));
     }
 
     static AnimationClip Clip(string path)

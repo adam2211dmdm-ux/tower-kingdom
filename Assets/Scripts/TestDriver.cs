@@ -3363,6 +3363,11 @@ public class TestDriver : MonoBehaviour
     IEnumerator Run()
     {
         yield return new WaitForSeconds(1.2f);
+        // measured numbers, not estimates: TKPerf samples frames and scene weight for the whole
+        // run and prints the peak of the heaviest wave (Kesho, 2026-12-29)
+        var perf = game.gameObject.GetComponent<TKPerf>();
+        if (perf == null) perf = game.gameObject.AddComponent<TKPerf>();
+        perf.Begin("proof-run");
         Check("login first", game.CurrentScreen=="login");
         Capture("00-login");
         Tap("GoogleLoginButton");
@@ -4846,6 +4851,24 @@ public class TestDriver : MonoBehaviour
             game.SnapCamForTest(0.34f,red.Pos.x,red.Pos.z); yield return new WaitForSeconds(0.4f); Capture("05i-red-horse-closeup");
             game.battle.ForceKill(red);
         }
+        // horse clips proof: the same fixed gameplay camera, half a second apart. The pack ships
+        // idle/move clips and the editor builds mx_horse from them, so the legs must differ
+        // between the two frames. If they do not, the clip is not running whatever the log says.
+        {
+            var hcl=game.battle.SpawnUnit(0,UnitDef.DefsFor(game.playerCiv)[3],new Vector3(18f,0,-12f));
+            hcl.hp=hcl.maxHp=100000f;
+            game.battle.OrderUnitForTest(hcl,new Vector3(18f,0,-40f));
+            yield return new WaitForSeconds(1.0f);
+            var ch=hcl.model!=null?hcl.model.GetComponent<CavalryHorse>():null;
+            Debug.Log("[TKHORSE] clip proof: "+(ch!=null?ch.ClipLine():"no CavalryHorse component")+
+                " pos="+hcl.Pos.x.ToString("F1")+","+hcl.Pos.z.ToString("F1"));
+            game.SnapCamForTest(0.30f,hcl.Pos.x,hcl.Pos.z-3f);
+            yield return new WaitForSeconds(0.35f);
+            Capture("05i-horse-clip-a");
+            yield return new WaitForSeconds(0.5f);
+            Capture("05i-horse-clip-b");
+            game.battle.ForceKill(hcl);
+        }
         // forge: 4 cards, each picture/level/cost; bow upgrade works
         {
             game.battle.elixirP=5000f; game.battle.iron[0]=500;
@@ -5687,6 +5710,7 @@ Capture("05-battle-mid");
         yield return new WaitForSeconds(2.2f);
         Check("result screen", game.CurrentScreen=="result");
         Capture("08-result");
+        if (perf != null) perf.Report();
         File.WriteAllLines(Path.Combine(outDir,"test-results.txt"), log.ToArray());
         Debug.Log("[TKTEST] DONE");
         walkDone=true;

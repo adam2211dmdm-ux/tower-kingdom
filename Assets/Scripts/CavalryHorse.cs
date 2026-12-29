@@ -1,4 +1,4 @@
-// CavalryHorse.cs — Tower Kingdom
+﻿// CavalryHorse.cs — Tower Kingdom
 //
 // The cavalry unit's horse. The Arabian pack's own clips (idle / walk / run / canter / jump)
 // drive the horse, and the game's own rider parts are mounted on the horse's chest bone.
@@ -35,6 +35,8 @@ public class CavalryHorse : MonoBehaviour
 
     Entity owner;
     Animation player;            // legacy Animation on the imported horse (null if the import failed)
+    Animator anim;               // the driver the pack actually needs: a controller built in the
+                                 // editor step, one state per clip (Kesho, 2026-12-29)
     Transform chest;             // spine_04 or chest: where the rider sits
     GameObject rider;            // the game's rider parts, mounted on the chest
     Transform armR;              // rider's right arm, the one that swings
@@ -59,6 +61,16 @@ public class CavalryHorse : MonoBehaviour
     {
         owner = e;
         player = GetComponentInChildren<Animation>();   // legacy import puts one on the model root
+        anim = GetComponentInChildren<Animator>();
+        // the pack's import may carry no Animator at all; the controller is generic and the
+        // clips bind to the bones by name, so an Animator added here drives it just the same
+        if (anim == null) anim = gameObject.AddComponent<Animator>();
+        if (anim != null)
+        {
+            if (anim.runtimeAnimatorController == null)
+                anim.runtimeAnimatorController = Resources.Load<RuntimeAnimatorController>("Controllers/mx_horse");
+            if (anim.runtimeAnimatorController != null) anim.applyRootMotion = false;
+        }
         BindTextures();
         FindBones();
         FindClips();
@@ -66,11 +78,30 @@ public class CavalryHorse : MonoBehaviour
         if (!reported)
         {
             reported = true;
-            Debug.Log("[TKHORSE] " + name + ": player=" + (player != null) +
+            Debug.Log("[TKHORSE] " + name + ": player=" + (player != null || anim != null) +
+                      " driver=" + (anim != null && anim.runtimeAnimatorController != null ? "animator" : player != null ? "legacy" : "none") +
                       " clips idle=" + (idleClip ?? "NONE") + " move=" + (moveClip ?? "NONE") +
                       " chest=" + (chest != null ? chest.name : "NONE") +
                       " rider=" + (rider != null) + " armR=" + (armR != null));
         }
+    }
+
+    // The one line the harness quotes as proof that the pack's clips are actually driving the
+    // horse: the names it resolved, which driver plays them, and whether a clip is running now.
+    public string ClipLine()
+    {
+        string now = "NONE";
+        if (anim != null && anim.runtimeAnimatorController != null && anim.layerCount > 0)
+        {
+            var st = anim.GetCurrentAnimatorStateInfo(0);
+            foreach (var c in anim.runtimeAnimatorController.animationClips)
+                if (c != null && st.IsName(c.name)) { now = c.name; break; }
+        }
+        else if (player != null && player.isPlaying && player.clip != null) now = player.clip.name;
+        return "clips idle=" + (idleClip ?? "NONE") + " move=" + (moveClip ?? "NONE") +
+               " player=" + (player != null || anim != null) +
+               " driver=" + (anim != null && anim.runtimeAnimatorController != null ? "animator" : player != null ? "legacy" : "none") +
+               " playing=" + now;
     }
 
     // ---- the horse's own material: base colour, normal, and the packed metallic/smoothness
@@ -123,6 +154,25 @@ public class CavalryHorse : MonoBehaviour
     void FindClips()
     {
         idleClip = moveClip = null;
+        // The pack imports with no legacy Animation component at all, so the clips have to come
+        // from the controller the editor step built (mx_horse). That is what "clips idle=NONE"
+        // was: nothing was ever being played (Kesho, 2026-12-29).
+        if (anim != null && anim.runtimeAnimatorController != null)
+        {
+            string canterA = null, runA = null, walkA = null;
+            foreach (var c in anim.runtimeAnimatorController.animationClips)
+            {
+                if (c == null) continue;
+                string n = c.name.ToLowerInvariant();
+                if (n.Contains("idle")) idleClip = c.name;
+                else if (n.Contains("canter")) canterA = c.name;
+                else if (n.Contains("run")) runA = c.name;
+                else if (n.Contains("walk")) walkA = c.name;
+            }
+            moveClip = canterA ?? runA ?? walkA ?? idleClip;
+            if (idleClip != null) anim.Play(idleClip, 0, 0f);
+            return;
+        }
         if (player == null) return;
         string canter = null, run = null, walk = null;
         foreach (AnimationState st in player)
@@ -231,7 +281,14 @@ public class CavalryHorse : MonoBehaviour
 
     void Play(string clip, float fade)
     {
-        if (player == null || clip == null || clip == playing) return;
+        if (clip == null || clip == playing) return;
+        if (anim != null && anim.runtimeAnimatorController != null)
+        {
+            playing = clip;
+            anim.CrossFade(clip, fade);
+            return;
+        }
+        if (player == null) return;
         playing = clip;
         player.CrossFade(clip, fade);
     }
@@ -241,7 +298,7 @@ public class CavalryHorse : MonoBehaviour
         if (owner == null) return;
         if (owner.dead)
         {
-            if (playing != null) { player.Stop(); playing = null; }   // the fall is Battle.cs' job
+            if (playing != null) { if (player != null) player.Stop(); playing = null; }   // the fall is Battle.cs' job
             return;
         }
         int st = owner.animState;

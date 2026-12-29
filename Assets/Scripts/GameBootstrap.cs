@@ -8340,10 +8340,17 @@ public class GameBootstrap : MonoBehaviour
             new Vector2(-150f * side, -124), new Vector2(230, 48));
         UiFactory.Label(panel.transform, Loc.T("civ.level", newLvl), 34, UiFactory.Gold, new Vector2(.5f, 1),
             new Vector2(150f * side, -124), new Vector2(230, 48));
-        var lvlArrow = UiFactory.Rect(panel.transform, "LevelArrow", new Vector2(.5f, 1),
-            new Vector2(0, -124), new Vector2(44, 44));
-        var lai = lvlArrow.gameObject.AddComponent<Image>();
-        lai.sprite = UnitUpgradeFx.GreenArrow(); lai.raycastTarget = false;
+        // the approved icon set (Kesho, 2026-12-29): the green up arrow is icon_arrow_up_green,
+        // the drawn triangle stays only as the fallback if the texture is missing from the build
+        if (Resources.Load<Texture2D>("Textures/icon_arrow_up_green") != null)
+            UISprite(panel.transform, "LevelArrow", new Vector2(.5f, 1), new Vector2(0, -124),
+                new Vector2(44, 44), "icon_arrow_up_green");
+        else {
+            var lvlArrow = UiFactory.Rect(panel.transform, "LevelArrow", new Vector2(.5f, 1),
+                new Vector2(0, -124), new Vector2(44, 44));
+            var lai = lvlArrow.gameObject.AddComponent<Image>();
+            lai.sprite = UnitUpgradeFx.GreenArrow(); lai.raycastTarget = false;
+        }
 
         float oldMul = 1f + 0.12f * (oldLvl - 1), newMul = 1f + 0.12f * (newLvl - 1);
         string[] icons = { "attack", "health", "speed", "range" };
@@ -8378,11 +8385,18 @@ public class GameBootstrap : MonoBehaviour
             changed ? UiFactory.Gold : C_Text, new Vector2(.5f, .5f), new Vector2(160f * side, 0),
             new Vector2(150, 46), TextAnchor.MiddleCenter, true);
         if (!changed) return;
-        var arrow = UiFactory.Rect(row.transform, "Arrow", new Vector2(.5f, .5f), Vector2.zero, new Vector2(40, 40));
-        var ai = arrow.gameObject.AddComponent<Image>();
-        ai.sprite = UnitUpgradeFx.GreenArrow(); ai.raycastTarget = false;
+        Transform arrowT = null;
+        if (Resources.Load<Texture2D>("Textures/icon_arrow_up_green") != null)
+            arrowT = UISprite(row.transform, "Arrow", new Vector2(.5f, .5f), Vector2.zero,
+                new Vector2(40, 40), "icon_arrow_up_green").transform;
+        else {
+            var arrow = UiFactory.Rect(row.transform, "Arrow", new Vector2(.5f, .5f), Vector2.zero, new Vector2(40, 40));
+            var ai = arrow.gameObject.AddComponent<Image>();
+            ai.sprite = UnitUpgradeFx.GreenArrow(); ai.raycastTarget = false;
+            arrowT = arrow.transform;
+        }
         var cu = row.gameObject.AddComponent<UnitUpgradeFx.Count>();
-        cu.label = newT; cu.from = from; cu.to = to; cu.arrow = arrow.transform;
+        cu.label = newT; cu.from = from; cu.to = to; cu.arrow = arrowT;
     }
 
     void ShowLevelUp()
