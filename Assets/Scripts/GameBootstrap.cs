@@ -4717,7 +4717,7 @@ public class GameBootstrap : MonoBehaviour
             // render below stays the fallback, so a kind with no icon file yet shows
             // its model rather than an empty frame. No kind exceptions: every menu
             // kind maps to Textures/icon_<kind> exactly as in the catalogue.
-            var buildIcon=Resources.Load<Texture2D>("Textures/icon_"+(isGateCard?"gate":kind));
+            var buildIcon=Resources.Load<Texture2D>("Textures/icon_"+UiFactory.IconKind(isGateCard?"gate":kind));
             if(buildIcon!=null){
                 // fit inside the 180x96 portrait box keeping the icon's aspect (a
                 // square flat icon lands at 96x96, same square-cell idea as the
@@ -5053,7 +5053,7 @@ public class GameBootstrap : MonoBehaviour
             csimg.color=new Color(0,0,0,120f/255f); csimg.raycastTarget=false;
             var rawGo=UiFactory.Rect(card.transform,"Preview",new Vector2(.5f,1),new Vector2(0,-91),new Vector2(158,158));
             var raw=rawGo.gameObject.AddComponent<RawImage>(); raw.raycastTarget=false;
-            var bIcon=Resources.Load<Texture2D>("Textures/icon_"+kind);
+            var bIcon=Resources.Load<Texture2D>("Textures/icon_"+UiFactory.IconKind(kind));
             if(bIcon!=null){
                 Rect uv; float aspect=1f;
                 if(BldIconUv.TryGetValue(kind,out uv)){

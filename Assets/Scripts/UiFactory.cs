@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.Events;
 
@@ -518,6 +518,12 @@ public static class UiFactory
         {"meals", new Rect(0.049f,0.102f,0.900f,0.799f)},
         {"hammer",new Rect(0.068f,0.049f,0.863f,0.902f)},
     };
+    // Elixir icon v2 (Muse, approved 2026-12-29). Building icons are loaded by file name built
+    // from the building kind, and that kind is still "goldstore": it is in the save data and in
+    // the gameplay checks that count elixir, so renaming the kind would break both. The icon file
+    // is mapped here, in one place, instead.
+    public static string IconKind(string kind){ return kind=="goldstore"?"elixir":kind; }
+
     public static Sprite ResourceIcon(string kind)
     {
         Sprite sp; if(_resIcons.TryGetValue(kind,out sp)) return sp;
