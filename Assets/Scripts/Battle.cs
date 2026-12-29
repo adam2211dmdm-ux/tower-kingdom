@@ -3762,6 +3762,7 @@ public class BattleManager : MonoBehaviour
     public static int TargetScans;   // proof counter: real scans, not units x frames
     int TgtIx(float x){ int i=Mathf.FloorToInt((x+(MapHalfX-3.5f))/TgtCell); return i<0?0:(i>=TgtW?TgtW-1:i); }
     int TgtIz(float z){ int i=Mathf.FloorToInt((z+(MapHalfZ-3.5f))/TgtCell); return i<0?0:(i>=TgtH?TgtH-1:i); }
+    public int DeadRefsDropped; bool deadRefLogged;
     void EnsureTargetGrid()
     {
         if(tgtFrame==Time.frameCount) return;
@@ -3772,10 +3773,22 @@ public class BattleManager : MonoBehaviour
         }
         for(int i=0;i<tgtBuckets.Length;i++) tgtBuckets[i].Clear();
         for(int t=0;t<10;t++){ if(tgtPrincess[t]==null) tgtPrincess[t]=new List<Entity>(2); else tgtPrincess[t].Clear(); }
-        foreach(var e in entities){
+        // 2026-12-29 (run 1370741): an entity whose GameObject was destroyed but which was still
+        // in the list made e.Pos throw a NullReferenceException in Update on EVERY frame, so the
+        // rest of the battle loop never ran and both proof passes sat to their 20-minute caps (the
+        // walk never reached its Quit). One stale reference is dropped here, once, instead.
+        for(int i=entities.Count-1;i>=0;i--){
+            var e=entities[i];
+            if(e==null){ entities.RemoveAt(i); continue; }
             if(!e.Alive) continue;
-            tgtBuckets[TgtIz(e.Pos.z)*TgtW+TgtIx(e.Pos.x)].Add(e);
+            Vector3 p;
+            try{ p=e.Pos; }catch(System.Exception){ entities.RemoveAt(i); DeadRefsDropped++; continue; }
+            tgtBuckets[TgtIz(p.z)*TgtW+TgtIx(p.x)].Add(e);
             if(e.team>=0&&e.team<10&&e.kind=="princess") tgtPrincess[e.team].Add(e);
+        }
+        if(DeadRefsDropped>0&&!deadRefLogged){
+            deadRefLogged=true;
+            Debug.Log("[TKREF] dropped " + DeadRefsDropped + " destroyed entities from the target grid (was an exception every frame)");
         }
     }
     Entity AcquireTarget(Entity e)
