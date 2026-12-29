@@ -5333,8 +5333,17 @@ Capture("05-battle-mid");
         Check("wide river fits 10 ships", BattleManager.RiverHalf*2f>=11f && GameObject.Find("RiverWater")!=null);
         Check("crystal hearts in villages", GameObject.Find("CrystalHeart_1")!=null);
         Check("storage caps", game.battle.GoldCap(0)>=2000 && game.battle.MeatCap(0)>=300);
+        // SpawnSpy refuses with no hunter hut and with no supply room; the check used to ask for a
+        // spy without providing either, so a refusal said nothing about why. Both are printed, and
+        // the hut the spy belongs to is placed when the match has none.
+        string spyWhy=" hut="+(game.battle.FindHut(0)!=null)+" supply="+game.battle.SupplyCommitted(0)+"/"+game.battle.SupplyCap(0);
+        if(game.battle.FindHut(0)==null){
+            var spyHut=game.PlaceBuilding(0,"hunterhut",new Vector3(-24f,0,-30f));
+            if(spyHut!=null) spyHut.constructT=0f;
+            spyWhy+=" placedHut="+(spyHut!=null);
+        }
         var spy=game.battle.SpawnSpy(0);
-        Check("spy spawned", spy!=null);
+        Check("spy spawned ("+spyWhy.Trim()+")", spy!=null);
         // Instinct 188923: the spy is his hut's man - bound, so the hut
         // falling kills him via KillBoundWorkers like every worker.
         Check("spy bound to his hut (dies with it)",
