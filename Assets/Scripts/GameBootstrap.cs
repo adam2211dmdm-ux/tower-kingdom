@@ -5901,6 +5901,8 @@ public class GameBootstrap : MonoBehaviour
     // before the animation starts, so a player who leaves the screen mid-reveal still has it. The
     // counters only animate up to those numbers: nothing here recomputes a reward.
     bool chestRevealBusy;
+    float chestLidSign=1f;   // chest v5: which way the lid swings, from the hinge side
+
     public bool ChestRevealBusy { get { return chestRevealBusy; } }
     IEnumerator HomeChestReveal()
     {
@@ -6012,28 +6014,73 @@ public class GameBootstrap : MonoBehaviour
         if(chestBodyMat==null) chestBodyMat=ChestSolidMat("chest_body",new Color(0.45f,0.26f,0.10f),0.12f);
         if(chestCoinMat==null) chestCoinMat=ChestSolidMat("chest_coin",new Color(1f,0.78f,0.28f),0.70f);
         if(chestGemMat==null) chestGemMat=ChestSolidMat("chest_gem",new Color(0.55f,0.85f,1f),0.80f);
-        var body=GameObject.CreatePrimitive(PrimitiveType.Cube);
-        body.name="ChestBody"; body.transform.SetParent(chestStage.transform,false);
-        body.transform.localPosition=new Vector3(0f,0.42f,0f);
-        body.transform.localScale=new Vector3(1.5f,0.84f,1.05f);
-        Destroy(body.GetComponent<Collider>()); body.GetComponent<MeshRenderer>().material=chestBodyMat;
-        var band=GameObject.CreatePrimitive(PrimitiveType.Cube);
-        band.name="ChestBand"; band.transform.SetParent(chestStage.transform,false);
-        band.transform.localPosition=new Vector3(0f,0.42f,0f);
-        band.transform.localScale=new Vector3(0.22f,0.86f,1.07f);
-        Destroy(band.GetComponent<Collider>()); band.GetComponent<MeshRenderer>().material=chestCoinMat;
-        var lidGo=GameObject.CreatePrimitive(PrimitiveType.Cube);
-        lidGo.name="ChestLid"; lidGo.transform.SetParent(chestStage.transform,false);
-        // pivot at the lid's back edge so it opens like a lid instead of spinning in place
-        lidGo.transform.localPosition=new Vector3(0f,0.84f,-0.525f);
-        lidGo.transform.localScale=new Vector3(1.58f,0.28f,1.05f);
-        Destroy(lidGo.GetComponent<Collider>()); lidGo.GetComponent<MeshRenderer>().material=chestCoinMat;
-        var lidPivot=new GameObject("ChestLidPivot");
-        lidPivot.transform.SetParent(chestStage.transform,false);
-        lidPivot.transform.localPosition=new Vector3(0f,0.84f,-0.525f);
-        lidGo.transform.SetParent(lidPivot.transform,false);
-        lidGo.transform.localPosition=new Vector3(0f,0.14f,0.525f);
-        chestLid=lidPivot.transform;
+        // chest v5 (2026-12-29, Muse, Kesho approved): the tier's own model replaces the three
+        // cubes. Its lid is a separate part (Anim_Open_Lid) and carries no clip, so
+        // ChestStageLight still drives the hinge: the part is re-pivoted onto the body's edge and
+        // the swing sign is chosen so the far edge lifts instead of sinking into the body.
+        string chestTier=TKChest.Tier;
+        if(chestTier!="silver"&&chestTier!="gold"&&chestTier!="legendary") chestTier="wood";
+        var chestMdl=Resources.Load<GameObject>("Models/ch5/reward-chest-"+chestTier);
+        if(chestMdl!=null){
+            var go=Object.Instantiate(chestMdl,chestStage.transform);
+            go.name="ChestModel";
+            go.transform.localPosition=Vector3.zero;
+            go.transform.localRotation=Quaternion.identity;
+            Models.TemporaryTextureBinding(go,"ch5/reward-chest-"+chestTier);
+            var rends=go.GetComponentsInChildren<Renderer>(true);
+            Bounds bb=new Bounds(); bool hasBB=false;
+            foreach(var r in rends){ if(r==null) continue; if(!hasBB){ bb=r.bounds; hasBB=true; } else bb.Encapsulate(r.bounds); }
+            Transform lidT=null;
+            foreach(var tr in go.GetComponentsInChildren<Transform>(true)){
+                if(tr!=go.transform&&tr.name.ToLowerInvariant().Contains("lid")){ lidT=tr; break; }
+            }
+            if(lidT!=null&&hasBB){
+                Bounds lb=new Bounds(); bool hasLB=false;
+                foreach(var r in lidT.GetComponentsInChildren<Renderer>(true)){
+                    if(r==null) continue; if(!hasLB){ lb=r.bounds; hasLB=true; } else lb.Encapsulate(r.bounds); }
+                if(!hasLB) lb=bb;
+                Vector3 bc=go.transform.InverseTransformPoint(bb.center);
+                Vector3 lc=go.transform.InverseTransformPoint(lb.center);
+                float half=Mathf.Max(0.05f,bb.size.z*0.5f);
+                float hingeZ=bc.z+(lc.z<bc.z?-half:half);
+                var lidPivot=new GameObject("ChestLidPivot");
+                lidPivot.transform.SetParent(chestStage.transform,false);
+                lidPivot.transform.position=new Vector3(lb.center.x,lb.min.y,go.transform.TransformPoint(new Vector3(bc.x,0f,hingeZ)).z);
+                lidT.SetParent(lidPivot.transform,true);
+                chestLid=lidPivot.transform;
+                // hinge on the +z edge: the -z edge rises with a positive swing, and the other way
+                chestLidSign=hingeZ>=bc.z?1f:-1f;
+                Debug.Log("[TKCHEST] model reward-chest-"+chestTier+" "+bb.size.x.ToString("F2")+"x"+
+                          bb.size.y.ToString("F2")+"x"+bb.size.z.ToString("F2")+" m, lid part "+
+                          lidT.name+" pivot z "+lc.z.ToString("F2")+" of body "+bc.z.ToString("F2")+
+                          " -> hinge z "+hingeZ.ToString("F2")+" sign "+chestLidSign.ToString("F0"));
+            } else Debug.LogError("[TKCHEST] reward-chest-"+chestTier+" has no lid part - the chest opens with a still lid");
+        } else {
+            // the cubes stay behind the model so a missing package still shows a chest
+            var body=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            body.name="ChestBody"; body.transform.SetParent(chestStage.transform,false);
+            body.transform.localPosition=new Vector3(0f,0.42f,0f);
+            body.transform.localScale=new Vector3(1.5f,0.84f,1.05f);
+            Destroy(body.GetComponent<Collider>()); body.GetComponent<MeshRenderer>().material=chestBodyMat;
+            var band=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            band.name="ChestBand"; band.transform.SetParent(chestStage.transform,false);
+            band.transform.localPosition=new Vector3(0f,0.42f,0f);
+            band.transform.localScale=new Vector3(0.22f,0.86f,1.07f);
+            Destroy(band.GetComponent<Collider>()); band.GetComponent<MeshRenderer>().material=chestCoinMat;
+            var lidGo=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            lidGo.name="ChestLid"; lidGo.transform.SetParent(chestStage.transform,false);
+            lidGo.transform.localPosition=new Vector3(0f,0.84f,-0.525f);
+            lidGo.transform.localScale=new Vector3(1.58f,0.28f,1.05f);
+            Destroy(lidGo.GetComponent<Collider>()); lidGo.GetComponent<MeshRenderer>().material=chestCoinMat;
+            var lidPivot=new GameObject("ChestLidPivot");
+            lidPivot.transform.SetParent(chestStage.transform,false);
+            lidPivot.transform.localPosition=new Vector3(0f,0.84f,-0.525f);
+            lidGo.transform.SetParent(lidPivot.transform,false);
+            lidGo.transform.localPosition=new Vector3(0f,0.14f,0.525f);
+            chestLid=lidPivot.transform;
+            chestLidSign=-1f;
+            Debug.Log("[TKCHEST] Models/ch5/reward-chest-"+chestTier+" is not in the build - the chest opens on the old cubes");
+        }
         var fx=Resources.Load<GameObject>("Models/cv1/chest-open_LOD0");
         if(fx!=null){
             chestFx=Object.Instantiate(fx,chestStage.transform);
@@ -6080,7 +6127,7 @@ public class GameBootstrap : MonoBehaviour
     // the light curve from the pack: f1 0, f6 14, f12 48, f24 30, f44 10, f60 4 (frames at 60 fps)
     void ChestStageLight(float t)
     {
-        if(chestLid!=null) chestLid.localRotation=Quaternion.Euler(Mathf.Lerp(0f,-78f,Mathf.Clamp01(t/0.4f)),0f,0f);
+        if(chestLid!=null) chestLid.localRotation=Quaternion.Euler(chestLidSign*Mathf.Lerp(0f,-78f,Mathf.Clamp01(t/0.4f)),0f,0f);
         if(chestLight==null) return;
         float f=t*60f;
         float e;
