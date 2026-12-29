@@ -617,10 +617,11 @@ public static class Models
             // replaced by a faceted crystal cluster on the peak; everything else identical. One
             // texture per material, shipped in the package's own textures/ folder. The v2 package
             // is gone (git history keeps it).
-            // elixir mine v6 (2026-12-29, Muse, Kesho approved): the atlas variant, per-LOD. The
-            // crystal cluster on the peak is bigger (2.2 m wide, 7.09 m tall) and the entrance
-            // glow is its own material, AtlasEmissiveStrong.
-            case "goldmine": return "gm_v6/elixir-mine-atlas-v6_LOD0";
+            // elixir mine v7 (2026-12-29, Muse, Kesho approved): the atlas variant, per-LOD. Same
+            // approved geometry as v6, but the rock is 20 zoned chunks 2.3-7.8 m thick instead of
+            // the old 15 m near-flat slab, and every material carries its texture inside the FBX
+            // (7 materials, 7 images). The old slab mesh is replaced outright, not covered.
+            case "goldmine": return "gm_v7/elixir-mine-atlas-v7_LOD0";
             case "meatstore": return "meat_store_"+c; // v1.9 harbor model
             default: return "building_home_A_"+c;
         }
