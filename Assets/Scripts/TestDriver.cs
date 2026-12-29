@@ -572,6 +572,15 @@ public class TestDriver : MonoBehaviour
             Capture("44-dragon-"+(t==0?"blue":"red"));
             if(dr.Alive) game.battle.ForceKill(dr);
         }
+        // the ground itself, on the player camera: one frame of the grass field and one of the
+        // river with its water and banks, so the new albedo is judged in the game and not from the
+        // raw texture (Kesho via main, 2026-12-29)
+        game.SnapCamForTest(0.85f,0f,-34f);
+        yield return new WaitForSeconds(0.5f);
+        Capture("44-ground-grass");
+        game.SnapCamForTest(0.85f,0f,0f);
+        yield return new WaitForSeconds(0.5f);
+        Capture("44-ground-river");
         // the dark kingdom's own creature: the rigged beast, on the player camera
         var beast=game.battle.SpawnOcto(1);
         if(beast!=null){
