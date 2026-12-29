@@ -2687,6 +2687,48 @@ public class TestDriver : MonoBehaviour
             game.camOverride=false;
             foreach(var u in mxRow) game.battle.ForceKill(u);
         }
+        // ===== the two heroes, one per civilization (Kesho, 2026-12-29) =====
+        // The game loop summons a hero for team 0 only, so the dark hero had never been
+        // photographed at all and the light one only appeared inside a row of seven bodies.
+        // Both are spawned here, held still on open ground, and shot close from the front plus
+        // one gameplay-camera frame of the pair, with a log line naming the model each team got.
+        {
+            Entity kingH=null;
+            foreach(var e in game.battle.entities) if(e!=null&&e.kind=="king"&&e.team==0){ kingH=e; break; }
+            Vector3 hp0=kingH!=null?kingH.Pos:new Vector3(0f,0f,-71f);
+            Vector3 hBase=new Vector3(hp0.x-4.5f,0f,hp0.z+20f);
+            var hRow=new System.Collections.Generic.List<Entity>();
+            var hLight=game.battle.SpawnHero(0);
+            if(hLight!=null){ hLight.transform.position=hBase+new Vector3(-2.4f,0f,0f); hLight.holdPosition=true; hLight.target=null; hRow.Add(hLight); }
+            var hDark=game.battle.SpawnHero(1);
+            if(hDark!=null){ hDark.transform.position=hBase+new Vector3(2.4f,0f,0f); hDark.holdPosition=true; hDark.target=null; hRow.Add(hDark); }
+            yield return new WaitForSeconds(1.2f);
+            string hLine="[TKHERO] heroes spawned=" + hRow.Count;
+            foreach(var h in hRow)
+                hLine+=" | team"+h.team+" model="+(h.model!=null?h.model.name:"none")+
+                       " hp="+h.hp.ToString("F0")+" dmg="+h.dmg.ToString("F0")+
+                       " speed="+h.speed.ToString("F2")+" range="+h.range.ToString("F2");
+            Debug.Log(hLine);
+            if(hRow.Count<2) Debug.Log("[TKHERO] one hero did not spawn: light="+(hLight!=null)+" dark="+(hDark!=null));
+            game.camOverride=true;
+            Vector3 hLook;
+            for(int hi=0;hi<hRow.Count;hi++){
+                var h=hRow[hi];
+                game.camOverridePos=ClearCamSpot(h.Pos,new Vector3(0f,0f,1f),5.4f,2.2f,out hLook);
+                game.camOverrideLook=hLook;
+                yield return new WaitForSeconds(0.45f);
+                Capture("22-hero-"+(h.team==0?"light":"dark")+"-close");
+            }
+            game.camOverridePos=ClearCamSpot(hBase,new Vector3(0f,0f,1f),10.5f,3.4f,out hLook);
+            game.camOverrideLook=hLook;
+            yield return new WaitForSeconds(0.45f);
+            Capture("22-hero-both-close");
+            game.camOverride=false;
+            game.SnapCamForTest(1.0f,hBase.x,hBase.z);
+            yield return new WaitForSeconds(0.5f);
+            Capture("22-hero-both-gameplay");
+            foreach(var h in hRow) game.battle.ForceKill(h);
+        }
         // ===== every building from the real gameplay camera (Kesho, 2026-12-29) =====
         // The rule: a building's front - door, fire mouth, banner, harbour mouth, entrance - faces
         // the player's camera, never its back. This sheet places each building on open ground and
