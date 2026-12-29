@@ -302,6 +302,9 @@ public class TKUnitChecks : MonoBehaviour
         float stopZ = e.transform.position.z;
         float clampZ = BattleManager.MapHalfZ - 3.5f;
         bool ok = stopZ <= clampZ + 0.6f && stopZ >= clampZ - 2.5f;
+        float edgeZ = bm.WalkableEdgeZ(40f, 0, 88f, 0.5f);
+        Emit(sb, "TKCHK CHECK3 grid: walkable z at x=40 ends at " + edgeZ.ToString("0.0")
+            + " (expected clamp " + clampZ.ToString("0.0") + ")");
         Emit(sb, "TKCHK CHECK3 behaviour: " + (ok ? "PASS" : "FAIL")
             + " spawnZ=" + spawnZ.ToString("0.00") + " orderedZ=120 stoppedZ=" + stopZ.ToString("0.00")
             + " stoppedX=" + e.transform.position.x.ToString("0.00")
@@ -336,7 +339,18 @@ public class TKUnitChecks : MonoBehaviour
             { t += Time.deltaTime; yield return null; }
             float got = Vector3.Distance(Flat(e.transform.position), d);
             done++;
-            if (got > tol) { fail++; detail.Append(" [" + d.ToString("0") + " stopped " + got.ToString("0.0") + "m short]"); }
+            if (got > tol) {
+                fail++;
+                // the reason, from the game's own grid, so "stopped short" is not the whole story
+                var at = e.transform.position;
+                detail.Append(" [" + d.ToString("0") + " stopped " + got.ToString("0.0") + "m short"
+                    + " at " + at.x.ToString("0.0") + "," + at.z.ToString("0.0")
+                    + " from " + start.x.ToString("0.0") + "," + start.z.ToString("0.0")
+                    + " reason=" + bm.BlockedReason(at, e.team)
+                    + " destCell=" + bm.BlockedReason(d, e.team)
+                    + " alive=" + e.Alive + " hp=" + e.hp.ToString("0")
+                    + " t=" + t.ToString("0.0") + "s]");
+            }
             RemoveTestUnit(bm, e);
         }
         Emit(sb, "TKCHK CHECK4 move order: " + (done == 0 ? "NOT RUN" : fail == 0 ? "PASS" : "FAIL")

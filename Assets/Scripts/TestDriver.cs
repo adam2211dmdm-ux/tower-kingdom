@@ -2335,8 +2335,12 @@ public class TestDriver : MonoBehaviour
                 ctex.ReadPixels(new Rect(0, 0, 512, 512), 0, 0);
                 ctex.Apply();
                 RenderTexture.active = null;
+                // a model name carries a folder ("dr_v4/dragon-v4-blue_LOD0"), and a slash in a file
+                // name made the whole batch throw DirectoryNotFoundException (run 52503096136).
+                // The name is flattened for the file only; the model path itself is untouched.
+                string cardFile = (cardLabels[ci] + "-" + cardModels[ci]).Replace('/', '_').Replace('\\', '_');
                 framingFiles.Add(new KeyValuePair<string, byte[]>(
-                    Path.Combine(cardDir, cardLabels[ci] + "-" + cardModels[ci] + ".png"),
+                    Path.Combine(cardDir, cardFile + ".png"),
                     ctex.EncodeToPNG()));
                 var px = ctex.GetPixels32();
                 int minX = 512, maxX = -1, minY = 512, maxY = -1;
