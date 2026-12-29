@@ -474,6 +474,10 @@ public static class Models
                 tr.EnableKeyword("_ALPHABLEND_ON");
                 tr.DisableKeyword("_ALPHAPREMULTIPLY_ON");
                 tr.renderQueue=3000;
+                // a smoke card is seen from every side and must not throw a shadow (Muse,
+                // 2026-12-29, the hunter hut chimney): cull off, and the renderer stops casting
+                tr.SetInt("_Cull",(int)UnityEngine.Rendering.CullMode.Off);
+                r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
                 mats[i]=tr; ch=true; faded++;
                 Debug.Log("[TKTEX] "+folder+": "+m.name+" made transparent (queue 3000, alpha blend) texture="+
                           (tr.mainTexture!=null?tr.mainTexture.name:"NONE"));
