@@ -4312,14 +4312,12 @@ public class TestDriver : MonoBehaviour
         // measurement, so a scale or import mistake shows as a number, not as a look.
         {
             string[] mk={"farm","knighthall","cookhouse","forge","port","waterworks","goldmine"};
-            string[] msrc={
-                "farm-v5-atlas_LOD0.fbx -> Resources/Models/farm_v5/farm_v5.fbx",
-                "knighthall-atlas_LOD0.fbx -> Resources/Models/kh_v5/kh_v5.fbx",
-                "cookhouse-atlas_LOD0.fbx -> Resources/Models/ck_v4/ck_v4.fbx",
-                "forge-v11_LOD0.fbx -> Resources/Models/fg_v11/forge-v11_LOD0.fbx",
-                "port_LOD0.fbx -> Resources/Models/pt_v3/port-atlas_LOD0.fbx",
-                "waterworks-atlas_LOD0.fbx -> Resources/Models/ww_v3/ww_v3.fbx",
-                "elixir_mine_LOD0.fbx -> Resources/Models/gm_v5/elixir-mine-v5_LOD0.fbx"};
+            // the source is asked of the loader, not typed here: this list used to name the file
+            // each model came from, and it still said gm_v5 for the goldmine after v7 was installed
+            // (run 52536263556), so the log credited the wrong model. Models.Building answers with
+            // the path the game actually resolves.
+            string[] msrc=new string[mk.Length];
+            for(int mi0=0;mi0<mk.Length;mi0++) msrc[mi0]=Models.Building(mk[mi0],0,0);
             float[] mH={7.52f,8.05f,8.32f,9.02f,9.58f,7.96f,6.40f};
             float[] mX={4.49f,8.00f,9.20f,13.01f,8.13f,6.33f,11.47f};
             float[] mZ={5.08f,7.06f,7.95f,14.59f,8.40f,4.39f,12.72f};
