@@ -8485,7 +8485,7 @@ public class GameBootstrap : MonoBehaviour
             levelUpPreview.texture=PreviewRenderer.RenderCard(Models.UnitModel("hero",playerCiv));
         } else {
             UiFactory.SetText(levelUpReward,Loc.T("lvl.coin_n",200*accountLevel));
-            levelUpPreview.texture=PreviewRenderer.RenderCard("dragon_blue");
+            levelUpPreview.texture=PreviewRenderer.RenderCard(Models.UnitModel("dragon",playerCiv));
         }
         levelUpPopup.SetActive(true);
         levelUpPopup.transform.SetAsLastSibling();

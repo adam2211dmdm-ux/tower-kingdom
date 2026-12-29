@@ -2312,7 +2312,7 @@ public class TestDriver : MonoBehaviour
                 "light_swordsman","light_archer","dwarf_warsmith","cavalry_blue","catapult_blue",
                 "dark_mage","goblin_archer","orc_warrior","cavalry_dark","catapult_dark",
                 "hero_king","orc_hero",
-                "hero_king","dark_mage","dragon_blue","orc_warrior" };
+                "hero_king","dark_mage","dr_v4/dragon-v4-blue_LOD0","orc_warrior" };
             string cardDir = Path.Combine(outDir, "../card-renders-189002");
             Directory.CreateDirectory(cardDir);
             // Instinct 190010 (main, 28 Dec): a run that cannot frame a subject produces NO
@@ -5751,6 +5751,29 @@ Capture("05-battle-mid");
             }
             Check("audit: nobody under ground (worstAboveGround="+worstAbove.ToString("0.00")+")", !anyUnder);
             Check("audit: nobody in river off bridge", !anyInRiver);
+        }
+        // ===== dragon v4 from the play camera (Kesho, 2026-12-29) =====
+        {
+            var roost=game.battle.FindBuilding(0,"dragonroost");
+            if(roost!=null&&roost.buildingLevel<2) roost.buildingLevel=2; // the dragon unlocks at level 2
+            var dr=game.battle.SpawnDragon(0);
+            if(dr==null) Debug.Log("[TKDRAGON] no dragon (roost missing or level below 2)");
+            else {
+                dr.hp=dr.maxHp=100000f;
+                yield return new WaitForSeconds(1.2f);
+                game.SnapCamForTest(0.42f,dr.Pos.x,dr.Pos.z);
+                yield return new WaitForSeconds(0.8f);
+                var drm=dr.model!=null?dr.model.GetComponentInChildren<Renderer>():null;
+                Debug.Log("[TKDRAGON] kind="+dr.kind+" pos=("+dr.Pos.x.ToString("F1")+","+dr.Pos.y.ToString("F2")+","+dr.Pos.z.ToString("F1")+
+                          ") hoverAboveGround="+(dr.Pos.y-BattleManager.GroundHeightAt(dr.Pos.x,dr.Pos.z)).ToString("F2")+"m"+
+                          " hp="+dr.maxHp.ToString("F0")+" dmg="+dr.dmg.ToString("F0")+" range="+dr.range.ToString("F1")+
+                          " speed="+dr.speed.ToString("F2")+" renderers="+(dr.model!=null?dr.model.GetComponentsInChildren<Renderer>(true).Length:0)+
+                          " bounds="+(drm!=null?drm.bounds.size.ToString("F1"):"none"));
+                Check("dragon v4 loads and hovers above the ground ("+(dr.Pos.y-BattleManager.GroundHeightAt(dr.Pos.x,dr.Pos.z)).ToString("F2")+"m)",
+                    dr.model!=null&&dr.Pos.y>3f);
+                Capture("13-dragon-play-camera");
+                game.battle.ForceKill(dr);
+            }
         }
         // ===== health bar sits over the building it belongs to (Kesho, 2026-12-29) =====
         // One damaged building, play camera, and the numbers: the building's own name and
