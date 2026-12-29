@@ -6507,7 +6507,16 @@ Capture("05-battle-mid");
         }
         Check("battalion cap never exceeded (n="+game.battle.BattalionCount(0)+"/"+BattleManager.MaxBattalions+")",
             game.battle.BattalionCount(0)<=BattleManager.MaxBattalions);
-        Check("match completed", game.battle.over);
+        // Kesho 2026-12-29: the match ends when a king falls, and only then - no clock, no overtime.
+        // The check drives that rule instead of waiting for a timer that does not exist: it takes
+        // the enemy king down and expects the match to end and the result screen to follow.
+        Entity endKing=null;
+        foreach(var e in game.battle.entities) if(e.kind=="king"&&e.team==1&&e.Alive) endKing=e;
+        if(endKing!=null) game.battle.ForceKill(endKing);
+        float endWait=0f;
+        while(!game.battle.over&&endWait<8f){ yield return new WaitForSeconds(0.4f); endWait+=0.4f; }
+        Check("match completed (enemy king killed, over after "+endWait.ToString("F1")+"s, kingFound="+(endKing!=null)+")",
+            game.battle.over);
         yield return new WaitForSeconds(2.2f);
         Check("result screen", game.CurrentScreen=="result");
         Capture("08-result");

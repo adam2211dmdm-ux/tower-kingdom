@@ -3015,14 +3015,12 @@ public class BattleManager : MonoBehaviour
         }
         UpdateMines(dt); // gold mines: continuous income, capped by the gold store
         UpdatePhases(dt);
-        // Kesho 2026-12-29 (decision (ج), relayed by Instinct): the match has a clock again - ten
-        // minutes. If neither king has fallen by then, the team with more on the field wins:
-        // standing buildings plus kills, read from the game's own BuildingCount (walls excluded)
-        // and the kill counter the result screen already keeps. Equal on both is a draw. This
-        // replaces the v3.9.7 rule that a match could only end with a king: with no limit a
-        // match had no end at all, which is what the checks caught.
+        // v3.9.7 Adam, re-affirmed by Kesho 2026-12-29: no countdown and no overtime. The clock runs
+        // up and is only what the player reads and what the cup rule measures; the match ends when a
+        // king falls. A ten-minute clock with a score-based winner was tried for one build and
+        // rejected: the match stays live until the buildings are down, the enemy is inside and the
+        // king is killed.
         matchElapsed += dt;
-        if(!over && !IsTenBase && matchElapsed>=MatchClockSeconds) EndMatchOnClock();
         UpdateTraining(dt);
         UpdateHunters(dt);
         UpdateConstruction(dt);
@@ -6515,20 +6513,6 @@ public class BattleManager : MonoBehaviour
         }
         tower.garrison=0; tower.dmg=TowerBaseDamage; // 187512: empty tower keeps its base shot
         return n;
-    }
-    // Kesho 2026-12-29: ten minutes, then buildings + kills decide. One constant, so the HUD
-    // countdown and the rule that ends the match can never disagree.
-    public const float MatchClockSeconds=600f;
-    public int MatchScore(int team){ return BuildingCount(team)+kills[team]; }
-    void EndMatchOnClock()
-    {
-        int sp=MatchScore(0), sc=MatchScore(1);
-        int winner = sp>sc?0 : sc>sp?1 : (kills[0]>kills[1]?0 : kills[1]>kills[0]?1 : -1);
-        Debug.Log("[TKMATCH] clock t="+matchElapsed.ToString("F1")+"s rule=10min buildings+kills"+
-                  " playerBuildings="+BuildingCount(0)+" cpuBuildings="+BuildingCount(1)+
-                  " playerKills="+kills[0]+" cpuKills="+kills[1]+
-                  " score="+sp+"/"+sc+" tieBreak="+(sp==sc?"kills":"none")+" winner="+winner);
-        EndMatch(winner);
     }
     public void EndMatch(int winner) // 0 player,1 cpu,-1 draw
     {
