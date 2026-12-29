@@ -5907,9 +5907,9 @@ public class GameBootstrap : MonoBehaviour
         PlayerPrefs.SetInt("coins",coins); PlayerPrefs.SetInt("gems",gems); PlayerPrefs.Save();
         int paidCoins,paidGems,paidPieces;
         TKChest.Take(out paidCoins,out paidGems,out paidPieces);
-        Debug.Log("[TKCHEST] paid coins="+paidCoins+" gems="+paidGems+" pieces="+paidPieces+
-                  " kind="+pk+" win="+TKChest.FromWin+" wallet "+oldCoins+"->"+coins+
-                  " gems "+oldGems+"->"+gems);
+        Debug.Log("[TKCHEST] paid tier="+TKChest.Tier+" coins="+paidCoins+" gems="+paidGems+
+                  " pieces="+paidPieces+" kind="+pk+" win="+TKChest.FromWin+
+                  " wallet "+oldCoins+"->"+coins+" gems "+oldGems+"->"+gems);
         RefreshCivUi();
         var dim=UiFactory.FullPanel(homeScreen.transform,"ChestReveal",new Color(0.02f,0.04f,0.12f,0.80f));
         dim.raycastTarget=false;                       // the scrim never eats a tap
@@ -5921,7 +5921,7 @@ public class GameBootstrap : MonoBehaviour
         UiFactory.PanelImg(holder,"Lock",new Vector2(.5f,.5f),new Vector2(0,-18),new Vector2(54,58),UiFactory.Gold);
         var lid=UiFactory.PanelImg(holder,"Lid",new Vector2(.5f,.5f),new Vector2(0,56),new Vector2(318,84),new Color(0.85f,0.60f,0.12f,1f));
         var title=UiFactory.Label(holder,"",40,UiFactory.Gold,new Vector2(.5f,.5f),new Vector2(0,196),new Vector2(440,60));
-        UiFactory.SetText(title,TKChest.FromWin?Loc.T("chest.win"):Loc.T("chest.loss"));
+        UiFactory.SetText(title,Loc.T("chest.title",Loc.T("chest.t_"+TKChest.Tier)));
         var gain=UiFactory.Label(holder,"",30,Color.white,new Vector2(.5f,.5f),new Vector2(0,-172),new Vector2(460,50));
         var kindLine=UiFactory.Label(holder,"",24,new Color(0.82f,0.89f,1f),new Vector2(.5f,.5f),new Vector2(0,-214),new Vector2(460,44));
         UiFactory.SetText(kindLine,p>0?Loc.T("chest.piece",p,pn):"");
@@ -6791,7 +6791,7 @@ public class GameBootstrap : MonoBehaviour
         // the chest is earned by finishing a match, win or lose (Adam, 2026-12-29): full on a win,
         // half the coins and no pieces on a loss. Decided and stored here, so this screen and the
         // home-screen reveal can only ever show and pay the same numbers.
-        TKChest.Grant(winner==0,battle.matchElapsed);
+        TKChest.Grant(winner==0,battle.matchElapsed,battle.towersLost[0]);
         ShowScreen("result");
         var title=resultScreen.transform.Find("Panel/ResultTitle").GetComponent<Text>();
         var cups=resultScreen.transform.Find("Panel/ResultCups").GetComponent<Text>();
@@ -6843,10 +6843,11 @@ public class GameBootstrap : MonoBehaviour
         // will pay, whatever the rule does later
         if(chestLine!=null){
             if(TKChest.Coins>0||TKChest.Gems>0||TKChest.Pieces>0)
-                UiFactory.SetText(chestLine,Loc.T("res.chest",TKChest.Coins,TKChest.Gems,TKChest.Pieces));
+                UiFactory.SetText(chestLine,Loc.T("res.chest",TKChest.Coins,TKChest.Gems,TKChest.Pieces,
+                    Loc.T("chest.t_"+TKChest.Tier)));
             else UiFactory.SetText(chestLine,"");
-            Debug.Log("[TKCHEST] result line shows coins="+TKChest.Coins+" gems="+TKChest.Gems+
-                      " pieces="+TKChest.Pieces+" win="+TKChest.FromWin);
+            Debug.Log("[TKCHEST] result line shows tier="+TKChest.Tier+" coins="+TKChest.Coins+
+                      " gems="+TKChest.Gems+" pieces="+TKChest.Pieces+" win="+TKChest.FromWin);
         }
         PlayerPrefs.SetInt("trophies",trophies);
         PlayerPrefs.SetInt("coins",coins);

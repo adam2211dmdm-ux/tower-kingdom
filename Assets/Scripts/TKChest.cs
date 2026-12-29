@@ -7,7 +7,8 @@ using UnityEngine;
 public static class TKChest
 {
     const string KPending="chest.pending", KCoins="chest.coins", KGems="chest.gems",
-                 KPieces="chest.pieces", KWin="chest.win", KAt="chest.at", KLen="chest.len";
+                 KPieces="chest.pieces", KWin="chest.win", KAt="chest.at", KLen="chest.len",
+                 KTier="chest.tier";
 
     public static bool Pending { get { return PlayerPrefs.GetInt(KPending,0)==1; } }
     public static int Coins { get { return PlayerPrefs.GetInt(KCoins,0); } }
@@ -17,15 +18,36 @@ public static class TKChest
     public static float Length { get { return PlayerPrefs.GetFloat(KLen,0f); } }
     public static string GrantedAt { get { return PlayerPrefs.GetString(KAt,""); } }
 
-    // Adam's rule: coins 40 + 10 per full minute of match, gems 1 from five minutes, one unit piece
-    // on a win only; a loss pays half the coins, the same gems and no pieces.
-    public static void Grant(bool win,float matchSeconds)
+    public static string Tier { get { return PlayerPrefs.GetString(KTier,"wood"); } }
+
+    // Adam's rule (2026-12-29), four tiers decided at the end of the match:
+    //   wood      any finished match not won
+    //   silver    a win
+    //   gold      a win that lasted five minutes or more
+    //   legendary a win with no princess tower of the player's own lost
+    // The match length is measured internally and never shown as a timer.
+    public static string TierFor(bool win,float matchSeconds,int playerTowersLost)
     {
-        int mins=Mathf.FloorToInt(matchSeconds/60f);
-        int coins=40+10*mins;
-        int gems=matchSeconds>=300f?1:0;
-        int pieces=win?1:0;
-        if(!win) coins=Mathf.RoundToInt(coins*0.5f);
+        if(!win) return "wood";
+        if(playerTowersLost<=0) return "legendary";
+        if(matchSeconds>=300f) return "gold";
+        return "silver";
+    }
+    public static void ContentsFor(string tier,out int coins,out int gems,out int pieces)
+    {
+        switch(tier){
+            case "legendary": coins=180; gems=2; pieces=3; return;
+            case "gold":      coins=100; gems=1; pieces=2; return;
+            case "silver":    coins=60;  gems=1; pieces=1; return;
+            default:          coins=30;  gems=0; pieces=1; return;   // wood
+        }
+    }
+    public static void Grant(bool win,float matchSeconds,int playerTowersLost)
+    {
+        string tier=TierFor(win,matchSeconds,playerTowersLost);
+        int coins,gems,pieces;
+        ContentsFor(tier,out coins,out gems,out pieces);
+        PlayerPrefs.SetString(KTier,tier);
         PlayerPrefs.SetInt(KCoins,coins);
         PlayerPrefs.SetInt(KGems,gems);
         PlayerPrefs.SetInt(KPieces,pieces);
@@ -34,8 +56,9 @@ public static class TKChest
         PlayerPrefs.SetString(KAt,System.DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss"));
         PlayerPrefs.SetInt(KPending,1);
         PlayerPrefs.Save();
-        Debug.Log("[TKCHEST] granted win="+win+" match="+matchSeconds.ToString("F1")+"s coins="+coins+
-                  " gems="+gems+" pieces="+pieces+" pending=1");
+        Debug.Log("[TKCHEST] granted tier="+tier+" win="+win+" match="+matchSeconds.ToString("F1")+
+                  "s towersLost="+playerTowersLost+" coins="+coins+" gems="+gems+" pieces="+pieces+
+                  " pending=1");
     }
 
     // Adds nothing itself: the caller owns the purse. It clears the flag and hands back the stored
@@ -45,7 +68,7 @@ public static class TKChest
         coins=Coins; gems=Gems; pieces=Pieces;
         PlayerPrefs.SetInt(KPending,0);
         PlayerPrefs.Save();
-        Debug.Log("[TKCHEST] opened coins="+coins+" gems="+gems+" pieces="+pieces+" pending=0");
+        Debug.Log("[TKCHEST] opened tier="+Tier+" coins="+coins+" gems="+gems+" pieces="+pieces+" pending=0");
     }
 
     // a pending chest must not survive into a proof run that then measures the home screen
