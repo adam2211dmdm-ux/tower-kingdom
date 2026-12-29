@@ -5915,45 +5915,175 @@ public class GameBootstrap : MonoBehaviour
         RefreshCivUi();
         var dim=UiFactory.FullPanel(homeScreen.transform,"ChestReveal",new Color(0.02f,0.04f,0.12f,0.80f));
         dim.raycastTarget=false;                       // the scrim never eats a tap
-        var holder=UiFactory.Rect(dim.transform,"ChestHolder",new Vector2(.5f,.5f),new Vector2(0,-30),new Vector2(460,460));
-        var glow=UiFactory.PanelImg(holder,"Glow",new Vector2(.5f,.5f),new Vector2(0,20),new Vector2(190,190),new Color(1f,0.86f,0.38f,0f));
-        glow.raycastTarget=false;
-        UiFactory.PanelImg(holder,"Body",new Vector2(.5f,.5f),new Vector2(0,-40),new Vector2(300,170),new Color(0.45f,0.26f,0.10f,1f));
-        UiFactory.PanelImg(holder,"Band",new Vector2(.5f,.5f),new Vector2(0,-40),new Vector2(34,170),new Color(0.25f,0.16f,0.08f,1f));
-        UiFactory.PanelImg(holder,"Lock",new Vector2(.5f,.5f),new Vector2(0,-18),new Vector2(54,58),UiFactory.Gold);
-        var lid=UiFactory.PanelImg(holder,"Lid",new Vector2(.5f,.5f),new Vector2(0,56),new Vector2(318,84),new Color(0.85f,0.60f,0.12f,1f));
-        var title=UiFactory.Label(holder,"",40,UiFactory.Gold,new Vector2(.5f,.5f),new Vector2(0,196),new Vector2(440,60));
+        var holder=UiFactory.Rect(dim.transform,"ChestHolder",new Vector2(.5f,.5f),new Vector2(0,10),new Vector2(520,520));
+        // the approved opening is a 60-frame 3D animation, so it is rendered, not drawn: a stage
+        // 800 m below the map (outside every camera's far plane) holds the chest and the effect, and
+        // its own camera renders it into a texture shown here. The game camera and the world are
+        // not touched, and the Muse chest model slots into the same stage when it arrives.
+        ChestStageBuild(holder);
+        var title=UiFactory.Label(holder,"",40,UiFactory.Gold,new Vector2(.5f,.5f),new Vector2(0,250),new Vector2(440,60));
         UiFactory.SetText(title,Loc.T("chest.title",Loc.T("chest.t_"+TKChest.Tier)));
-        var gain=UiFactory.Label(holder,"",30,Color.white,new Vector2(.5f,.5f),new Vector2(0,-172),new Vector2(460,50));
-        var kindLine=UiFactory.Label(holder,"",24,new Color(0.82f,0.89f,1f),new Vector2(.5f,.5f),new Vector2(0,-214),new Vector2(460,44));
+        var gain=UiFactory.Label(holder,"",30,Color.white,new Vector2(.5f,.5f),new Vector2(0,-230),new Vector2(460,50));
+        var kindLine=UiFactory.Label(holder,"",24,new Color(0.82f,0.89f,1f),new Vector2(.5f,.5f),new Vector2(0,-272),new Vector2(460,44));
         UiFactory.SetText(kindLine,p>0?Loc.T("chest.piece",p,pn):"");
         bool gone=false;
-        for(float t=0f;t<0.45f;t+=Time.unscaledDeltaTime){
-            if(currentScreen!="home"){ gone=true; break; }
-            float k=Mathf.Clamp01(t/0.45f);
-            lid.rectTransform.localScale=new Vector3(1f,Mathf.Lerp(1f,0.20f,k),1f);
-            lid.rectTransform.anchoredPosition=new Vector2(0,Mathf.Lerp(56f,86f,k));
-            glow.color=new Color(1f,0.86f,0.38f,Mathf.Lerp(0f,0.55f,k));
-            yield return null;
-        }
         if(!gone) AudioManager.PlayId("fb_chest");
+        // the effect runs 60 frames at 60 fps = 1.0 s; the counters run beside it
+        float fxLen=0.35f;
+        var fxAnim=chestFx!=null?chestFx.GetComponentInChildren<Animation>():null;
+        if(fxAnim!=null){
+            fxAnim.Stop();
+            fxAnim.Play();
+            fxLen=Mathf.Max(0.35f,fxAnim.clip!=null?fxAnim.clip.length:1.0f);
+            Debug.Log("[TKCHEST] fx playing clip="+(fxAnim.clip!=null?fxAnim.clip.name:"none")+
+                      " length="+fxLen.ToString("F2")+"s");
+        } else Debug.LogError("[TKCHEST] the opening effect has no Animation component - the build did not import its clip, the chest opens without it");
         for(float t=0f;t<0.9f&&!gone;t+=Time.unscaledDeltaTime){
             if(currentScreen!="home"){ gone=true; break; }
             float k=Mathf.Clamp01(t/0.9f);
             UiFactory.SetText(gain,Loc.T("chest.gain",Mathf.RoundToInt(cu*k),Mathf.RoundToInt(c*k),Mathf.RoundToInt(g*k),Mathf.RoundToInt(p*k)));
+            ChestStageLight(t);
             yield return null;
         }
         if(!gone){
             UiFactory.SetText(gain,Loc.T("chest.gain",cu,c,g,p));
-            for(float t=0f;t<1.4f;t+=Time.unscaledDeltaTime){
+            for(float t=0.9f;t<Mathf.Max(1.6f,fxLen+0.6f);t+=Time.unscaledDeltaTime){
                 if(currentScreen!="home"){ gone=true; break; }
-                glow.color=new Color(1f,0.86f,0.38f,Mathf.Lerp(0.55f,0.15f,t/1.4f));
+                ChestStageLight(t);
                 yield return null;
             }
         }
+        ChestStageDestroy();
         Object.Destroy(dim.gameObject);
         chestRevealBusy=false;
         Debug.Log("[TKCHEST] reveal closed after "+cu+" cups "+c+" gold "+g+" gems "+p+" pieces, screen="+currentScreen);
+    }
+
+    // ---- the reveal's 3D stage (Kesho, 2026-12-29) ----
+    // The approved chest opening is a 60-frame object animation in Models/cv1. The reveal is a UI
+    // screen, so the effect gets its own stage 800 m below the map - outside every camera's far
+    // plane, so nothing in the world can see it and it cannot see the world - and its own camera
+    // renders it into a RenderTexture shown in the panel. The game camera, the world and the HUD are
+    // untouched. The chest under the effect is the same procedural box the map chest uses; Muse's
+    // chest model replaces it here when it arrives.
+    GameObject chestStage, chestFx;
+    Camera chestStageCam;
+    RenderTexture chestRT;
+    Light chestLight;
+    Transform chestLid;
+    static Material chestCardMat, chestCoinMat, chestGemMat, chestBodyMat;
+
+    static Material ChestSolidMat(string name,Color c,float smooth)
+    {
+        var m=Models.SafeMaterial("Standard");
+        m.name=name; m.color=c;
+        m.SetFloat("_Metallic",name.Contains("coin")?0.75f:0.05f);
+        m.SetFloat("_Glossiness",smooth);
+        return m;
+    }
+    static Material ChestCardMat(string tex)
+    {
+        var m=Models.SafeMaterial("Sprites/Default");   // unlit + alpha: a light card, not a lit object
+        m.name="chest_fx_"+tex;
+        var t=Resources.Load<Texture2D>("Models/cv1/tex/"+tex);
+        if(t==null) Debug.LogError("[TKCHEST] effect texture missing from the build: "+tex);
+        else m.mainTexture=t;
+        m.color=Color.white;
+        return m;
+    }
+    void ChestStageBuild(Transform parent)
+    {
+        ChestStageDestroy();
+        chestStage=new GameObject("ChestStage");
+        chestStage.transform.position=new Vector3(0f,-800f,0f);
+        if(chestBodyMat==null) chestBodyMat=ChestSolidMat("chest_body",new Color(0.45f,0.26f,0.10f),0.12f);
+        if(chestCoinMat==null) chestCoinMat=ChestSolidMat("chest_coin",new Color(1f,0.78f,0.28f),0.70f);
+        if(chestGemMat==null) chestGemMat=ChestSolidMat("chest_gem",new Color(0.55f,0.85f,1f),0.80f);
+        var body=GameObject.CreatePrimitive(PrimitiveType.Cube);
+        body.name="ChestBody"; body.transform.SetParent(chestStage.transform,false);
+        body.transform.localPosition=new Vector3(0f,0.42f,0f);
+        body.transform.localScale=new Vector3(1.5f,0.84f,1.05f);
+        Destroy(body.GetComponent<Collider>()); body.GetComponent<MeshRenderer>().material=chestBodyMat;
+        var band=GameObject.CreatePrimitive(PrimitiveType.Cube);
+        band.name="ChestBand"; band.transform.SetParent(chestStage.transform,false);
+        band.transform.localPosition=new Vector3(0f,0.42f,0f);
+        band.transform.localScale=new Vector3(0.22f,0.86f,1.07f);
+        Destroy(band.GetComponent<Collider>()); band.GetComponent<MeshRenderer>().material=chestCoinMat;
+        var lidGo=GameObject.CreatePrimitive(PrimitiveType.Cube);
+        lidGo.name="ChestLid"; lidGo.transform.SetParent(chestStage.transform,false);
+        // pivot at the lid's back edge so it opens like a lid instead of spinning in place
+        lidGo.transform.localPosition=new Vector3(0f,0.84f,-0.525f);
+        lidGo.transform.localScale=new Vector3(1.58f,0.28f,1.05f);
+        Destroy(lidGo.GetComponent<Collider>()); lidGo.GetComponent<MeshRenderer>().material=chestCoinMat;
+        var lidPivot=new GameObject("ChestLidPivot");
+        lidPivot.transform.SetParent(chestStage.transform,false);
+        lidPivot.transform.localPosition=new Vector3(0f,0.84f,-0.525f);
+        lidGo.transform.SetParent(lidPivot.transform,false);
+        lidGo.transform.localPosition=new Vector3(0f,0.14f,0.525f);
+        chestLid=lidPivot.transform;
+        var fx=Resources.Load<GameObject>("Models/cv1/chest-open_LOD0");
+        if(fx!=null){
+            chestFx=Object.Instantiate(fx,chestStage.transform);
+            chestFx.transform.localPosition=Vector3.zero;
+            int bound=0,unbound=0;
+            foreach(var r in chestFx.GetComponentsInChildren<MeshRenderer>(true)){
+                if(r==null) continue;
+                string n=r.name.ToLowerInvariant(); Material m=null;
+                if(n.Contains("burst")) m=chestCardMat??(chestCardMat=ChestCardMat("tex_chest_burst"));
+                else if(n.Contains("groundglow")||n.Contains("ground_glow")) m=ChestCardMat("tex_ground_glow");
+                else if(n.Contains("glow")) m=ChestCardMat("tex_chest_glow");
+                else if(n.Contains("glint")) m=ChestCardMat("tex_chest_glint");
+                else if(n.Contains("mote")) m=ChestCardMat("tex_spark_mote");
+                else if(n.Contains("coin")) m=chestCoinMat;
+                else if(n.Contains("gem")) m=chestGemMat;
+                if(m==null){ unbound++; continue; }
+                r.sharedMaterials=new Material[]{m}; bound++;
+            }
+            Debug.Log("[TKCHEST] opening effect meshes bound="+bound+" unbound="+unbound);
+        } else Debug.LogError("[TKCHEST] Models/cv1/chest-open_LOD0 is not in the build - the chest opens with no effect");
+        var lightGo=new GameObject("ChestLight");
+        lightGo.transform.SetParent(chestStage.transform,false);
+        lightGo.transform.localPosition=new Vector3(0f,1.25f,0.15f);
+        chestLight=lightGo.AddComponent<Light>();
+        chestLight.type=LightType.Point; chestLight.range=7f;
+        chestLight.color=new Color(1f,0.72f,0.32f); chestLight.intensity=0f;
+        var camGo=new GameObject("ChestStageCam");
+        chestStageCam=camGo.AddComponent<Camera>();
+        camGo.transform.position=new Vector3(0f,-800f+1.55f,-2.55f);
+        camGo.transform.LookAt(new Vector3(0f,-800f+0.95f,0.15f));
+        chestStageCam.fieldOfView=38f; chestStageCam.nearClipPlane=0.05f; chestStageCam.farClipPlane=12f;
+        chestStageCam.clearFlags=CameraClearFlags.SolidColor;
+        chestStageCam.backgroundColor=new Color(0.02f,0.04f,0.12f,1f);
+        chestStageCam.allowHDR=false; chestStageCam.allowMSAA=false;
+        chestRT=new RenderTexture(768,768,24);
+        chestStageCam.targetTexture=chestRT;
+        var rt=UiFactory.Rect(parent,"ChestView",new Vector2(.5f,.5f),Vector2.zero,new Vector2(500,500));
+        var img=rt.gameObject.AddComponent<RawImage>();
+        img.texture=chestRT; img.raycastTarget=false;
+        Debug.Log("[TKCHEST] stage built: effect="+(chestFx!=null)+" rt="+chestRT.width+"x"+chestRT.height+
+                  " cam="+camGo.transform.position.x.ToString("F1")+","+camGo.transform.position.y.ToString("F1")+
+                  ","+camGo.transform.position.z.ToString("F1"));
+    }
+    // the light curve from the pack: f1 0, f6 14, f12 48, f24 30, f44 10, f60 4 (frames at 60 fps)
+    void ChestStageLight(float t)
+    {
+        if(chestLid!=null) chestLid.localRotation=Quaternion.Euler(Mathf.Lerp(0f,-78f,Mathf.Clamp01(t/0.4f)),0f,0f);
+        if(chestLight==null) return;
+        float f=t*60f;
+        float e;
+        if(f<=6f) e=Mathf.Lerp(0f,14f,f/6f);
+        else if(f<=12f) e=Mathf.Lerp(14f,48f,(f-6f)/6f);
+        else if(f<=24f) e=Mathf.Lerp(48f,30f,(f-12f)/12f);
+        else if(f<=44f) e=Mathf.Lerp(30f,10f,(f-24f)/20f);
+        else e=Mathf.Lerp(10f,4f,Mathf.Clamp01((f-44f)/16f));
+        chestLight.intensity=e;
+    }
+    void ChestStageDestroy()
+    {
+        if(chestStage!=null){ Object.Destroy(chestStage); chestStage=null; }
+        if(chestStageCam!=null){ Object.Destroy(chestStageCam.gameObject); chestStageCam=null; }
+        if(chestRT!=null){ chestRT.Release(); Object.Destroy(chestRT); chestRT=null; }
+        chestFx=null; chestLight=null; chestLid=null;
     }
 
     // Adam: the wood nodes were counted, worked by lumberjacks and invisible, because every

@@ -90,8 +90,13 @@ public static class BuildScript
             foreach (var c in KingModels) if (path.EndsWith("/"+c+".fbx")) isChar = true;
             bool isPivot = IsPivot(path);
             if (isPivot) isChar = true;
-            imp.animationType = isChar ? ModelImporterAnimationType.Generic : ModelImporterAnimationType.None;
-            imp.importAnimation = isChar;
+            // VFX packs (Kesho, 2026-12-29): the approved chest opening is a 60-frame object
+            // animation inside the FBX. Without this it imports as a still and every card sits at
+            // frame 1, which reads as a pile of shapes rather than an opening. Only the clip is
+            // imported; nothing else about the importer changes.
+            bool isVfx = path.Contains("chest_open") || path.Contains("chest-open");
+            imp.animationType = (isChar||isVfx) ? ModelImporterAnimationType.Generic : ModelImporterAnimationType.None;
+            imp.importAnimation = isChar || isVfx;
             imp.materialImportMode = ModelImporterMaterialImportMode.ImportStandard;
             imp.materialLocation = ModelImporterMaterialLocation.External;
             imp.materialSearch = ModelImporterMaterialSearch.RecursiveUp;
