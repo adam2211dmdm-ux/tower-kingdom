@@ -2132,10 +2132,10 @@ public class BattleManager : MonoBehaviour
                 var path=SeaPath;
                 if(e.seaIdx<0||e.seaIdx>=path.Length){
                     // join the path at the nearest point ahead of the ship
-                    int best=0; float bd=float.MaxValue;
+                    int best=0; float bestD=float.MaxValue;
                     for(int pi=0;pi<path.Length;pi++){
                         float d=(path[pi]-pos).sqrMagnitude;
-                        if(d<bd){ bd=d; best=pi; }
+                        if(d<bestD){ bestD=d; best=pi; }
                     }
                     e.seaIdx=best;
                 }

@@ -5442,50 +5442,50 @@ Capture("05-battle-mid");
                 roostO=game.PlaceBuilding(0,"dragonroost",new Vector3(-18f,0,-34f));
                 if(roostO!=null){ roostO.constructT=0f; roostO.hp=roostO.maxHp; }
             }
-            var octo=game.battle.SpawnOcto(0);
-            if(octo!=null){ octo.hp=octo.maxHp=100000f; octo.holdPosition=true; octo.target=null; octo.hasOrder=false; }
+            var octoB=game.battle.SpawnOcto(0);
+            if(octoB!=null){ octoB.hp=octoB.maxHp=100000f; octoB.holdPosition=true; octoB.target=null; octoB.hasOrder=false; }
             yield return new WaitForSeconds(0.8f);
-            int oLegs=(octo!=null&&octo.rigLegs!=null)?octo.rigLegs.Length:0;
-            int oTent=(octo!=null&&octo.rigTent!=null)?octo.rigTent.Length:0;
-            bool oAnim=octo!=null&&octo.model!=null&&octo.model.GetComponentInChildren<Animator>(true)!=null;
-            Debug.Log("[TKOCTO] "+(octo!=null?"spawned":"NOT SPAWNED")+
-                      " model="+(octo!=null&&octo.model!=null?octo.model.name:"-")+
-                      " rigReady="+(octo!=null&&octo.rigReady)+" legs="+oLegs+" tentacles="+oTent+
+            int oLegs=(octoB!=null&&octoB.rigLegs!=null)?octoB.rigLegs.Length:0;
+            int oTent=(octoB!=null&&octoB.rigTent!=null)?octoB.rigTent.Length:0;
+            bool oAnim=octoB!=null&&octoB.model!=null&&octoB.model.GetComponentInChildren<Animator>(true)!=null;
+            Debug.Log("[TKOCTO] "+(octoB!=null?"spawned":"NOT SPAWNED")+
+                      " model="+(octoB!=null&&octoB.model!=null?octoB.model.name:"-")+
+                      " rigReady="+(octoB!=null&&octoB.rigReady)+" legs="+oLegs+" tentacles="+oTent+
                       " animator="+oAnim+" roost="+(roostO!=null));
-            if(octo!=null){
-                Vector3 oStart=octo.Pos;
-                game.SnapCamForTest(0.42f,octo.Pos.x,octo.Pos.z);
+            if(octoB!=null){
+                Vector3 oStart=octoB.Pos;
+                game.SnapCamForTest(0.42f,octoB.Pos.x,octoB.Pos.z);
                 yield return new WaitForSeconds(0.4f);
                 Capture("16-octo-idle");
                 float lmin=999f,lmax=-999f,tmin=999f,tmax=-999f;
-                game.battle.OrderUnitForTest(octo,octo.Pos+new Vector3(0f,0f,7f));
+                game.battle.OrderUnitForTest(octoB,octoB.Pos+new Vector3(0f,0f,7f));
                 for(int oi=0;oi<14;oi++){
                     yield return new WaitForSeconds(0.2f);
-                    if(octo.rigReady&&octo.vel.magnitude>0.4f){
-                        if(oLegs>0&&octo.rigLegQ!=null){
-                            float la=Quaternion.Angle(octo.rigLegQ[0],octo.rigLegs[0].localRotation)
-                                *(octo.rigLegs[0].localRotation.x>=octo.rigLegQ[0].x?1f:-1f);
+                    if(octoB.rigReady&&octoB.vel.magnitude>0.4f){
+                        if(oLegs>0&&octoB.rigLegQ!=null){
+                            float la=Quaternion.Angle(octoB.rigLegQ[0],octoB.rigLegs[0].localRotation)
+                                *(octoB.rigLegs[0].localRotation.x>=octoB.rigLegQ[0].x?1f:-1f);
                             lmin=Mathf.Min(lmin,la); lmax=Mathf.Max(lmax,la);
                         }
-                        if(oTent>0&&octo.rigTentQ!=null){
-                            float ta=Quaternion.Angle(octo.rigTentQ[0],octo.rigTent[0].localRotation);
+                        if(oTent>0&&octoB.rigTentQ!=null){
+                            float ta=Quaternion.Angle(octoB.rigTentQ[0],octoB.rigTent[0].localRotation);
                             tmin=Mathf.Min(tmin,ta); tmax=Mathf.Max(tmax,ta);
                         }
                     }
                     if(oi==4) Capture("16-octo-walk");
                 }
                 Debug.Log("[TKOCTO] walk: leg swing="+(lmax-lmin).ToString("0")+" deg, tentacle swing="+
-                          (tmax-tmin).ToString("0")+" deg, speed="+octo.vel.magnitude.ToString("0.00")+
-                          " m/s, travelled="+Vector3.Distance(octo.Pos,oStart).ToString("0.00")+" m");
+                          (tmax-tmin).ToString("0")+" deg, speed="+octoB.vel.magnitude.ToString("0.00")+
+                          " m/s, travelled="+Vector3.Distance(octoB.Pos,oStart).ToString("0.00")+" m");
                 Check("octopus legs swing while it walks ("+(lmax-lmin).ToString("0")+" deg of leg, "+
                       (tmax-tmin).ToString("0")+" deg of tentacle)", lmax-lmin>10f);
                 // attacking, then a real hit landing on the octopus for the ink
-                var foeO=game.battle.SpawnUnit(1,UnitDef.Get("swordsman"),octo.Pos+new Vector3(0f,0f,1.7f));
+                var foeO=game.battle.SpawnUnit(1,UnitDef.Get("swordsman"),octoB.Pos+new Vector3(0f,0f,1.7f));
                 if(foeO!=null){ foeO.hp=foeO.maxHp=100000f; foeO.holdPosition=true; }
-                octo.holdPosition=false; octo.hasOrder=false; octo.target=foeO; octo.attackOrder=true;
+                octoB.holdPosition=false; octoB.hasOrder=false; octoB.target=foeO; octoB.attackOrder=true;
                 yield return new WaitForSeconds(0.6f);
                 Capture("16-octo-attack");
-                game.battle.Damage(octo,5f,1,"swordsman");
+                game.battle.Damage(octoB,5f,1,"swordsman");
                 yield return null;
                 yield return null;
                 Capture("16-octo-ink");
@@ -5909,46 +5909,46 @@ Capture("05-battle-mid");
             // number. The pier result is logged, NOT turned into a Check: it is a known open todo,
             // and a failing check here would paint the whole run red for a defect already tracked.
             {
-                var ship=game.battle.SpawnShip(0);
-                if(ship!=null){
-                    ship.hp=ship.maxHp=100000f;
+                var shipB=game.battle.SpawnShip(0);
+                if(shipB!=null){
+                    shipB.hp=shipB.maxHp=100000f;
                     float hullMinY=999f;
-                    if(ship.model!=null)
-                        foreach(var r in ship.model.GetComponentsInChildren<Renderer>(true))
+                    if(shipB.model!=null)
+                        foreach(var r in shipB.model.GetComponentsInChildren<Renderer>(true))
                             if(r!=null) hullMinY=Mathf.Min(hullMinY,r.bounds.min.y);
-                    Debug.Log("[TKSHIP] model="+(ship.model!=null?ship.model.name:"-")+
+                    Debug.Log("[TKSHIP] model="+(shipB.model!=null?shipB.model.name:"-")+
                               " hullBottomY="+hullMinY.ToString("0.00")+
                               " riverSurfaceY="+BattleManager.RiverWaterY.ToString("0.00")+
                               " hullBelowSurface="+(BattleManager.RiverWaterY-hullMinY).ToString("0.00")+" m"+
-                              " speed="+ship.speed.ToString("0.00")+" range="+ship.range.ToString("0.0"));
-                    float sailSpeed=ship.speed;
-                    ship.speed=0f;
-                    game.SnapCamForTest(0.42f,ship.Pos.x,ship.Pos.z);
+                              " speed="+shipB.speed.ToString("0.00")+" range="+shipB.range.ToString("0.0"));
+                    float sailSpeed=shipB.speed;
+                    shipB.speed=0f;
+                    game.SnapCamForTest(0.42f,shipB.Pos.x,shipB.Pos.z);
                     yield return new WaitForSeconds(0.5f);
                     Capture("18-ship-rest");
-                    ship.speed=sailSpeed;
+                    shipB.speed=sailSpeed;
                     yield return new WaitForSeconds(0.8f);
                     Capture("18-ship-underway");
-                    Debug.Log("[TKSHIP] under way: moved="+Vector3.Distance(ship.Pos,new Vector3(ship.team==0?-16f:16f,0f,0f)).ToString("0.00")+
-                              " m, y="+ship.Pos.y.ToString("0.00")+" atSea="+ship.atSea);
-                    // cannon: a foe inside the ship's own range
-                    var foeS=game.battle.SpawnUnit(1,UnitDef.Get("swordsman"),ship.Pos+new Vector3(0f,0f,4f));
+                    Debug.Log("[TKSHIP] under way: moved="+Vector3.Distance(shipB.Pos,new Vector3(shipB.team==0?-16f:16f,0f,0f)).ToString("0.00")+
+                              " m, y="+shipB.Pos.y.ToString("0.00")+" atSea="+shipB.atSea);
+                    // cannon: a foe inside the shipB's own range
+                    var foeS=game.battle.SpawnUnit(1,UnitDef.Get("swordsman"),shipB.Pos+new Vector3(0f,0f,4f));
                     if(foeS!=null){ foeS.hp=foeS.maxHp=100000f; foeS.holdPosition=true; }
                     float foeHpBefore=foeS!=null?foeS.hp:0f;
                     yield return new WaitForSeconds(1.6f);
                     Capture("18-ship-cannon");
                     Debug.Log("[TKSHIP] cannon: foe hp "+foeHpBefore.ToString("0")+" -> "+(foeS!=null?foeS.hp.ToString("0"):"-")+
-                              " (ship dmg "+ship.dmg.ToString("0")+", rate "+ship.rate.ToString("0.0")+" s)");
+                              " (shipB dmg "+shipB.dmg.ToString("0")+", rate "+shipB.rate.ToString("0.0")+" s)");
                     if(foeS!=null) game.battle.ForceKill(foeS);
                     // the bridge lane: lane z is ((|bat*3+team*5|%10)-4.5)*1.05, so bat=6 puts this
-                    // ship at 3.675 m, inside the pier plinth that spans 3.35 to 5.05 at x=+-33.75
-                    ship.battalionId=6; ship.speed=6f; ship.holdPosition=false; ship.target=null;
-                    ship.transform.position=new Vector3(BattleManager.BridgeX-7f,0.02f,3.675f);
+                    // shipB at 3.675 m, inside the pier plinth that spans 3.35 to 5.05 at x=+-33.75
+                    shipB.battalionId=6; shipB.speed=6f; shipB.holdPosition=false; shipB.target=null;
+                    shipB.transform.position=new Vector3(BattleManager.BridgeX-7f,0.02f,3.675f);
                     float minPier=999f; bool insidePier=false; bool shotTaken=false;
                     for(int si=0;si<26;si++){
                         yield return new WaitForSeconds(0.1f);
-                        float dx=Mathf.Abs(Mathf.Abs(ship.Pos.x)-BattleManager.BridgeX);
-                        float dz=Mathf.Abs(Mathf.Abs(ship.Pos.z)-4.2f);
+                        float dx=Mathf.Abs(Mathf.Abs(shipB.Pos.x)-BattleManager.BridgeX);
+                        float dz=Mathf.Abs(Mathf.Abs(shipB.Pos.z)-4.2f);
                         minPier=Mathf.Min(minPier,Mathf.Sqrt(dx*dx+dz*dz));
                         if(dx<2.8f&&dz<0.85f){
                             insidePier=true;
@@ -5982,10 +5982,10 @@ Capture("05-battle-mid");
                               minClear.ToString("0.00")+" m clear of the map edge");
                     Check("the sea circuit stays off the island ("+insideMap+" of "+sp.Length+
                           " points inside the map, closest "+minClear.ToString("0.00")+" m clear)", insideMap==0&&minClear>1.5f);
-                    Debug.Log("[TKSHIP] wake: trail="+(ship.wakeTrail!=null)+
-                              (ship.wakeTrail!=null?(" width "+ship.wakeTrail.startWidth.ToString("0.0")+" -> "+
-                               ship.wakeTrail.endWidth.ToString("0.0")+" m, time "+ship.wakeTrail.time.ToString("0.0")+" s"):"")+
-                              ", sail="+(ship.sail!=null?ship.sail.name:"none in the model"));
+                    Debug.Log("[TKSHIP] wake: trail="+(shipB.wakeTrail!=null)+
+                              (shipB.wakeTrail!=null?(" width "+shipB.wakeTrail.startWidth.ToString("0.0")+" -> "+
+                               shipB.wakeTrail.endWidth.ToString("0.0")+" m, time "+shipB.wakeTrail.time.ToString("0.0")+" s"):"")+
+                              ", sail="+(shipB.sail!=null?shipB.sail.name:"none in the model"));
                     game.camOverride=false;
                 } else Debug.Log("[TKSHIP] SpawnShip returned null (supply gate) - ship captures skipped");
             }
