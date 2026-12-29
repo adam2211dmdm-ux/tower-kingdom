@@ -5847,7 +5847,7 @@ Capture("05-battle-mid");
             // still must not be in the driven list, a parked cart wheel must not be spinning.
             {
                 int heldFound=0, heldDriven=0, spinWheels=0, partsSeen=0;
-                foreach(var kindA in new[]{"forge","waterworks","cookhouse","fishery","sawmill","goldmine","knighthall","farm"}){
+                foreach(var kindA in new[]{"forge","waterworks","cookhouse","fishery","sawmill","goldmine","knighthall","farm","goldstore"}){
                     var bA=game.battle.FindBuilding(0,kindA);
                     if(bA==null||bA.model==null) continue;
                     var biA=bA.model.GetComponentInChildren<BuildingIdle>();
@@ -5868,6 +5868,23 @@ Capture("05-battle-mid");
                           " | driven cart wheels="+partsSeen+" still spinning="+spinWheels);
                 Check("idle spec: parts that must hold still are not driven ("+heldFound+" found, "+heldDriven+" driven)", heldDriven==0);
                 Check("idle spec: a parked cart wheel rocks, it never spins ("+partsSeen+" driven, "+spinWheels+" spinning)", spinWheels==0);
+            }
+            // the elixir store v4 (Kesho, 2026-12-29): its four split parts move at last. Two frames
+            // half a second apart, same camera, so the valve wheels and the bubbles read against a
+            // banner that is still there.
+            {
+                var st=game.battle.FindBuilding(0,"goldstore");
+                if(st!=null&&st.model!=null){
+                    var sti=st.model.GetComponentInChildren<BuildingIdle>();
+                    Debug.Log("[TKSTORE] elixir store model="+st.model.name+" idleParts="+
+                              (sti!=null?sti.PartCount:0)+" "+(sti!=null?sti.Describe():"no driver"));
+                    game.SnapCamForTest(0.42f,st.Pos.x,st.Pos.z);
+                    yield return new WaitForSeconds(0.6f);
+                    Capture("17-store-a");
+                    yield return new WaitForSeconds(0.5f);
+                    Capture("17-store-b");
+                    game.camOverride=false;
+                } else Debug.Log("[TKSTORE] no player elixir store in the scene - capture skipped");
             }
         }
         // ===== cookhouse: which prefab it actually loads (Kesho, 2026-12-29) =====

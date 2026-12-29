@@ -107,6 +107,9 @@ public static class Models
             return "building_home_A_"+(name.EndsWith("red")?"red":"blue");
         // the v2 store is kept as the fallback so a v3 import failure leaves a store on the
         // map instead of an invisible building, and the fallback is logged, never silent.
+        // v4 store first: if its import fails, the v3 pair is still installed and keeps a store on
+        // the map; if that is gone too, the v2 pair below is the last resort.
+        if(name.StartsWith("es_v4/elixir-store-v4")) return "elixir_store_blue";
         if(name.StartsWith("elixir_store")) return "gold_store_"+(name.EndsWith("red")?"red":"blue");
         if(name=="pine_tree") return "tree_pine";
         if(name=="oak_tree") return "tree_oak";
@@ -477,6 +480,11 @@ public static class Models
         else if(n.Contains("flame")) want=new[]{"flamegradient","flame","furnacefire"};
         else if(n.Contains("fire")||n.Contains("glow")||n.Contains("furnace")) want=new[]{"furnacefire","fire","glow","flamegradient"};
         else if(n.Contains("dirt")||n.Contains("mud")||n.Contains("soil")) want=new[]{"dirtkit","dirt"};
+        // v4 elixir store material names (Kesho, 2026-12-29): ashlar stone and iron plate are its
+        // two largest surfaces and neither name was in this table, so both would have arrived flat
+        // and the store would have read as a painted block.
+        else if(n.Contains("ashlar")||n.Contains("slate")) want=new[]{"darkashlar","ashlar","stonewall","stonedark"};
+        else if(n.Contains("ironplate")||n.Contains("plate")||n.Contains("steel")||n.Contains("bronze")) want=new[]{"ironplate","steeldark","metal","bronze"};
         else if(n.Contains("iron")||n.Contains("steel")||n.Contains("metal")) want=new[]{"steeldark","stonedark","stonewall","rockcrag","metal","bronze"};
         else if(n.Contains("rock")||n.Contains("recess")||n.Contains("soot")||n.Contains("stone")||n.Contains("wall")||n.Contains("trim")) want=new[]{"rockcrag","stonewall","stonedark","rock"};
         else want=new string[0];
@@ -568,7 +576,15 @@ public static class Models
             // fallback FallbackFor() swaps in if this v3 model fails to import, so a store
             // stays on the map instead of an invisible building. No building kind loads
             // them, and they are not a building of their own.
-            case "goldstore": return "elixir_store_"+c;
+            // elixir store v4 (2026-12-29, Muse, Kesho approved): the split re-export. Its four
+            // Anim_ parts (two valve wheels, the banner and the bubbles) are separate objects in
+            // all three LODs, so the store can finally idle. ONE model for both sides, like the
+            // mine and the knight hall: the player's banner is swapped to blue by ElixirBlueCloth,
+            // which matches on the material name, and v4 calls that material ElixirStore_BannerRed.
+            // The plain variant is installed, not the atlas one: the cloth swap replaces a
+            // material's texture with banner_blue, and on an atlas material those UVs point into
+            // the atlas, so the swap would smear.
+            case "goldstore": return "es_v4/elixir-store-v4_LOD0";
             // goldmine v2 (2026-12-28, Muse, Kesho approved): a real mine at last - entrance,
             // cart on its own siding spur, lantern, elixir veins and a team banner. The procedural
             // headframe BuildingArt used to build over the old rock is not added any more; the
