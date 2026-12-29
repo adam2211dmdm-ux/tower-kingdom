@@ -164,9 +164,15 @@ public class TestDriver : MonoBehaviour
         int n=0;
         foreach(var t in Object.FindObjectsByType<UnityEngine.UI.Text>(FindObjectsSortMode.None)){
             if(t==null||!t.gameObject.activeInHierarchy||string.IsNullOrEmpty(t.text)) continue;
-            foreach(char c in t.text) if(c>='\u0600'&&c<='\u06FF'){ n++; break; }
+            foreach(char c in t.text) if(IsArabicChar(c)){ n++; break; }
         }
         return n;
+    }
+    // Arabic shaped for display is not in the base block: a joined letter becomes a presentation
+    // form (U+FB50-FDFF, U+FE70-FEFF), so a label can be entirely Arabic and still hold no
+    // U+0600 character. Counting only the base block measures the unshaped string, not the label.
+    static bool IsArabicChar(char c){
+        return (c>='\u0600'&&c<='\u06FF')||(c>='\uFB50'&&c<='\uFDFF')||(c>='\uFE70'&&c<='\uFEFF');
     }
 
     // which LOD level is on, how many of its renderers are enabled, and its triangles
@@ -6373,17 +6379,22 @@ Capture("05-battle-mid");
                   ", measured "+stFps30.ToString("F1")+"->"+stFps60.ToString("F1")+" fps)",
                 stTf30==30&&stTf60==60);
 
-            // 4) language: the whole game, measured as the number of labels still in Arabic
-            int stArBefore=ArabicTextCount();
+            // 4) language: the whole game, measured as the number of labels in Arabic. The check
+            // used to assume the pass started in Arabic, so the English pass measured 0->0 and
+            // failed a working switch (proof-en, run 52523000776). It now selects each language
+            // itself, so the same numbers are measured whichever language the pass started in.
+            Tap("SetLang_ar"); yield return new WaitForSeconds(0.5f);
+            int stArWhenAr=ArabicTextCount();
             Tap("SetLang_en"); yield return new WaitForSeconds(0.5f);
-            int stArAfterEn=ArabicTextCount();
+            int stArWhenEn=ArabicTextCount();
             Capture("10-settings-english");
-            Debug.Log("[TKSET] language ar->en: arabicLabels "+stArBefore+"->"+stArAfterEn+" (of "+
+            Debug.Log("[TKSET] language ar->en: arabicLabels "+stArWhenAr+"->"+stArWhenEn+" (of "+
                       Object.FindObjectsByType<UnityEngine.UI.Text>(FindObjectsSortMode.None).Length+" labels)");
             Tap("SetLang_ar"); yield return new WaitForSeconds(0.4f);
             int stArBack=ArabicTextCount();
-            Check("settings: language switches the whole UI ("+stArBefore+"->"+stArAfterEn+"->"+stArBack+" arabic labels)",
-                stArBefore>0&&stArAfterEn<stArBefore&&stArBack>=stArBefore/2);
+            Check("settings: language switches the whole UI (ar="+stArWhenAr+" en="+stArWhenEn+
+                  " back="+stArBack+" arabic labels)",
+                stArWhenAr>0&&stArWhenEn<stArWhenAr&&stArBack>=stArWhenAr/2);
 
             // 5) haptics: off means no buzz leaves the device
             TKSettings.SetHaptics(false);
@@ -6408,10 +6419,16 @@ Capture("05-battle-mid");
             Check("settings: notification scheduled then cancelled ("+stN1+"->"+stN2+", off blocks="+stN3+")",
                 stN1==1&&stN2==0&&stN3==0);
 
-            // saved: the values survive a re-read
+            // saved: the values survive a re-read. The audio volume is stored by AudioManager
+            // under its own key (aud_music, AudioManager.PrefKey), not under set.music - the check
+            // asked for a key nothing writes, so it failed a volume that was saved and reloaded
+            // correctly (both passes, run 52523000776). It now asks for the key the product uses
+            // and for the value, not just the key's presence.
             Check("settings: values saved ("+TKSettings.Quality+" "+TKSettings.TargetFps+" "+
                   AudioManager.GetVolume(AudioBus.Music).ToString("F2")+")",
-                PlayerPrefs.HasKey("set.quality")&&PlayerPrefs.HasKey("set.fpsTarget")&&PlayerPrefs.HasKey("set.music"));
+                PlayerPrefs.HasKey("set.quality")&&PlayerPrefs.HasKey("set.fpsTarget")&&
+                PlayerPrefs.HasKey("aud_music")&&
+                Mathf.Abs(PlayerPrefs.GetFloat("aud_music",-1f)-AudioManager.GetVolume(AudioBus.Music))<0.01f);
             Capture("10-settings-final");
             TKSettingsScreen.Hide();
             yield return new WaitForSeconds(0.2f);
