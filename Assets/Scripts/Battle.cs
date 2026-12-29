@@ -171,6 +171,51 @@ public class Entity : MonoBehaviour
     public bool Alive { get { return !dead && hp > 0; } }
     public Vector3 Pos { get { return transform.position; } }
 
+    public int spawnLevel=1; // the level this soldier was born at: the unit pool is keyed by it
+    // A pooled unit is a soldier who died and came back: same GameObject, same model, same rig.
+    // Every field a spawn decides is put back to its starting value here, one line per field, so
+    // nothing of the previous life survives. The model, its rig arrays and the bars stay on
+    // purpose - they belong to the model being reused, and the pool is keyed by
+    // kind+civ+team+level, so the visuals match the new soldier exactly.
+    public void ResetForReuse(int team, string kind, UnitDef def)
+    {
+        this.team=team; this.kind=kind; this.def=def;
+        owner=-1; isUnit=true; isTower=false; isGate=false; frozen=false;
+        hp=maxHp=dmg=rate=range=speed=0f; ranged=false; dead=false; kingActive=false; kingExposed=false;
+        lane=0; hunterState=0; deerTarget=null; carriedDeer=null; stateT=0f; carriedGolden=false;
+        constructT=constructTotal=0f; baseScale=1f; builderWaitT=0f;
+        vel=Vector3.zero; gaitPhase=0f; lastHurtT=-99f; gaitRate=1f; gaitOffset=0f; pathJitter=Vector2.zero;
+        speedVar=1f; slotPos=Vector3.zero; slotTarget=Vector3.zero; hasSlotPos=false;
+        battalionId=-1; rallying=false; isLeader=false; joining=false; slot=-1;
+        animState=-1; fluid=null; splashT=0f; wakeT=0f; shipAngle=0f; atSea=false;
+        hasOrder=false; holdPosition=false; patrol=false; orderPos=Vector3.zero; patrolPos=Vector3.zero;
+        attackOrder=false; anchorPos=Vector3.zero; hasAnchor=false; attackObjective=null;
+        lastAttacker=null; provokedUntil=-99f;
+        downed=false; inHospital=false; bleedT=0f; rescueTarget=null; carriedPatient=null; bedAt=null;
+        buildingLevel=1; garrison=0; garrisonTower=null; channelT=0f; channelX=0f; channelSide=0;
+        if(channelWaterSegs!=null) channelWaterSegs.Clear();
+        shieldBubble=null; shieldFlashT=0f; shieldCooldownT=0f;
+        attackCd=0f; deathT=0f; releaseT=0f;
+        target=null; targetCache=null; targetCacheAt=0f;
+        radius=0.55f; footprintHalfX=0f; footprintHalfZ=0f; civ=0; modelTopY=0f; platformY=0f;
+        prevPos=Vector3.zero; groundY=0f; groundFrame=-1;
+        stuckT=0f; stuckPos=Vector3.zero; avoidSide=0f; stuckN=0; needsClamp=false;
+        pendingLevel=0; dressLevel=0; mineBind=null; econArt=null; workBind=null;
+        mineOrphan=false; boundDead=false; builderSite=null; siteBuilder=null;
+        pendingCastle=false; pendingForge=false; forgeWhat=null; mineSpot=Vector3.zero; buildSite=null;
+        dustT=0f; modelBaseScale=1f; fogT=team==1?0f:1f; spawnT=1f; fogSeen=team!=1;
+        fogModelRef=null; fogVisApplied=false; fogVisState=true; leaderMark=null;
+        // the model is kept, but a death pose left it turned and sunk: put it back where a
+        // fresh spawn puts it, standing upright at the origin of its parent
+        if(model!=null){
+            model.transform.localPosition=Vector3.zero;
+            model.transform.localRotation=Quaternion.identity;
+        }
+        if(infoLabel!=null) infoLabel.gameObject.SetActive(false);
+        if(infoBg!=null) infoBg.SetActive(false);
+        if(selRing!=null) selRing.SetActive(false);
+    }
+
     public void SetAnim(int state){ if(state==animState) return; animState=state; if(anim!=null) anim.SetInteger("State",state); if(uanim!=null) uanim.Play(state); }
 
     public float barHeight = 2.05f;
@@ -2896,7 +2941,7 @@ public class BattleManager : MonoBehaviour
             deer.Remove(e);
             foreach(var bat in battalions) bat.members.Remove(e);
             deadReleased++;
-            Destroy(e.gameObject);
+            UnitPoolReturn(e);   // pooled when the pool is on and the unit is clean, destroyed otherwise
         }
     }
 
@@ -3281,6 +3326,9 @@ public class BattleManager : MonoBehaviour
     public void ForceKill(Entity t){ Kill(t); }
     public Entity SpawnUnit(int team, UnitDef def, Vector3 pos)
     {
+        int lvlPool=LevelOf(team,def.kind);
+        var pooled=UnitPoolTake(team,def,lvlPool);
+        if(pooled!=null) return SpawnUnitReused(pooled,team,def,pos,lvlPool);
         var go=new GameObject("Unit_"+def.kind+"_"+team);
         go.transform.SetParent(world,false);
         // v2.6 Adam: red horses emerged from under the bridge. Root cause:
@@ -3293,20 +3341,13 @@ public class BattleManager : MonoBehaviour
         var e=go.AddComponent<Entity>();
         e.team=team; e.kind=def.kind; e.def=def; e.isUnit=true; if(team==1){ e.fogT=0f; e.fogSeen=false; }
         int lvl=LevelOf(team,def.kind);
-        float mul=1f+0.12f*(lvl-1);
-        if(team==1) mul*=0.92f+0.09f*cpuLevel; // easy at low trophies, hard later
-        mul*=0.96f+(float)rng.NextDouble()*0.08f; // individual soldier variance
-        e.hp=e.maxHp=def.hp*mul*(1f+0.12f*armorLvl[team]+0.08f*shieldLvl[team]); e.dmg=def.dmg*mul*(1f+0.12f*(def.ranged?bowLvl[team]:weaponLvl[team])); e.rate=def.rate; e.range=def.range; e.speed=def.speed; e.ranged=def.ranged;
-        // Instinct 188622: fixed per soldier from spawn, never re-rolled
-        e.speedVar=0.97f+(float)rng.NextDouble()*0.06f; // +-3% ground speed
-        e.gaitRate=e.speedVar; // stride rhythm matches his own ground speed
-        e.gaitOffset=(float)rng.NextDouble()*0.7f; // 0..0.7 of the cycle
-        e.gaitPhase=e.gaitOffset*Mathf.PI*2f;
-        e.pathJitter=new Vector2(((float)rng.NextDouble()-0.5f)*0.2f,0f); // +-0.1 m lateral only
+        e.spawnLevel=lvl;
+        ApplyUnitStats(e,team,def,lvl);
+
         // Arabian horse v1 measured 0.91 m wide against the old model's 0.92 m, so the 0.8 m
         // collision circle is unchanged: it is the same horse footprint as before (Kesho asked
         // for it to be re-measured, and this is the measurement)
-        e.radius=IsCavalry(def.kind)?0.8f:(def.kind=="knight"||def.kind=="shadowknight")?0.62f:0.5f;
+
         string modelName=Models.UnitModel(def.kind,CivOf(team));
         // v2.3 Adam: enemy cavalry came backwards — the old team==1 yaw of
         // 180 flipped the model against its travel direction. Facing is the
@@ -3353,6 +3394,88 @@ public class BattleManager : MonoBehaviour
         entities.Add(e);
         Burst(pos+Vector3.up*0.4f, team==0?UiFactory.Sky:UiFactory.Red, 10);
         return e;
+    }
+
+    // ---- unit pool (2026-12-29, Kesho: GC spikes cause hitches on a phone even when the
+    // average frame rate looks fine) ----
+    // A dead soldier's GameObject is not destroyed: it goes back into a pool keyed by
+    // kind+civ+team+level, and the next soldier of that exact shape comes out of it. The first
+    // unit out of the pool is checked field by field before it is used, and if anything of the
+    // previous life is still on it the pool switches itself off and says so.
+    public static bool UnitPoolOn=true;
+    readonly Dictionary<string,Stack<Entity>> unitPool=new Dictionary<string,Stack<Entity>>();
+    public static int PoolCreated,PoolReused,PoolReturned,PoolRejected;
+    public static string PoolFirstLine="";
+    string UnitPoolKey(int team,UnitDef def,int lvl){ return def.kind+"|"+CivOf(team)+"|"+team+"|"+lvl; }
+    Entity UnitPoolTake(int team,UnitDef def,int lvl)
+    {
+        if(!UnitPoolOn||IsCavalry(def.kind)) return null;   // the horse's rider and clips are not pooled yet
+        Stack<Entity> st;
+        if(!unitPool.TryGetValue(UnitPoolKey(team,def,lvl),out st)||st.Count==0) return null;
+        var e=st.Pop();
+        if(e==null) return null;
+        e.ResetForReuse(team,def.kind,def);
+        bool clean = e.target==null && e.targetCache==null && e.battalionId==-1 && !e.hasAnchor
+                     && !e.dead && e.releaseT==0f && !e.hasOrder && !e.attackOrder && !e.rallying
+                     && e.bedAt==null && e.garrisonTower==null && !e.inHospital && !e.downed
+                     && e.workBind==null && e.builderSite==null && !e.patrol;
+        if(PoolReused==0){
+            PoolFirstLine="[TKPOOL] first reuse kind="+def.kind+" clean="+clean+
+                " target="+(e.target==null?"null":"SET")+" battalionId="+e.battalionId+
+                " hasAnchor="+e.hasAnchor+" dead="+e.dead+" releaseT="+e.releaseT.ToString("F1")+
+                " hasOrder="+e.hasOrder+" attackOrder="+e.attackOrder+" downed="+e.downed+
+                " workBind="+(e.workBind==null?"null":"SET");
+            Debug.Log(PoolFirstLine+(clean?"":" -> pool disabled, fresh spawns from here"));
+        }
+        if(!clean){ UnitPoolOn=false; PoolRejected++; return null; }
+        PoolReused++;
+        e.gameObject.SetActive(true);
+        return e;
+    }
+    void UnitPoolReturn(Entity e)
+    {
+        if(!UnitPoolOn||IsCavalry(e.kind)||e.def==null){ Destroy(e.gameObject); return; }
+        string key=UnitPoolKey(e.team,e.def,e.spawnLevel);
+        Stack<Entity> st;
+        if(!unitPool.TryGetValue(key,out st)){ st=new Stack<Entity>(); unitPool[key]=st; }
+        if(st.Count>=24){ Destroy(e.gameObject); return; }   // a cap, so a wiped army does not keep a second army in memory
+        e.gameObject.SetActive(false);
+        st.Push(e);
+        PoolReturned++;
+    }
+    Entity SpawnUnitReused(Entity e,int team,UnitDef def,Vector3 pos,int lvl)
+    {
+        e.spawnLevel=lvl;
+        e.civ=CivOf(team);
+        ApplyUnitStats(e,team,def,lvl);
+        pos.y=GroundHeightAt(pos.x,pos.z);
+        e.transform.SetParent(world,false);
+        e.transform.position=pos;
+        e.transform.rotation=Quaternion.LookRotation(new Vector3(0,0,team==0?1f:-1f));
+        e.groundY=pos.y; e.prevPos=pos; e.groundFrame=Time.frameCount;
+        e.SetAnim(1);
+        entities.Add(e);
+        Burst(pos+Vector3.up*0.4f, team==0?UiFactory.Sky:UiFactory.Red, 10);
+        return e;
+    }
+
+    // Everything about a soldier that a spawn decides: his numbers, his individual variance and
+    // his collision radius. One place, so a fresh spawn and a reused one cannot drift apart.
+    void ApplyUnitStats(Entity e,int team,UnitDef def,int lvl)
+    {
+        float mul=1f+0.12f*(lvl-1);
+        if(team==1) mul*=0.92f+0.09f*cpuLevel; // easy at low trophies, hard later
+        mul*=0.96f+(float)rng.NextDouble()*0.08f; // individual soldier variance
+        e.hp=e.maxHp=def.hp*mul*(1f+0.12f*armorLvl[team]+0.08f*shieldLvl[team]);
+        e.dmg=def.dmg*mul*(1f+0.12f*(def.ranged?bowLvl[team]:weaponLvl[team]));
+        e.rate=def.rate; e.range=def.range; e.speed=def.speed; e.ranged=def.ranged;
+        // Instinct 188622: fixed per soldier from spawn, never re-rolled
+        e.speedVar=0.97f+(float)rng.NextDouble()*0.06f; // +-3% ground speed
+        e.gaitRate=e.speedVar; // stride rhythm matches his own ground speed
+        e.gaitOffset=(float)rng.NextDouble()*0.7f; // 0..0.7 of the cycle
+        e.gaitPhase=e.gaitOffset*Mathf.PI*2f;
+        e.pathJitter=new Vector2(((float)rng.NextDouble()-0.5f)*0.2f,0f); // +-0.1 m lateral only
+        e.radius=IsCavalry(def.kind)?0.8f:(def.kind=="knight"||def.kind=="shadowknight")?0.62f:0.5f;
     }
 
     void AttachWeapon(GameObject model,string kind)

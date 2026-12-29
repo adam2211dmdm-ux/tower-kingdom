@@ -64,7 +64,9 @@ public class TKPerf : MonoBehaviour
                   " hitches=" + hitches + " units=" + units +
                   " targetScans=" + scans + " scansPerSec=" + rate.ToString("F1") +
                   " scansIfEveryUnitEveryFrame=" + (units * AvgFps()).ToString("F0") +
-                  " minimapPixelsPerRefresh=" + GameBootstrap.MmPixelsTouched);
+                  " minimapPixelsPerRefresh=" + GameBootstrap.MmPixelsTouched +
+                  " poolReused=" + BattleManager.PoolReused + " poolReturned=" + BattleManager.PoolReturned +
+                  " poolRejected=" + BattleManager.PoolRejected);
     }
 
     int UnitCount()

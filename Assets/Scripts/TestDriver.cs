@@ -5877,6 +5877,11 @@ Capture("05-battle-mid");
                 stAsked&&stKeys1<stKeys0);
             TKSettingsScreen.Hide();
         }
+        // unit pool: the first unit out of it must be born with nothing of the previous life on it
+        Check("unit pool: first reuse clean ("+(BattleManager.PoolFirstLine.Length>0?BattleManager.PoolFirstLine:"no reuse happened")+
+              " reused="+BattleManager.PoolReused+" returned="+BattleManager.PoolReturned+
+              " rejected="+BattleManager.PoolRejected+")",
+            BattleManager.PoolFirstLine.Contains("clean=True") && BattleManager.PoolRejected==0);
         if (perf != null) perf.Report();
         File.WriteAllLines(Path.Combine(outDir,"test-results.txt"), log.ToArray());
         Debug.Log("[TKTEST] DONE");
