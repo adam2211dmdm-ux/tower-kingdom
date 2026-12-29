@@ -50,8 +50,14 @@ public class CatapultImpactInstance : MonoBehaviour
                 var tex=CatapultImpactFx.TexFor(orig!=null?orig.name:"");
                 if(tex!=null){ m.mainTexture=tex; m.color=Color.white; }
                 else if(orig!=null) m.color=orig.color;
-                TexLog.Bind("ci_v4",orig!=null?orig.name:"none",tex,m,
-                            Norm(orig!=null?orig.name:"").Contains("dust")||Norm(orig!=null?orig.name:"").Contains("crack"));
+                // the card materials are the ones that MUST have a texture; the stone parts are
+                // meant to carry their own colour, so they do not count as missing. Decided here
+                // with a local check rather than a private helper of the outer class, which an
+                // inner class cannot reach (CS0103, three runs in a row).
+                string bindName=orig!=null?orig.name:"none";
+                string bindLower=bindName.ToLowerInvariant();
+                TexLog.Bind("ci_v4",bindName,tex,m,
+                            bindLower.Contains("dust")||bindLower.Contains("crack"));
                 m.renderQueue=3090;
                 p.r.sharedMaterial=m;
                 p.r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
