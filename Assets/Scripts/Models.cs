@@ -147,7 +147,7 @@ public static class Models
             // prints two false errors every boot. Re-add at install.
             "crystal_heart","iron_pile","deer","arrow","sword_2handed","building_destroyed",
             "building_windmill_blue","building_windmill_red","building_home_A_blue","building_home_A_red",
-            "building_home_B_blue","building_home_B_red","dark_castle","dark_tower","dark_barracks",
+            "building_home_B_blue","building_home_B_red","ca2/dark_castle_LOD0","dark_tower","dark_barracks",
             "king_blue","king_red","dr_v4/dragon-v4-blue_LOD0","dr_v4/dragon-v4-red_LOD0"});
         // every building, both sides, both civilisations
         string[] bkinds={"king","princess","barracks","archery","knighthall","hunterhut","hospital",
@@ -511,6 +511,12 @@ public static class Models
         else if(n.Contains("banner")||n.Contains("team")) want=new[]{"bannerred","teamred","banner"};
         else if(n.Contains("bush")||n.Contains("grass")||n.Contains("leaf")) want=new[]{"grasskit","bush"};
         else if(n.Contains("gravel")) want=new[]{"gravel"};
+        // castle v2 (2026-12-29): its body material is castle_blue / castle_red / castle_dark,
+        // which matched no row here, so the walls would have arrived flat under a roof and
+        // moss that were textured. The pack ships one stone sheet for all three.
+        else if(n.Contains("castleblue")||n.Contains("castlered")||n.Contains("castledark")) want=new[]{"castlestone","stonewall"};
+        else if(n.Contains("castleroof")) want=new[]{"castleroof","shingleroof","shingle"};
+        else if(n.Contains("castlemoss")) want=new[]{"castlemoss","grasskit"};
         else if(n.Contains("flagstone")) want=new[]{"flagstone"};
         else if(n.Contains("shingle")||n.Contains("roof")) want=new[]{"shingleroof","shingle"};
         else if(n.Contains("darktimber")) want=new[]{"darktimber","darkwood"};
@@ -554,7 +560,7 @@ public static class Models
     {
         string c = team==0 ? "blue" : "red";
         if(civ==1){ // Dark faction buildings
-            if(kind=="king") return "dark_castle";
+            if(kind=="king") return "ca2/dark_castle_LOD0";
             if(kind=="princess") return "dark_tower";
             if(kind=="barracks") return "dark_barracks";
         }
@@ -574,7 +580,9 @@ public static class Models
             // in metres (8.00 x 7.06 x 8.05), team colour on the TeamBanner material only.
             case "knighthall": return "kh_v5/kh_v5";
             case "princess": return "building_tower_A_"+c;
-            case "king":     return "building_castle_"+c;
+            // castle v2 (2026-12-29, Muse, Kesho approved): per-LOD files, 34.01 x 30.08 x 28.30 m,
+            // roof, brick variation and moss come from the pack textures in ca2/textures.
+            case "king":     return "ca2/building_castle_"+c+"_LOD0";
             case "hunterhut": return "hunter_hut_"+c;
             // hospital v3 (2026-12-29, Muse, Kesho approved): the atlas variant, per-LOD, and the
             // team ribbon is baked into atlases/atlas_cloth.png, so each side keeps its own folder.
