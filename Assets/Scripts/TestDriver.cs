@@ -4186,16 +4186,16 @@ public class TestDriver : MonoBehaviour
                 if(cn1!=null) cn1.Stop();
                 if(cn2!=null) cn2.Stop();
             }
-            // ===== arrow hit v4 (Echo, approved 191422): the arrow impact =====
-            // 18 frames at 60 fps. Pinned at the dust peak (frame 8) and at the last frame, and shot
+            // ===== arrow hit v7 (Echo, approved by Kesho): the arrow impact =====
+            // 14 frames at 60 fps. Pinned at the dust peak (frame 8) and at the last frame, and shot
             // twice: framed for the shape, and from the real gameplay camera for readability.
             {
                 ArrowHitFx.ResetCounters();
-                var ah=ArrowHitFx.Spawn(p,3f,7.5f/18f);
+                var ah=ArrowHitFx.Spawn(p,3f,8f/14f);
                 int ahParts=ah!=null?ah.PartCount:0;
                 Debug.Log("[TKAH] LOD0 parts="+ahParts+" dust="+(ah!=null?ah.DustCount:-1)+
                           " clumps="+(ah!=null?ah.ClumpCount:-1)+
-                          " (the asset ships 27: 6 dust cards, 6 mound clumps, 15 dirt clumps)");
+                          " (the asset ships 30 at LOD0: 3 dust cards, 6 mound clumps, 15 dirt clumps, 6 shards)");
             // [checks paused 2026-12-29: assets first] Check("the arrow hit LOD0 carries all 27 Anim_ parts (found "+ahParts+")",ahParts==27);
                 if(ah!=null){
                     var ab=ah.WorldBounds();
@@ -4209,9 +4209,10 @@ public class TestDriver : MonoBehaviour
                     FrameFx(p,ahMax,0.45f); yield return null;
                     Debug.Log("[TKAH] framed camera "+Vector3.Distance(game.camOverridePos,p).ToString("F2")+
                               " m from a "+ahMax.ToString("F2")+" m effect, span "+ScreenSpanPx(ab).ToString("F0")+" px");
-                    ah.SetFreeze(0.5f/18f); yield return null; Capture("fx-arrowhit-frame1");
-                    ah.SetFreeze(7.5f/18f); yield return null; Capture("fx-arrowhit-frame8-peak");
-                    ah.SetFreeze(17.5f/18f); yield return null; Capture("fx-arrowhit-frame18-end");
+                    // v7 is 14 frames, so the pins move with it: frame 1, the peak at 8, the end at 14
+                    ah.SetFreeze(0.5f/14f); yield return null; Capture("fx-arrowhit-frame1");
+                    ah.SetFreeze(8f/14f); yield return null; Capture("fx-arrowhit-frame8-peak");
+                    ah.SetFreeze(13.5f/14f); yield return null; Capture("fx-arrowhit-frame14-end");
                     game.camOverride=false;
                     game.SnapCamForTest(1.0f,p.x,p.z);
                     yield return new WaitForSeconds(0.2f);
@@ -4232,7 +4233,7 @@ public class TestDriver : MonoBehaviour
                 var ah1=ArrowHitFx.Spawn(p,10f,0.5f);
                 var ah2=ArrowHitFx.Spawn(p,20f,0.5f);
                 Debug.Log("[TKAH] LOD1 parts="+(ah1!=null?ah1.PartCount:-1)+" LOD2 parts="+
-                          (ah2!=null?ah2.PartCount:-1)+" (the asset ships 22 and 11)");
+                          (ah2!=null?ah2.PartCount:-1)+" (v7 ships 3+1+10+3 = 17 at LOD1 and 3+5 = 8 at LOD2)");
             // [checks paused 2026-12-29: assets first] Check("the arrow hit LODs match the asset (LOD1 22, LOD2 11)",
             // [checks paused 2026-12-29: assets first] ah1!=null&&ah2!=null&&ah1.PartCount==22&&ah2.PartCount==11);
                 if(ah1!=null) ah1.Stop();
