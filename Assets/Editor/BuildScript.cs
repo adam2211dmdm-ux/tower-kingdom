@@ -204,9 +204,13 @@ public static class BuildScript
             cimp.materialImportMode = ModelImporterMaterialImportMode.ImportStandard;
             cimp.materialLocation = ModelImporterMaterialLocation.External;
             cimp.materialSearch = ModelImporterMaterialSearch.RecursiveUp;
-            cimp.animationType = ModelImporterAnimationType.Humanoid;
-            cimp.avatarSetup = body ? ModelImporterAvatarSetup.CreateFromThisModel
-                                    : ModelImporterAvatarSetup.NoAvatar;
+            // 3 is Humanoid in the serialized importer (the installed characters carry
+            // animationType: 3). The enum member is not named Humanoid in this Unity, so the
+            // value is cast rather than guessed at.
+            cimp.animationType = (ModelImporterAnimationType)3;
+            // 1 creates the avatar from this model, 0 leaves the clip without one: same reason
+            // as above, the member names are not relied on
+            cimp.avatarSetup = (ModelImporterAvatarSetup)(body ? 1 : 0);
             cimp.importAnimation = clip;
             cimp.importCameras = false;
             cimp.importLights = false;
