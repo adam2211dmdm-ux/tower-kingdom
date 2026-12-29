@@ -661,8 +661,6 @@ public class BattleManager : MonoBehaviour
     public int[] kills=new int[2];
     public int[] losses=new int[2];
     public int[] razed=new int[2];
-    // princess towers this side has lost this match; the chest tier reads it
-    public int[] towersLost=new int[2];
     // training queues per building entity
     public class TrainOrder{ public UnitDef def; public int lane; public int count; public Entity attackTarget; public Vector3 moveDest; public bool hasMoveDest; }
     public Dictionary<Entity,Queue<TrainOrder>> queues = new Dictionary<Entity,Queue<TrainOrder>>();
@@ -2827,7 +2825,7 @@ public class BattleManager : MonoBehaviour
         cpuRecallEpisode=0; cpuRecallAwaitAttack=false; cpuRecallReleaseT=-1f; cpuRecallReleaseEpisode=0;
         // Adam: nothing carries between matches - every resource starts clean
         wood=new int[2]; iron=new int[2]; fish=new int[2]; meat=new int[2]; crystalHearts=new int[2];
-        kills=new int[2]; losses=new int[2]; razed=new int[2]; towersLost=new int[2]; // v3.9.5: a counter that is not reset here shows a career total on a match screen
+        kills=new int[2]; losses=new int[2]; razed=new int[2]; // v3.9.5: a counter that is not reset here shows a career total on a match screen
         bowTier=new int[2]; armorTier=new int[2];
         meals=new float[]{120f,120f}; cookBank=new float[2]; water=new float[2]; mana=new float[]{50f,50f};
         supplyDmg=new float[]{1f,1f}; supplySpd=new float[]{1f,1f}; hungerT=new float[2];
@@ -5633,9 +5631,6 @@ public class BattleManager : MonoBehaviour
         // v3.9.5 Adam: every death in the game comes through here, so the loss and the razing are
         // counted in one place. Deer and other neutral things carry team -1 and are not counted.
         if(t.team==0||t.team==1){ if(t.isUnit) losses[t.team]++; else razed[t.team]++; }
-        // a fallen princess tower is what makes a win gold rather than legendary (Adam,
-        // 2026-12-29): counted here, in the one place every death comes through
-        if(t.kind=="princess"&&(t.team==0||t.team==1)) towersLost[t.team]++;
         // haptics on the events that matter, and only when the switch is on (Kesho, 2026-12-29):
         // losing one of the player's own units is a short buzz, losing a building is a longer one
         if(t.team==0) TKSettings.Buzz();

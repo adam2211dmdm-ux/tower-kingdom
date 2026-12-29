@@ -6791,7 +6791,7 @@ public class GameBootstrap : MonoBehaviour
         // the chest is earned by finishing a match, win or lose (Adam, 2026-12-29): full on a win,
         // half the coins and no pieces on a loss. Decided and stored here, so this screen and the
         // home-screen reveal can only ever show and pay the same numbers.
-        TKChest.Grant(winner==0,battle.matchElapsed,battle.towersLost[0]);
+        TKChest.Grant(winner==0,battle.matchElapsed);
         ShowScreen("result");
         var title=resultScreen.transform.Find("Panel/ResultTitle").GetComponent<Text>();
         var cups=resultScreen.transform.Find("Panel/ResultCups").GetComponent<Text>();

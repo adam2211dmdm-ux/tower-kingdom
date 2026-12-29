@@ -20,18 +20,16 @@ public static class TKChest
 
     public static string Tier { get { return PlayerPrefs.GetString(KTier,"wood"); } }
 
-    // Adam's rule (2026-12-29), four tiers decided at the end of the match:
-    //   wood      any finished match not won
-    //   silver    a win
-    //   gold      a win that lasted five minutes or more
-    //   legendary a win with no princess tower of the player's own lost
-    // The match length is measured internally and never shown as a timer.
-    public static string TierFor(bool win,float matchSeconds,int playerTowersLost)
+    // Kesho's rule (2026-12-29), four tiers decided by how long the match lasted and by nothing
+    // else - not the result, not towers, not kills:
+    //   under 3 min wood, 3 to 6 silver, 6 to 10 gold, over 10 legendary
+    // The duration is measured internally and never shown as a timer.
+    public static string TierFor(float matchSeconds)
     {
-        if(!win) return "wood";
-        if(playerTowersLost<=0) return "legendary";
-        if(matchSeconds>=300f) return "gold";
-        return "silver";
+        if(matchSeconds<180f) return "wood";
+        if(matchSeconds<360f) return "silver";
+        if(matchSeconds<=600f) return "gold";
+        return "legendary";
     }
     public static void ContentsFor(string tier,out int coins,out int gems,out int pieces)
     {
@@ -42,9 +40,9 @@ public static class TKChest
             default:          coins=30;  gems=0; pieces=1; return;   // wood
         }
     }
-    public static void Grant(bool win,float matchSeconds,int playerTowersLost)
+    public static void Grant(bool win,float matchSeconds)
     {
-        string tier=TierFor(win,matchSeconds,playerTowersLost);
+        string tier=TierFor(matchSeconds);
         int coins,gems,pieces;
         ContentsFor(tier,out coins,out gems,out pieces);
         PlayerPrefs.SetString(KTier,tier);
@@ -56,9 +54,8 @@ public static class TKChest
         PlayerPrefs.SetString(KAt,System.DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss"));
         PlayerPrefs.SetInt(KPending,1);
         PlayerPrefs.Save();
-        Debug.Log("[TKCHEST] granted tier="+tier+" win="+win+" match="+matchSeconds.ToString("F1")+
-                  "s towersLost="+playerTowersLost+" coins="+coins+" gems="+gems+" pieces="+pieces+
-                  " pending=1");
+        Debug.Log("[TKCHEST] granted tier="+tier+" match="+matchSeconds.ToString("F1")+
+                  "s win="+win+" coins="+coins+" gems="+gems+" pieces="+pieces+" pending=1");
     }
 
     // Adds nothing itself: the caller owns the purse. It clears the flag and hands back the stored
