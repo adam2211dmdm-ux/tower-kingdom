@@ -1100,7 +1100,12 @@ public class BattleManager : MonoBehaviour
         // carries it, and soul_reaper stays as the fallback so a build without the beast still has
         // a dark creature instead of an invisible unit. Light keeps the octopus.
         string darkModel=DarkCreatureModel();
-        SwapModel(e,dark?darkModel:"octo_warrior",1.05f); // Dark: الوحش/حاصد الأرواح, Light: octopus warrior e.MakeBar(1.6f,2.6f);
+        SwapModel(e,dark?darkModel:"octo_warrior",1.05f); // Dark: الوحش/حاصد الأرواح, Light: octopus warrior
+        // the beast's body measures 3.88 m long and 1.93 m tall, so it carries a 1.4 m collider
+        // instead of the octopus's 0.9: at 0.9 units walked into its chest and out through its tail
+        // (Kesho via main, 2026-12-29). The octopus keeps 0.9.
+        if(dark&&darkModel.StartsWith("dark_beast")) e.radius=1.4f;
+        e.MakeBar(1.6f,2.6f);
         Burst(e.Pos,new Color(0.6f,0.3f,1f),40); AudioManager.PlayId("cbt_octo_arrive");
         if(team==0) game.ShowBanner(CivOf(team)==1?Loc.T("bn.reaper"):Loc.T("bn.octo"));
         return e;
