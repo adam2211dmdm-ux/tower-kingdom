@@ -21,15 +21,15 @@ public static class TKChest
     public static string Tier { get { return PlayerPrefs.GetString(KTier,"wood"); } }
     public static int Cups { get { return PlayerPrefs.GetInt(KCups,0); } }
 
-    // Kesho's rule (2026-12-29), four tiers decided by how long the match lasted and by nothing
-    // else - not the result, not towers, not kills:
-    //   under 3 min wood, 3 to 6 silver, 6 to 10 gold, over 10 legendary
+    // Kesho's rule (2026-12-29, final bands), four tiers decided by how long the match lasted and by
+    // nothing else - not the result, not towers, not kills:
+    //   under 15 min wood, 15 to 30 silver, 30 to 60 gold, over 60 legendary
     // The duration is measured internally and never shown as a timer.
     public static string TierFor(float matchSeconds)
     {
-        if(matchSeconds<180f) return "wood";
-        if(matchSeconds<360f) return "silver";
-        if(matchSeconds<=600f) return "gold";
+        if(matchSeconds<900f) return "wood";
+        if(matchSeconds<1800f) return "silver";
+        if(matchSeconds<=3600f) return "gold";
         return "legendary";
     }
     // Kesho's final numbers (2026-12-29). Cups are their own currency and smaller than coins.
