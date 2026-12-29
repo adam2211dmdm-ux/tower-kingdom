@@ -5186,7 +5186,7 @@ public class TestDriver : MonoBehaviour
                                 game.SnapCamForTest(1.0f,tp.x,tp.z);
                                 yield return new WaitForSeconds(0.2f);
                                 ci.SetFreeze(15.5f/36f);
-                                float gdci=Vector3.Distance(game.Cam.transform.position,p);
+                                float gdci=Vector3.Distance(game.Cam.transform.position,tp);
                                 float fci=FxScale.Factor(ci.WorldBounds().size.y,gdci,60,out float pbci,out float paci);
                                 ci.transform.localScale=new Vector3(fci,fci,fci);
                                 Debug.Log("[FXMIN] ci gameplay distance "+gdci.ToString("F1")+" m, minimum 60 px -> factor "+fci.ToString("F2")+" -> "+paci.ToString("F0")+" px");
