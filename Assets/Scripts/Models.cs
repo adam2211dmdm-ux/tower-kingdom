@@ -119,6 +119,10 @@ public static class Models
             return "building_blacksmith_"+(name.EndsWith("red")?"red":"blue");
         if(name.StartsWith("hunter_hut"))
             return "building_home_A_"+(name.EndsWith("red")?"red":"blue");
+        // hunter hut v2: the old hut stays as the fallback, so a failed v2 import leaves a hut
+        // on the map instead of an invisible building
+        if(name.StartsWith("hh_v2"))
+            return "hunter_hut_red";
         // the v2 store is kept as the fallback so a v3 import failure leaves a store on the
         // map instead of an invisible building, and the fallback is logged, never silent.
         // v4 store first: if its import fails, the v3 pair is still installed and keeps a store on
@@ -638,7 +642,10 @@ public static class Models
             // castle v2 (2026-12-29, Muse, Kesho approved): per-LOD files, 34.01 x 30.08 x 28.30 m,
             // roof, brick variation and moss come from the pack textures in ca2/textures.
             case "king":     return "ca2/building_castle_"+c+"_LOD0";
-            case "hunterhut": return "hunter_hut_"+c;
+            // hunter hut v2 (2026-12-29, Muse): per-LOD files in hh_v2/red, 16 Anim_ parts
+            // (banners, pelts, door, drying rack, lantern, meat, chimney smoke) that BuildingIdle
+            // drives by name. The pack ships one model for both sides.
+            case "hunterhut": return "hh_v2/red/hunterhut-v2-red_LOD0";
             // hospital v3 (2026-12-29, Muse, Kesho approved): the atlas variant, per-LOD, and the
             // team ribbon is baked into atlases/atlas_cloth.png, so each side keeps its own folder.
             // Blue is the player/light side everywhere in the game; red is the dark side.
