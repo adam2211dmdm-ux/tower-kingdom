@@ -4287,6 +4287,10 @@ public class TestDriver : MonoBehaviour
                 inst.SetFreeze(1.5f/6f);
                 // measured from the instance as it stands at this camera, so the span is what the
                 // screen shows after the on-screen minimum was applied (Kesho, 2026-12-29)
+                float gdinst=Vector3.Distance(game.Cam.transform.position,p);
+                float finst=FxScale.Factor(inst.WorldBounds().size.y,gdinst,35,out float pbinst,out float painst);
+                inst.transform.localScale=new Vector3(finst,finst,finst);
+                Debug.Log("[FXMIN] inst gameplay distance "+gdinst.ToString("F1")+" m, minimum 35 px -> factor "+finst.ToString("F2")+" -> "+painst.ToString("F0")+" px");
                 var wbLive=inst.WorldBounds();
                 Debug.Log("[TKSFX] gameplay camera "+Vector3.Distance(game.Cam.transform.position,p).ToString("F1")+
                           " m from the effect, span "+ScreenSpanPx(wbLive).ToString("F0")+
@@ -4343,6 +4347,10 @@ public class TestDriver : MonoBehaviour
                     game.SnapCamForTest(1.0f,p.x,p.z);
                     yield return new WaitForSeconds(0.2f);
                     hf.SetFreeze(1.5f/10f);
+                    float gdhf=Vector3.Distance(game.Cam.transform.position,p);
+                    float fhf=FxScale.Factor(hf.WorldBounds().size.y,gdhf,35,out float pbhf,out float pahf);
+                    hf.transform.localScale=new Vector3(fhf,fhf,fhf);
+                    Debug.Log("[FXMIN] hf gameplay distance "+gdhf.ToString("F1")+" m, minimum 35 px -> factor "+fhf.ToString("F2")+" -> "+pahf.ToString("F0")+" px");
                     var hbLive=hf.WorldBounds();
                     Debug.Log("[TKHFX] gameplay camera "+Vector3.Distance(game.Cam.transform.position,p).ToString("F1")+
                               " m from the effect, span "+ScreenSpanPx(hbLive).ToString("F0")+
@@ -4389,6 +4397,10 @@ public class TestDriver : MonoBehaviour
                     game.SnapCamForTest(1.0f,p.x,p.z);
                     yield return new WaitForSeconds(0.2f);
                     cn.SetFreeze(9.5f/60f);
+                    float gdcn=Vector3.Distance(game.Cam.transform.position,p);
+                    float fcn=FxScale.Factor(cn.WorldBounds().size.y,gdcn,40,out float pbcn,out float pacn);
+                    cn.transform.localScale=new Vector3(fcn,fcn,fcn);
+                    Debug.Log("[FXMIN] cn gameplay distance "+gdcn.ToString("F1")+" m, minimum 40 px -> factor "+fcn.ToString("F2")+" -> "+pacn.ToString("F0")+" px");
                     var cnLive=cn.WorldBounds();
                     Debug.Log("[TKCN] gameplay camera "+Vector3.Distance(game.Cam.transform.position,p).ToString("F1")+
                               " m from the effect, span "+ScreenSpanPx(cnLive).ToString("F0")+
@@ -4438,6 +4450,10 @@ public class TestDriver : MonoBehaviour
                     ah.SetFreeze(7.5f/18f);
                     // the dust column and the dirt clumps are two separate numbers: a total that
                     // includes cards which draw nothing is what hid the v4 fault (Kesho, 2026-12-29)
+                    float gdah=Vector3.Distance(game.Cam.transform.position,p);
+                    float fah=FxScale.Factor(ah.WorldBounds().size.y,gdah,40,out float pbah,out float paah);
+                    ah.transform.localScale=new Vector3(fah,fah,fah);
+                    Debug.Log("[FXMIN] ah gameplay distance "+gdah.ToString("F1")+" m, minimum 40 px -> factor "+fah.ToString("F2")+" -> "+paah.ToString("F0")+" px");
                     var abLive=ah.WorldBounds();
                     var abDust=ah.ClassBounds(true);
                     var abClump=ah.ClassBounds(false);
@@ -5061,6 +5077,10 @@ public class TestDriver : MonoBehaviour
                                 game.SnapCamForTest(1.0f,tp.x,tp.z);
                                 yield return new WaitForSeconds(0.2f);
                                 ci.SetFreeze(15.5f/36f);
+                                float gdci=Vector3.Distance(game.Cam.transform.position,p);
+                                float fci=FxScale.Factor(ci.WorldBounds().size.y,gdci,60,out float pbci,out float paci);
+                                ci.transform.localScale=new Vector3(fci,fci,fci);
+                                Debug.Log("[FXMIN] ci gameplay distance "+gdci.ToString("F1")+" m, minimum 60 px -> factor "+fci.ToString("F2")+" -> "+paci.ToString("F0")+" px");
                                 var cibLive=ci.WorldBounds();
                                 Debug.Log("[TKCI] gameplay camera "+Vector3.Distance(game.Cam.transform.position,tp).ToString("F1")+
                                           " m from the effect, span "+ScreenSpanPx(cibLive).ToString("F0")+
