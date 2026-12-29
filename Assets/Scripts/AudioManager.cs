@@ -250,7 +250,7 @@ public static class AudioManager
             case "port":       id = "cbt_ship_cannon"; break;
             case "goldstore":  id = "eco_gold_tick"; break;
             case "waterworks": id = "bld_tank_fill"; break; // loop row, played once here, not looped
-            case "church": case "hospital": case "farm": case "fishery":
+            case "hospital": case "farm": case "fishery":
             case "hunterhut": case "meatstore": case "dragonroost":
                 id = "bld_" + kind + "_tap"; break;
             default: return false;
@@ -273,6 +273,20 @@ public static class AudioManager
         if (cap > 0f) tapSrc.SetScheduledEndTime(AudioSettings.dspTime + cap);
         lastPlay[ix] = Time.unscaledTime;
         return true;
+    }
+
+    // Every catalogue row's clip is loaded once and counted, so a build can say in one line that
+    // the whole set is present - the check the audio remaster was installed against
+    // (Kesho, 2026-12-29). Returns how many rows have no file.
+    public static int AuditClips()
+    {
+        if (!ready) return -1;
+        int missing = 0;
+        for (int i = 0; i < AudioCatalog.All.Count; i++)
+            if (Clip(i) == null) missing++;
+        Debug.Log("[TKAUDIO] catalogue=" + AudioCatalog.All.Count + " missing=" + missing +
+                  " files=" + clipCache.Count);
+        return missing;
     }
 
     static AudioClip Clip(int ix)

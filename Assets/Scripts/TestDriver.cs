@@ -5752,6 +5752,11 @@ Capture("05-battle-mid");
             Check("audit: nobody under ground (worstAboveGround="+worstAbove.ToString("0.00")+")", !anyUnder);
             Check("audit: nobody in river off bridge", !anyInRiver);
         }
+        // audio: the whole catalogue loads from the installed set, no missing file
+        {
+            int missA=AudioManager.AuditClips();
+            Check("audio: every catalogue clip loads (missing="+missA+")", missA==0);
+        }
         // ===== building idle motion: three buildings, three motion types, two frames apart =====
         // (Kesho, 2026-12-29: close enough that the motion is readable)
         {
