@@ -3846,6 +3846,59 @@ public class TestDriver : MonoBehaviour
                               " ("+(topY-me.transform.position.y).ToString("F2")+" m above the entity, "+
                               (topY-mGround).ToString("F2")+" m above ground)");
                 }
+                // The goldmine still renders as a flat plate with its textures bound, so the next
+                // question is which object the plate IS and whether its UVs can show a texture at
+                // all: a mesh whose UVs collapse to one point samples a single texel and reads as
+                // one flat colour however good the texture is (Kesho, 2026-12-29).
+                if(mk[mi]=="goldmine"){
+                    int gmObjs=0;
+                    foreach(var r in mroot.GetComponentsInChildren<MeshRenderer>(true)){
+                        if(r==null) continue;
+                        gmObjs++;
+                        var mf=r.GetComponent<MeshFilter>();
+                        var mesh=mf!=null?mf.sharedMesh:null;
+                        string uvInfo="no mesh";
+                        if(mesh!=null){
+                            var uvs=mesh.uv;
+                            if(uvs!=null&&uvs.Length>0){
+                                float u0=1e9f,u1=-1e9f,v0=1e9f,v1=-1e9f;
+                                foreach(var q in uvs){ u0=Mathf.Min(u0,q.x);u1=Mathf.Max(u1,q.x);v0=Mathf.Min(v0,q.y);v1=Mathf.Max(v1,q.y); }
+                                uvInfo="uv u "+u0.ToString("F2")+".."+u1.ToString("F2")+" v "+v0.ToString("F2")+".."+v1.ToString("F2");
+                            } else uvInfo="no uvs";
+                        }
+                        var mat0=r.sharedMaterial;
+                        Debug.Log("[TKGMOBJ] "+r.gameObject.name+
+                                  " tris="+(mesh!=null?mesh.triangles.Length/3:-1)+
+                                  " size="+r.bounds.size.x.ToString("F2")+"x"+r.bounds.size.y.ToString("F2")+"x"+r.bounds.size.z.ToString("F2")+
+                                  " mat="+(mat0!=null?mat0.name:"none")+
+                                  " tex="+(mat0!=null&&mat0.mainTexture!=null?mat0.mainTexture.name:"NONE")+
+                                  " "+uvInfo+" enabled="+r.enabled);
+                    }
+                    Debug.Log("[TKGMOBJ] goldmine has "+gmObjs+" renderers");
+                    // which object IS the plate: the rock alone, then everything except the rock,
+                    // both from the same framed camera and with the HUD out of the way
+                    var gmHud=GameObject.Find("BattleHud");
+                    bool gmHudWas=gmHud!=null&&gmHud.activeSelf;
+                    if(gmHud!=null) gmHud.SetActive(false);
+                    float gmD=Mathf.Max(12f,Mathf.Max(mXm,Mathf.Max(mHm,mZm))*1.15f+2f);
+                    Vector3 gmLook;
+                    game.camOverride=true;
+                    game.camOverridePos=ClearCamSpot(mp,new Vector3(0.3f,0f,-0.95f),gmD,gmD*0.45f,out gmLook);
+                    game.camOverrideLook=gmLook;
+                    yield return new WaitForSeconds(0.4f);
+                    var gmr=mroot.GetComponentsInChildren<MeshRenderer>(true);
+                    foreach(var r in gmr) if(r!=null) r.enabled=(r.gameObject.name.IndexOf("Rock",System.StringComparison.OrdinalIgnoreCase)>=0);
+                    yield return new WaitForSeconds(0.2f);
+                    Capture("tk32-goldmine-only-rock");
+                    foreach(var r in gmr) if(r!=null) r.enabled=(r.gameObject.name.IndexOf("Rock",System.StringComparison.OrdinalIgnoreCase)<0);
+                    yield return new WaitForSeconds(0.2f);
+                    Capture("tk32-goldmine-no-rock");
+                    foreach(var r in gmr) if(r!=null) r.enabled=true;
+                    if(gmHud!=null) gmHud.SetActive(gmHudWas);
+                    game.camOverride=false;
+                    Debug.Log("[TKGMOBJ] goldmine isolation captures at "+gmD.ToString("F1")+" m for a "+
+                              Mathf.Max(mXm,Mathf.Max(mHm,mZm)).ToString("F1")+" m subject");
+                }
                 float mSize=Mathf.Max(mXm,Mathf.Max(mHm,mZm));
                 float mDist=Mathf.Max(6f,mSize*1.15f+2f);
                 Vector3 mLook;
