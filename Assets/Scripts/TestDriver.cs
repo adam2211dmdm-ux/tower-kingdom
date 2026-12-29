@@ -424,6 +424,105 @@ public class TestDriver : MonoBehaviour
         return s+" inFrame="+near.Count+(top.Length>0?top:" NOTHING NEAR THE CENTRE");
     }
 
+    // ===== creature portraits (Kesho via main, 2026-12-29) =====
+    // One frame per creature model, framed close enough to judge the model, with the building it
+    // came out of standing behind it: the camera stands on the far side of the creature from its
+    // roost and looks back at it, so the picture answers "what came out of which building".
+    // Every frame carries the Capture() TKSHOT line plus a line naming the model and its measured
+    // size, and a check that the model is the one this creature is supposed to wear - a fallback
+    // or an unloaded model fails loudly instead of looking like a bad picture.
+    float CreatureSize(GameObject go)
+    {
+        if(go==null) return 1.5f;
+        var rs=go.GetComponentsInChildren<Renderer>(true);
+        bool has=false; Bounds b=new Bounds(go.transform.position,Vector3.zero);
+        for(int i=0;i<rs.Length;i++){
+            if(rs[i]==null||!rs[i].enabled) continue;
+            if(!has){ b=rs[i].bounds; has=true; } else b.Encapsulate(rs[i].bounds);
+        }
+        return has?Mathf.Max(b.size.x,Mathf.Max(b.size.y,b.size.z)):1.5f;
+    }
+
+    IEnumerator CreatureShot(string name, Entity e, Entity roost, string expect)
+    {
+        if(e==null){
+            Debug.Log("[TKCREATURE] "+name+" NOT SPAWNED");
+            Check("creature portrait "+name+" spawned",false);
+            yield break;
+        }
+        e.holdPosition=true; e.hasOrder=false; e.target=null;
+        yield return new WaitForSeconds(0.5f);
+        float size=CreatureSize(e.model);
+        Vector3 at=e.Pos+Vector3.up*Mathf.Max(0.9f,size*0.45f);
+        Vector3 dir=roost!=null?(e.Pos-roost.Pos):Vector3.forward;
+        dir.y=0f;
+        if(dir.sqrMagnitude<0.01f) dir=Vector3.forward;
+        dir.Normalize();
+        float dist=Mathf.Max(3.5f,size*2.4f);
+        Vector3 look;
+        game.camOverride=true;
+        game.camOverridePos=ClearCamSpot(at,dir,dist,Mathf.Max(1.2f,size*0.9f),out look);
+        game.camOverrideLook=look;
+        yield return new WaitForSeconds(0.45f);
+        string modelName=e.model!=null?e.model.name:"-";
+        Debug.Log("[TKCREATURE] "+name+" model="+modelName+" size="+size.ToString("F2")+"m"+
+                  " roost="+(roost!=null?roost.kind:"none")+
+                  " camera="+game.camOverridePos.x.ToString("F1")+","+
+                  game.camOverridePos.y.ToString("F1")+","+game.camOverridePos.z.ToString("F1")+
+                  FramedLine(e,at));
+        Capture(name);
+        Check("creature portrait "+name+" wears the right model ("+modelName+")",
+              modelName.ToLowerInvariant().Contains(expect));
+    }
+
+    // Both roosts, finished and at level 2, then one creature of every model the game can show:
+    // the light octopus, the dark kingdom's own creature, the blue and red dragons, and the horse
+    // with its rider on both sides. Everything is killed at the end so the portraits leave no army.
+    IEnumerator CreaturePortraits()
+    {
+        var hud=GameObject.Find("BattleHud");
+        bool hudWas=hud!=null&&hud.activeSelf;
+        if(hud!=null) hud.SetActive(false);
+        var roostL=game.battle.FindBuilding(0,"dragonroost");
+        if(roostL==null) roostL=game.PlaceBuilding(0,"dragonroost",new Vector3(-18f,0,-34f));
+        if(roostL!=null){ roostL.constructT=0f; roostL.hp=roostL.maxHp; roostL.buildingLevel=2; }
+        var roostD=game.battle.FindBuilding(1,"dragonroost");
+        if(roostD==null){
+            var spots=new Vector3[]{new Vector3(-18f,0,34f),new Vector3(18f,0,34f),new Vector3(0f,0,42f)};
+            for(int i=0;i<spots.Length&&roostD==null;i++) roostD=game.PlaceBuilding(1,"dragonroost",spots[i]);
+        }
+        if(roostD!=null){ roostD.constructT=0f; roostD.hp=roostD.maxHp; roostD.buildingLevel=2; }
+        Debug.Log("[TKCREATURE] roosts light="+(roostL!=null)+" dark="+(roostD!=null)+
+                  " playerCiv="+game.playerCiv+" civOfTeam1="+game.battle.CivOf(1));
+        yield return new WaitForSeconds(0.3f);
+        string lightExpect=game.battle.CivOf(0)==1?"reaper":"octo";
+        string darkExpect=game.battle.CivOf(1)==1?"reaper":"octo";
+        var octoL=game.battle.SpawnOcto(0);
+        if(octoL!=null) octoL.hp=octoL.maxHp=100000f;
+        var octoD=game.battle.SpawnOcto(1);
+        if(octoD!=null) octoD.hp=octoD.maxHp=100000f;
+        yield return new WaitForSeconds(0.4f);
+        yield return CreatureShot("40-creature-octo-light",octoL,roostL,lightExpect);
+        yield return CreatureShot("40-creature-dark-creature",octoD,roostD,darkExpect);
+        var dragonL=game.battle.SpawnDragon(0);
+        var dragonD=game.battle.SpawnDragon(1);
+        yield return new WaitForSeconds(0.5f);
+        yield return CreatureShot("40-creature-dragon-blue",dragonL,roostL,"dragon");
+        yield return CreatureShot("40-creature-dragon-red",dragonD,roostD,"dragon");
+        var cavL=game.battle.SpawnUnit(0,UnitDef.Get("cavalry"),new Vector3(-24f,0,-40f));
+        var cavD=game.battle.SpawnUnit(1,UnitDef.Get("darkcavalry"),new Vector3(-24f,0,40f));
+        if(cavL!=null) cavL.hp=cavL.maxHp=100000f;
+        if(cavD!=null) cavD.hp=cavD.maxHp=100000f;
+        yield return new WaitForSeconds(0.6f);
+        yield return CreatureShot("40-creature-horse-light",cavL,roostL,"horse");
+        yield return CreatureShot("40-creature-horse-dark",cavD,roostD,"horse");
+        var made=new Entity[]{octoL,octoD,dragonL,dragonD,cavL,cavD};
+        for(int i=0;i<made.Length;i++) if(made[i]!=null&&made[i].Alive) game.battle.ForceKill(made[i]);
+        game.camOverride=false;
+        if(hud!=null) hud.SetActive(hudWas);
+        Debug.Log("[TKCREATURE] portraits done");
+    }
+
     Vector3 ClearCamSpot(Vector3 target, Vector3 dir, float dist, float height, out Vector3 look)
     {
         look=target+Vector3.up*Mathf.Max(0.9f,height*0.45f);
@@ -5611,6 +5710,7 @@ Capture("05-battle-mid");
                 game.camOverride=false;
             }
         }
+        yield return CreaturePortraits();
         // v2.2 movement audit: ship bow-first, deer head-first, no unit jumps
         var auditShip=game.battle.SpawnShip(0);
         yield return new WaitForSeconds(1.2f);
