@@ -286,6 +286,36 @@ public class TestDriver : MonoBehaviour
         }
         return false;
     }
+    // POSTURE, measured on the rig itself (Kesho via main, 2026-12-29: the Mixamo workers stand
+    // bent forward with the feet off the ground). The bones a Humanoid avatar exposes are the only
+    // honest source for that: the clip playing, the lean of the spine against vertical, and where
+    // each foot sits against the ground the unit stands on. A retarget or rest-pose fault shows up
+    // as a lean in the tens of degrees on every character; a wrong clip shows up on one.
+    string PostureLine(Entity e)
+    {
+        if(e==null) return " posture=none";
+        var an=e.anim;
+        if(an==null||!an.isHuman||!an.isActiveAndEnabled) return " posture=no humanoid animator";
+        string clip="none";
+        var inf=an.GetCurrentAnimatorClipInfo(0);
+        if(inf!=null&&inf.Length>0&&inf[0].clip!=null) clip=inf[0].clip.name;
+        var hips=an.GetBoneTransform(HumanBodyBones.Hips);
+        var head=an.GetBoneTransform(HumanBodyBones.Head);
+        var lf=an.GetBoneTransform(HumanBodyBones.LeftFoot);
+        var rf=an.GetBoneTransform(HumanBodyBones.RightFoot);
+        if(hips==null||head==null) return " posture=no hips/head bone (clip="+clip+")";
+        Vector3 up=head.position-hips.position;
+        float lean=Vector3.Angle(up,Vector3.up);
+        float ground=BattleManager.GroundHeightAt(e.Pos.x,e.Pos.z);
+        return " posture clip="+clip+" speed="+an.speed.ToString("F2")+
+               " lean="+lean.ToString("F1")+"deg"+
+               " hipsY="+(hips.position.y-ground).ToString("F2")+
+               " headY="+(head.position.y-ground).ToString("F2")+
+               " footL="+(lf!=null?(lf.position.y-ground).ToString("F2"):"?")+
+               " footR="+(rf!=null?(rf.position.y-ground).ToString("F2"):"?")+
+               " ground="+ground.ToString("F2");
+    }
+
     // WHAT IS IN THE PICTURE, named. The model-sheet capture used to report only the entity and
     // its size, so a capture that framed a different object read as "the model is wrong" and a
     // capture that framed the right one read as "the camera is wrong" - neither could be proved
@@ -2552,6 +2582,20 @@ public class TestDriver : MonoBehaviour
                       " swordsman="+(mxSword!=null&&mxSword.anim!=null&&mxSword.anim.runtimeAnimatorController!=null?
                           mxSword.anim.runtimeAnimatorController.name:"NONE"));
             Capture("06a-mixamo-units-in-game");
+            Debug.Log("[TKMXPOST] worker "+PostureLine(mxWorker));
+            Debug.Log("[TKMXPOST] swordsman "+PostureLine(mxSword));
+            Debug.Log("[TKMXPOST] knight "+PostureLine(mxKnight));
+            // legs at eye level: a stance fault is invisible at the gameplay camera and obvious here
+            if(mxSword!=null){
+                Vector3 legAt=mxSword.Pos+Vector3.up*0.45f;
+                Vector3 legLook;
+                game.camOverride=true;
+                game.camOverridePos=ClearCamSpot(legAt,new Vector3(0.6f,0f,0.8f),2.6f,0.9f,out legLook);
+                game.camOverrideLook=legLook;
+                yield return new WaitForSeconds(0.3f);
+                Capture("06c-mixamo-legs-closeup");
+                game.camOverride=false;
+            }
             if(mxWorker!=null) game.battle.ForceKill(mxWorker);
             if(mxSword!=null) game.battle.ForceKill(mxSword);
             if(mxKnight!=null) game.battle.ForceKill(mxKnight);
