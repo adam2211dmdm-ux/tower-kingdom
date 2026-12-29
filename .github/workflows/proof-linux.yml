@@ -79,9 +79,9 @@ jobs:
           # Assets are in the key: a model replaced in place (same path, new FBX) kept its old
           # import in the cached Library and the build shipped the previous geometry - that is
           # why the cookhouse and the knight hall drew the smith (Kesho, 2026-12-29).
-          key: Library-6000.7.1f1-Linux-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          key: Library2-6000.7.1f1-Linux-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
           restore-keys: |
-            Library-6000.7.1f1-Linux-
+            Library2-6000.7.1f1-Linux-
 
       - name: Build Linux player
         uses: game-ci/unity-builder@v6

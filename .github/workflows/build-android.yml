@@ -95,9 +95,9 @@ jobs:
           path: TowerKingdom/Library
           # Assets are in the key: a model replaced in place kept its old import in the cached
           # Library, and the build shipped the previous geometry (Kesho, 2026-12-29).
-          key: Library-6000.7.1f1-Android-${{ hashFiles('TowerKingdom/Assets/**', 'TowerKingdom/Packages/**', 'TowerKingdom/ProjectSettings/**') }}
+          key: Library2-6000.7.1f1-Android-${{ hashFiles('TowerKingdom/Assets/**', 'TowerKingdom/Packages/**', 'TowerKingdom/ProjectSettings/**') }}
           restore-keys: |
-            Library-6000.7.1f1-Android-
+            Library2-6000.7.1f1-Android-
 
       - name: Build Android APK (IL2CPP arm64)
         uses: game-ci/unity-builder@v6
