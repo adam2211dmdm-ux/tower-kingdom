@@ -281,11 +281,19 @@ public static class AudioManager
     public static int AuditClips()
     {
         if (!ready) return -1;
-        int missing = 0;
+        int missing = 0, approved = 0, pending = 0;
         // AudioCatalog.All is an array, not a List: .Length, not .Count (run 52491637211, CS1061)
+        // Only an APPROVED row needs a file. A pending row has no licence yet and is silent on
+        // purpose (the boot line says "silent until a licensed file lands"), so counting it as a
+        // missing clip would make the check fail every run and say nothing true.
         for (int i = 0; i < AudioCatalog.All.Length; i++)
+        {
+            if (!AudioCatalog.All[i].Approved) { pending++; continue; }
+            approved++;
             if (Clip(i) == null) missing++;
-        Debug.Log("[TKAUDIO] catalogue=" + AudioCatalog.All.Length + " missing=" + missing +
+        }
+        Debug.Log("[TKAUDIO] catalogue=" + AudioCatalog.All.Length + " approved=" + approved +
+                  " approvedMissing=" + missing + " pending=" + pending +
                   " files=" + clipCache.Count);
         return missing;
     }
