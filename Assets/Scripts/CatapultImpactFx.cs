@@ -50,7 +50,8 @@ public class CatapultImpactInstance : MonoBehaviour
                 var tex=CatapultImpactFx.TexFor(orig!=null?orig.name:"");
                 if(tex!=null){ m.mainTexture=tex; m.color=Color.white; }
                 else if(orig!=null) m.color=orig.color;
-                CatapultImpactFx.LogBind(orig!=null?orig.name:"none",tex,m);
+                TexLog.Bind("ci_v3",orig!=null?orig.name:"none",tex,m,
+                            Norm(orig!=null?orig.name:"").Contains("dust")||Norm(orig!=null?orig.name:"").Contains("crack"));
                 m.renderQueue=3090;
                 p.r.sharedMaterial=m;
                 p.r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -158,7 +159,7 @@ public static class CatapultImpactFx
     static Texture2D tDustBig,tDustRing,tCrack;
     public static int Spawned,Reused,PartsLod0,LastLod=-1;
 
-    public static void ResetCounters(){ Spawned=0; Reused=0; PartsLod0=0; LastLod=-1; }
+    public static void ResetCounters(){ Spawned=0; Reused=0; PartsLod0=0; LastLod=-1; TexLog.Reset("ci_v3"); }
 
     static Texture2D Load(string n)
     {
@@ -184,17 +185,6 @@ public static class CatapultImpactFx
         if(n.Contains("dust")){ if(tDustBig==null) tDustBig=Load("tex_dust_big"); return tDustBig; }
         if(n.Contains("crack")){ if(tCrack==null) tCrack=Load("tex_crack"); return tCrack; }
         return null;                                  // stone parts: the material's own colour
-    }
-    public static int MissingTex;
-    static bool texLogged;
-    public static void LogBind(string matName,Texture2D t,Material m)
-    {
-        if(t==null&&(Norm(matName).Contains("dust")||Norm(matName).Contains("crack"))) MissingTex++;
-        if(texLogged) return;
-        texLogged=true;
-        Debug.Log("[TKTEX] ci_v3: "+matName+" -> "+(t!=null?t.name:"NONE")+
-                  " shader="+(m!=null?m.shader.name:"none")+" queue="+(m!=null?m.renderQueue:-1)+
-                  " alphaBlend="+(m!=null&&(m.shader.name.IndexOf("Sprites")>=0||m.renderQueue>=3000)));
     }
 
     public static int LodFor(float camDist){ return camDist>26f?2:camDist>13f?1:0; }

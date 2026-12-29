@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 // Cannon explosion v1 (Echo, 2026-12-29, approved 191537). The whole cannon hit in one asset:
@@ -60,12 +60,13 @@ public class CannonExplosionInstance : MonoBehaviour
                     m.DisableKeyword("_ALPHABLEND_ON");
                     m.DisableKeyword("_ALPHATEST_ON");
                     m.renderQueue=2000;
+                    if(m.IsKeywordEnabled("_ALPHABLEND_ON")||m.renderQueue>=3000) CannonExplosionFx.GroundOpaque=false;
                 } else {
                     var tex=CannonExplosionFx.TexFor(orig!=null?orig.name:"");
                     m=sh!=null?new Material(sh):Models.SafeMaterial("Unlit/Color");
                     if(tex!=null){ m.mainTexture=tex; m.color=Color.white; }
                     m.renderQueue=3095;
-                    CannonExplosionFx.LogBind(orig!=null?orig.name:"none",tex,m,false);
+                    TexLog.Bind("cn_v1",orig!=null?orig.name:"none",tex,m,true);
                 }
                 p.r.sharedMaterial=m;
                 p.r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -180,11 +181,9 @@ public static class CannonExplosionFx
         new List<CannonExplosionInstance>(),new List<CannonExplosionInstance>(),new List<CannonExplosionInstance>()};
     static Texture2D tRing,tGlow,tSmoke,tFire,tDirt;
     public static int Spawned,Reused,PartsLod0,LastLod=-1;
-    public static int MissingTex;
     public static bool GroundOpaque=true;
-    static bool texLogged;
 
-    public static void ResetCounters(){ Spawned=0; Reused=0; PartsLod0=0; LastLod=-1; MissingTex=0; GroundOpaque=true; }
+    public static void ResetCounters(){ Spawned=0; Reused=0; PartsLod0=0; LastLod=-1; GroundOpaque=true; TexLog.Reset("cn_v1"); }
 
     static Texture2D Load(string n)
     {
@@ -210,16 +209,6 @@ public static class CannonExplosionFx
         if(n.Contains("fireball")){ if(tFire==null) tFire=Load("tex_fireball"); return tFire; }
         if(n.Contains("dirt")||n.Contains("dust")){ if(tDirt==null) tDirt=Load("tex_dust_column"); return tDirt; }
         return null;
-    }
-    public static void LogBind(string matName,Texture2D t,Material m,bool ground)
-    {
-        if(!ground&&t==null) MissingTex++;
-        if(ground&&m!=null&&(m.IsKeywordEnabled("_ALPHABLEND_ON")||m.renderQueue>=3000)) GroundOpaque=false;
-        if(texLogged) return;
-        texLogged=true;
-        Debug.Log("[TKTEX] cn_v1: "+matName+" -> "+(t!=null?t.name:"NONE (opaque ground)")+
-                  " shader="+(m!=null?m.shader.name:"none")+" queue="+(m!=null?m.renderQueue:-1)+
-                  " alphaBlend="+(m!=null&&(m.shader.name.IndexOf("Sprites")>=0||m.renderQueue>=3000)));
     }
 
     public static int LodFor(float camDist){ return camDist>26f?2:camDist>13f?1:0; }

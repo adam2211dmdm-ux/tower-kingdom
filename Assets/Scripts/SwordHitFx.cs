@@ -52,7 +52,7 @@ public class SwordHitInstance : MonoBehaviour
                 if(tex!=null) m.mainTexture=tex;
                 m.color=Color.white;
                 m.renderQueue=3100;               // the cards draw over the world, never behind it
-                SwordHitFx.LogBind(p.r.sharedMaterial!=null?p.r.sharedMaterial.name:"none",tex,m);
+                TexLog.Bind("sh_v6",p.r.sharedMaterial!=null?p.r.sharedMaterial.name:"none",tex,m,true);
                 p.r.sharedMaterial=m;
                 p.r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
                 p.r.receiveShadows=false;
@@ -161,7 +161,7 @@ public static class SwordHitFx
     static Texture2D texSpark,texFlash,texGlow,texAtlas;
     public static int Spawned,Reused,PartsLod0,LastLod=-1;
 
-    public static void ResetCounters(){ Spawned=0; Reused=0; PartsLod0=0; LastLod=-1; }
+    public static void ResetCounters(){ Spawned=0; Reused=0; PartsLod0=0; LastLod=-1; TexLog.Reset("sh_v6"); }
 
     static Texture2D LoadTex(string n)
     {
@@ -169,20 +169,6 @@ public static class SwordHitFx
         if(t==null) Debug.LogError("SWORD HIT TEXTURE MISSING: Models/sh_v6/"+n);
         return t;
     }
-    // sword-hit v6 (Echo, 191481): every card material is named exactly after its texture, so a
-    // card whose texture did not come through shows up here instead of as a solid quad on screen.
-    public static int MissingTex;
-    static bool texLogged;
-    static void LogBind(string matName,Texture2D t,Material m)
-    {
-        if(t==null) MissingTex++;
-        if(texLogged) return;
-        texLogged=true;
-        Debug.Log("[TKTEX] sh_v6: "+matName+" -> "+(t!=null?t.name:"NONE")+
-                  " shader="+(m!=null?m.shader.name:"none")+" queue="+(m!=null?m.renderQueue:-1)+
-                  " alphaBlend="+(m!=null&&(m.shader.name.IndexOf("Sprites")>=0||m.renderQueue>=3000)));
-    }
-
     static Texture2D SparkTex(){ if(texSpark==null) texSpark=LoadTex("tex_spark_directional"); return texSpark; }
     static Texture2D FlashTex(){ if(texFlash==null) texFlash=LoadTex("tex_flash"); return texFlash; }
     static Texture2D GlowTex(){ if(texGlow==null) texGlow=LoadTex("tex_ground_glow"); return texGlow; }
