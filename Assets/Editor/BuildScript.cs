@@ -201,9 +201,10 @@ public static class BuildScript
             if (!body && !clip) continue;
             var cimp = AssetImporter.GetAtPath(cpath) as ModelImporter;
             if (cimp == null) continue;
-            cimp.materialImportMode = ModelImporterMaterialImportMode.ImportStandard;
-            cimp.materialLocation = ModelImporterMaterialLocation.External;
-            cimp.materialSearch = ModelImporterMaterialSearch.RecursiveUp;
+            // materials are left to Unity's defaults: forcing External + ImportStandard here
+            // produced assets that loaded with no renderer at all (run 52581282365: every card
+            // reported "no renderer on Characters/<body>_Tpose"), so the pass now changes the
+            // animation settings only.
             // 3 is Humanoid in the serialized importer (the installed characters carry
             // animationType: 3). The enum member is not named Humanoid in this Unity, so the
             // value is cast rather than guessed at.
