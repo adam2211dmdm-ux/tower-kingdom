@@ -28,11 +28,12 @@ using System.Collections.Generic;
 public class BuildingIdle : MonoBehaviour
 {
     const int Roll = 0, Spin = 1, Slew = 2, Swing = 3, Hinge = 4, Sway = 5, Flap = 6, Glow = 7;
-    const int Bob = 8, Jump = 9;
+    const int Bob = 8, Jump = 9, Rise = 10;
     const int MaxParts = 32;      // the elixir mine alone ships 22
     const float TwoPi = Mathf.PI * 2f;
     static readonly int TexSt = Shader.PropertyToID("_MainTex_ST");
     static readonly int Emis = Shader.PropertyToID("_EmissionColor");
+    static readonly int ColId = Shader.PropertyToID("_Color");
 
     struct Part
     {
@@ -89,9 +90,34 @@ public class BuildingIdle : MonoBehaviour
     }
 
     // ---- motion table ----
+    // The spec (IDLE-LOOP-SPEC-20261229) types every part as Anim_<Type>_<Part>. The type is
+    // read first and wins over the legacy suffix table, so Anim_Rise_Sparks and
+    // Anim_Scroll_ChutePlank move even though neither word was ever in that table.
+    static int ModeForType(string lower, out bool scroll)
+    {
+        scroll = false;
+        if (!lower.StartsWith("anim_")) return -1;
+        string rest = lower.Substring(5);
+        int us = rest.IndexOf('_');
+        string type = us > 0 ? rest.Substring(0, us) : rest;
+        switch (type)
+        {
+            case "spin": return Spin;
+            case "sway": return Sway;
+            case "bob": return Bob;
+            case "pulse": return Glow;
+            case "rise": return Rise;
+            case "jump": return Jump;
+            case "scroll": scroll = true; return Glow;
+            default: return -1;
+        }
+    }
+
     static int ModeForAnim(string lower, out bool scroll)
     {
         scroll = false;
+        int typed = ModeForType(lower, out scroll);
+        if (typed >= 0) return typed;
         for (int i = 0; i < Suffix.Length; i++)
             if (lower.Contains(Suffix[i])) return SuffixMode[i];
         // Muse names a part Anim_<Verb>_<Part>, so when the part itself is not in the table the
@@ -172,6 +198,13 @@ public class BuildingIdle : MonoBehaviour
             string lower = nm.ToLowerInvariant();
             if (names.Count < 32) names.Add(nm);
 
+            // the LOD1/LOD2 clones carry the same Anim_ parts; driving them too would give the
+            // same building two different phases and pop at every LOD switch, so only LOD0 moves
+            bool inLodClone = false;
+            for (var pt2 = tr; pt2 != null; pt2 = pt2.parent)
+                if (pt2.GetComponent<Models.LodChild>() != null) { inLodClone = true; break; }
+            if (inLodClone) continue;
+
             bool isAnim = lower.StartsWith("anim_");
             bool scroll;
             int mode = isAnim ? ModeForAnim(lower, out scroll) : ModeForWord(lower, out scroll);
@@ -206,6 +239,20 @@ public class BuildingIdle : MonoBehaviour
                 continue;
             }
 
+            // parameters straight from the spec table: rate and amplitude per type, with the
+            // part's own word picking the row (banner vs lantern, smoke vs sparks, ...)
+            string part = lower;
+            if (mode == Rise)
+            {
+                float rt = part.Contains("spark") ? 1.2f : part.Contains("sawdust") ? 1.0f
+                         : part.Contains("bubble") ? 2.0f : part.Contains("ember") ? 2.4f : 3.0f;
+                float ra = part.Contains("spark") ? 0.5f : 0.8f;
+                list.Add(new Part{ t = tr, mode = Rise, basePos = tr.localPosition, baseRot = tr.localRotation,
+                    axis = Vector3.up, amp = ra, freq = 1f / rt, phase = 0.37f * list.Count,
+                    r = tr.GetComponent<Renderer>(), mpb = new MaterialPropertyBlock(),
+                    baseCol = Color.white, scroll = false });
+                continue;
+            }
             bool flat = false;
             for (int f = 0; f < FlatSpin.Length; f++) if (lower.Contains(FlatSpin[f])) { flat = true; break; }
             Vector3 axis;
@@ -214,7 +261,11 @@ public class BuildingIdle : MonoBehaviour
             {
                 case Spin:
                     axis = Vector3.up;                       // convention: spin is always local +Y
-                    amp = 0f; freq = flat ? 0.9f : 0.35f;    // turns per second
+                    // spec: blade 240 deg/s, waterwheel 45, valve 30, winch 60
+                    float dps = part.Contains("blade") ? 240f : part.Contains("waterwheel") ? 45f
+                              : part.Contains("valve") ? 30f : part.Contains("winch") ? 60f
+                              : part.Contains("cartwheel") ? 90f : (flat ? 240f : 90f);
+                    amp = 0f; freq = dps / 360f;
                     break;
                 case Slew:
                     axis = Vector3.up; amp = 28f; freq = 0.05f; break;   // slow yaw sweep
@@ -223,13 +274,27 @@ public class BuildingIdle : MonoBehaviour
                 case Hinge:
                     axis = Vector3.up; amp = 22f; freq = 0.12f; break;   // door
                 case Sway:
-                    axis = Vector3.right; amp = 5f; freq = 0.22f; break; // banner from the rod
+                    axis = Vector3.right;
+                    // spec: banner/flag 6 deg / 2.4 s, lantern 4 / 2.0, meat/net 5 / 2.8, door 2 / 3.5
+                    if (part.Contains("banner") || part.Contains("flag")) { amp = 6f; freq = 1f / 2.4f; }
+                    else if (part.Contains("lantern")) { amp = 4f; freq = 1f / 2.0f; }
+                    else if (part.Contains("door")) { amp = 2f; freq = 1f / 3.5f; }
+                    else { amp = 5f; freq = 1f / 2.8f; }
+                    break;
                 case Flap:
                     axis = Vector3.forward; amp = 11f; freq = 0.55f; break; // flag
                 case Bob:
-                    axis = Vector3.up; amp = 0.035f; freq = 0.30f; break;   // a boat or buoy on the water
+                    axis = Vector3.up;
+                    // spec: boat 0.06 m / 3.2 s, buoy 0.08 / 2.6, bellows a scale pulse 1+-0.08 / 1.8
+                    if (part.Contains("buoy")) { amp = 0.08f; freq = 1f / 2.6f; }
+                    else if (part.Contains("bellows")) { amp = 0.08f; freq = 1f / 1.8f; }
+                    else { amp = 0.06f; freq = 1f / 3.2f; }
+                    break;
                 case Jump:
-                    axis = Vector3.up; amp = 0.24f; freq = 0.18f; break;    // a fish out of the pond
+                    axis = Vector3.up;
+                    // spec: fish T 3.6 s, arc 0.35 m
+                    amp = 0.35f; freq = 1f / 3.6f;
+                    break;
                 default: // Roll
                     axis = Vector3.forward; amp = 0.28f; freq = 0.10f; break; // cart along its track
             }
@@ -291,6 +356,27 @@ public class BuildingIdle : MonoBehaviour
                     p.t.localPosition = p.basePos + Vector3.up * (j * j * p.amp);
                     break;
                 }
+                case Rise:
+                {
+                    // sawtooth: p goes 0..1 and wraps; the piece rises with p and is invisible at
+                    // both ends (scale to nothing, plus material alpha when the material has one),
+                    // so the wrap cannot be seen (IDLE-LOOP-SPEC, Rise)
+                    float rp = t * p.freq + p.phase; rp -= Mathf.Floor(rp);
+                    p.t.localPosition = p.basePos + Vector3.up * (p.amp * rp);
+                    float vis = Mathf.Sin(rp * Mathf.PI);
+                    p.t.localScale = Vector3.one * Mathf.Max(0.001f, vis);
+                    if (p.r != null && p.mpb != null)
+                    {
+                        var mat = p.r.sharedMaterial;
+                        if (mat != null && mat.HasProperty(ColId))
+                        {
+                            var c = mat.GetColor(ColId); c.a = vis;
+                            p.mpb.SetColor(ColId, c);
+                            p.r.SetPropertyBlock(p.mpb);
+                        }
+                    }
+                    break;
+                }
                 case Glow:
                     if (p.r == null) break;
                     if (p.scroll)
@@ -299,7 +385,21 @@ public class BuildingIdle : MonoBehaviour
                     }
                     else
                     {
-                        float k = 0.65f + 0.35f * s;   // pulse between 30% and 100% of the model's own emission
+                        // spec: fire/flame A 0.25 T 0.9 s (two sines summed for flicker),
+                        // glow/window A 0.15 T 2.2 s
+                        float k;
+                        if (p.t.name.ToLowerInvariant().Contains("fire") || p.t.name.ToLowerInvariant().Contains("flame")
+                            || p.t.name.ToLowerInvariant().Contains("forgeglow"))
+                        {
+                            float s2 = Mathf.Sin((t * (1f / 0.9f) + p.phase) * TwoPi);
+                            float s3 = Mathf.Sin((t * (1f / 0.37f) + p.phase * 1.7f) * TwoPi);
+                            k = 1f + 0.25f * (s2 * 0.7f + s3 * 0.3f);
+                        }
+                        else
+                        {
+                            float s4 = Mathf.Sin((t * (1f / 2.2f) + p.phase) * TwoPi);
+                            k = 1f + 0.15f * s4;
+                        }
                         p.mpb.SetColor(Emis, p.baseCol * k);
                     }
                     p.r.SetPropertyBlock(p.mpb);
