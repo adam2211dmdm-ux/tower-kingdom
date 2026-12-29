@@ -424,7 +424,7 @@ public class TestDriver : MonoBehaviour
         return s+" inFrame="+near.Count+(top.Length>0?top:" NOTHING NEAR THE CENTRE");
     }
 
-    // ===== creature portraits (Kesho via main, 2026-12-29) =====
+    // ===== creature portraits (Instinct 2026-12-29, for the art handoff) =====
     // One frame per creature model, framed close enough to judge the model, with the building it
     // came out of standing behind it: the camera stands on the far side of the creature from its
     // roost and looks back at it, so the picture answers "what came out of which building".

@@ -91,7 +91,8 @@ public static class BuildScript
             bool isChar = false;
             foreach (var c in Characters) if (path.EndsWith("/"+c+".fbx")) isChar = true;
             foreach (var c in KingModels) if (path.EndsWith("/"+c+".fbx")) isChar = true;
-            // Animated pack models (Kesho via main, 2026-12-29). The Arabian horse ships its own
+            // Animated pack models. Instinct 2026-12-29, on the rig standard that came through
+            // main that day: the Arabian horse ships its own
             // takes - idle, walk, run, canter, jump - on a 54-bone skeleton, but it lives under
             // Models/hr_v1, which this rule imported with animation OFF: no clips reached the
             // build, no controller could be made, and the game logged "clips idle=NONE move=NONE"
