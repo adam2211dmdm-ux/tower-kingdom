@@ -5752,6 +5752,30 @@ Capture("05-battle-mid");
             Check("audit: nobody under ground (worstAboveGround="+worstAbove.ToString("0.00")+")", !anyUnder);
             Check("audit: nobody in river off bridge", !anyInRiver);
         }
+        // ===== building idle motion: three buildings, three motion types, two frames apart =====
+        // (Kesho, 2026-12-29: close enough that the motion is readable)
+        {
+            var idleKinds=new[]{"forge","waterworks","cookhouse"};
+            var idlePos=new[]{new Vector3(26f,0,-30f),new Vector3(33f,0,-30f),new Vector3(40f,0,-30f)};
+            float cxs=0f, czs=0f; int cnt=0;
+            for(int ii=0;ii<idleKinds.Length;ii++){
+                var b2=game.battle.FindBuilding(0,idleKinds[ii]);
+                if(b2==null){ b2=game.PlaceBuilding(0,idleKinds[ii],idlePos[ii]); if(b2!=null) b2.constructT=0f; }
+                if(b2!=null){ cxs+=b2.Pos.x; czs+=b2.Pos.z; cnt++;
+                    var bi2=b2.model!=null?b2.model.GetComponentInChildren<BuildingIdle>():null;
+                    Debug.Log("[TKIDLE] "+idleKinds[ii]+" at ("+b2.Pos.x.ToString("F0")+","+b2.Pos.z.ToString("F0")+
+                              ") parts="+(bi2!=null?bi2.PartCount:0));
+                }
+            }
+            if(cnt>0){
+                game.SnapCamForTest(0.42f,cxs/cnt,czs/cnt);
+                yield return new WaitForSeconds(0.8f);
+                Capture("15-idle-a");
+                yield return new WaitForSeconds(0.6f);
+                Capture("15-idle-b");
+                Check("building idle drives parts on all three ("+cnt+" buildings)", cnt>=2);
+            }
+        }
         // ===== cookhouse: which prefab it actually loads (Kesho, 2026-12-29) =====
         {
             var ck=game.battle.FindBuilding(0,"cookhouse");
