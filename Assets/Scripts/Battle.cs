@@ -4791,6 +4791,43 @@ public class BattleManager : MonoBehaviour
     // (only trees were), and every obstacle shared a fixed 0.75 radius
     // smaller than the visual rock. Obstacles now carry their real radius.
     public NavGrid nav;
+    // ---- move-order diagnosis (2026-12-29) ----
+    // A unit that stops short of an order has one of four reasons, and the check could not tell
+    // them apart: the cell is blocked, a building is in the way, the unit is dead, or it simply
+    // never steered. These two read the same grid the movement uses, so the answer is the game's
+    // own opinion rather than a second guess.
+    public string BlockedReason(Vector3 p,int team){
+        if(nav==null) return "no-nav";
+        int ix=nav.Ix(p.x), iz=nav.Iz(p.z);
+        if(!nav.WalkableFor(ix,iz,team)) return "cell-blocked";
+        foreach(var e in entities){
+            if(e==null||!e.Alive||e.isUnit) continue;
+            var h=BattleManager.BuildingHalfExtents(e);
+            if(Mathf.Abs(p.x-e.Pos.x)<=h.x+0.8f&&Mathf.Abs(p.z-e.Pos.z)<=h.y+0.8f) return "at-"+e.kind;
+        }
+        return "clear";
+    }
+    public float WalkableEdgeZ(float x,int team,float fromZ,float step){
+        if(nav==null) return fromZ;
+        float z=fromZ;
+        for(int i=0;i<400;i++){
+            float nz=z+step;
+            if(!nav.WalkableFor(nav.Ix(x),nav.Iz(nz),team)) break;
+            z=nz;
+        }
+        return z;
+    }
+    public float WalkableEdgeX(float z,int team,float fromX,float step){
+        if(nav==null) return fromX;
+        float x=fromX;
+        for(int i=0;i<400;i++){
+            float nx=x+step;
+            if(!nav.WalkableFor(nav.Ix(nx),nav.Iz(z),team)) break;
+            x=nx;
+        }
+        return x;
+    }
+
     public System.Collections.Generic.List<Vector4> obstacles=new System.Collections.Generic.List<Vector4>();
     // ---- pathing: runtime grid + A*, no bake and nothing to rebuild by hand
     PathGrid pathGrid;
@@ -7633,42 +7670,6 @@ public class NavGrid
         }
     }
 
-    // ---- move-order diagnosis (2026-12-29) ----
-    // A unit that stops short of an order has one of four reasons, and the check could not tell
-    // them apart: the cell is blocked, a building is in the way, the unit is dead, or it simply
-    // never steered. These two read the same grid the movement uses, so the answer is the game's
-    // own opinion rather than a second guess.
-    public string BlockedReason(Vector3 p,int team){
-        if(nav==null) return "no-nav";
-        int ix=nav.Ix(p.x), iz=nav.Iz(p.z);
-        if(!nav.WalkableFor(ix,iz,team)) return "cell-blocked";
-        foreach(var e in entities){
-            if(e==null||!e.Alive||e.isUnit) continue;
-            var h=BattleManager.BuildingHalfExtents(e);
-            if(Mathf.Abs(p.x-e.Pos.x)<=h.x+0.8f&&Mathf.Abs(p.z-e.Pos.z)<=h.y+0.8f) return "at-"+e.kind;
-        }
-        return "clear";
-    }
-    public float WalkableEdgeZ(float x,int team,float fromZ,float step){
-        if(nav==null) return fromZ;
-        float z=fromZ;
-        for(int i=0;i<400;i++){
-            float nz=z+step;
-            if(!nav.WalkableFor(nav.Ix(x),nav.Iz(nz),team)) break;
-            z=nz;
-        }
-        return z;
-    }
-    public float WalkableEdgeX(float z,int team,float fromX,float step){
-        if(nav==null) return fromX;
-        float x=fromX;
-        for(int i=0;i<400;i++){
-            float nx=x+step;
-            if(!nav.WalkableFor(nav.Ix(nx),nav.Iz(z),team)) break;
-            x=nx;
-        }
-        return x;
-    }
     // buildings move, rocks and trees do not: rebuild the building cells before
     // each field so a new or destroyed building is picked up without any hooks
     public void RefreshBuildings()
