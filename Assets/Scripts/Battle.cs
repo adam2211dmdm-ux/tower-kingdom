@@ -522,7 +522,7 @@ public class BattleManager : MonoBehaviour
     public const int CastleMaxTier = 3;   public const int OctoCap = 5;
     public const int SpyCost = 150;       public const int PortCost = 250;
     public const int BuilderCost = 150;   public const int BuilderCap = 3; // Instinct 188712: per castle, starting builder counts
-    public const int DragonCost = 600;    public const int DragonMana = 30;  public const int HeroCost = 700;
+    public const int DragonCost = 600;    public const int DragonMana = 30;  public const int HeroCost = 700; // Instinct 2026-12-29 14:09: 700 (was 400)
     // 186658: per-frame entity snapshots. Nine Update* methods copied
     // the whole entity list every frame (~2 KB x 9 x 60 fps of GC churn
     // at full army). A 32-slot ring of reusable lists gives the same
@@ -1471,7 +1471,7 @@ public class BattleManager : MonoBehaviour
     public static float TierBaseTime(int tier){ return tier==0?45f:tier==1?60f:tier==3?90f:30f; }
     public static int EconUpgradeCost(string kind,int lvl){
         if(lvl>=3) return 0;
-        if(kind=="goldmine") return lvl==1?360:450;    // Kesho 2026-12-29: the third level is 450, not 540
+        if(kind=="goldmine") return lvl==1?360:450;    // Instinct 2026-12-29 14:09: the third level is 450, not 540
         if(kind=="goldstore") return lvl==1?500:1200;  // approved, do not re-tune
         int baseC=TierBaseCost(BuildingTier(kind));
         return lvl==1?baseC:Mathf.RoundToInt(baseC*1.8f/10f)*10;
@@ -2010,8 +2010,8 @@ public class BattleManager : MonoBehaviour
     // ---------- v3.9.9 (Instinct): the wall's numbers, decided by Adam 2026-12-25 ----------
     // One source for the wall's hit points and price, so the placement code, the upgrade ladder
     // and the verification line can never disagree.
-    public const float WallHitPoints = 12000f;  // Kesho 2026-12-29 14:12:47: restored to 12,000 ("رجّع الصحة لـ12000"); the price, not the hit points, was what made a wall feel pointlesss hit points
-    public const int WallCost = 200;            // was 250, 80 before that: Kesho 2026-12-29, cheaper stone, tougher stone
+    public const float WallHitPoints = 12000f;  // Instinct 2026-12-29 14:12:47: restored to 12,000 ("رجّع الصحة لـ12000"); the price, not the hit points, was what made a wall feel pointlesss hit points
+    public const int WallCost = 200;            // was 250, 80 before that: Instinct 2026-12-29 14:09 (price), kept by Instinct 14:12:47
     // The wall's damage table. Adam approved a set of TIMES (28 min for one swordsman, 56 s for a
     // battalion of 30, 117 s for one catapult, 58 s for two) and these multipliers are the numbers
     // that reproduce them against 12,000 hp. Infantry 0.23 is Adam's 0.15 applied on top of the
@@ -2021,7 +2021,7 @@ public class BattleManager : MonoBehaviour
     // Against a wall the generic building bonuses do not apply at all - see the damage block.
     public static float WallDamageMultiplier(string attackerKind){
         switch(attackerKind){
-            // Kesho 2026-12-29 14:12:47: left at x8 ("ومضاعف المنجنيق لـ×8"). At 12,000 hp a segment costs one catapult about two
+            // Instinct 2026-12-29 14:12:47: left at x8 ("ومضاعف المنجنيق لـ×8"). At 12,000 hp a segment costs one catapult about two
             // minutes, which is the price he wants; the cheaper 200 stone is the change.
             case "catapult": case "darkcatapult": return 8f;
             case "cavalry": case "darkcavalry": return 0.10f;
@@ -2060,7 +2060,7 @@ public class BattleManager : MonoBehaviour
             case "hospital": return 350;
             case "farm": return 200;
             case "princess": return 450;
-            case "wall": return WallCost; // Kesho 2026-12-29: 200 (was 250, was 80)
+            case "wall": return WallCost; // Instinct 2026-12-29 14:09: 200 (was 250, was 80)
             case "hunterhut": return 300;
             case "dragonroost": return 800;
             case "port": return 500;
@@ -6345,7 +6345,7 @@ public class BattleManager : MonoBehaviour
             // with a popup. Consumption only: not production, not stock, not time. The
             // remainder under 10 is carried, never rounded off. No scaling for extra
             // cookhouses or levels: one rate, written here and in the balance table.
-            // Kesho 2026-12-29: 0.022, not 0.045. A hundred-man army eats 2.2 meals a second,
+            // Instinct 2026-12-29 14:09: 0.022, not 0.045. A hundred-man army eats 2.2 meals a second,
             // and the cookhouse makes 240 a minute, so the chain feeds an army instead of
             // starving it. The 5-per-10-meals payout is untouched and follows this rate.
             float wanted=dt*army*0.022f;

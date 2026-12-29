@@ -1549,7 +1549,7 @@ public class GameBootstrap : MonoBehaviour
             // spawned king cannot drift apart. Scale and radius are this call's own.
             AddStructure(bm,team,"king",new Vector3(0,0,s*(46f+bs)),rot,1f,BattleManager.KingBaseHp,BattleManager.KingBaseDmg,BattleManager.KingBaseRate,BattleManager.KingBaseRange,15f);
             if(bm!=null){
-                // Kesho 2026-12-29: the CPU runs the same food and water system as the player, so
+                // Instinct 2026-12-29 14:09: the CPU runs the same food and water system as the player, so
                 // it starts a match with a cookhouse and a waterworks already standing. Without
                 // them it had no store to run dry, and the whole chain was a penalty only the
                 // player could feel. The CPU's build plan never places either, so nothing doubles.
