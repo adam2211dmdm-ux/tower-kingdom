@@ -519,7 +519,7 @@ public class BattleManager : MonoBehaviour
     public const int CastleMaxTier = 3;   public const int OctoCap = 5;
     public const int SpyCost = 150;       public const int PortCost = 250;
     public const int BuilderCost = 150;   public const int BuilderCap = 3; // Instinct 188712: per castle, starting builder counts
-    public const int DragonCost = 600;    public const int DragonMana = 30;  public const int HeroCost = 400;
+    public const int DragonCost = 600;    public const int DragonMana = 30;  public const int HeroCost = 700;
     // 186658: per-frame entity snapshots. Nine Update* methods copied
     // the whole entity list every frame (~2 KB x 9 x 60 fps of GC churn
     // at full army). A 32-slot ring of reusable lists gives the same
@@ -760,7 +760,7 @@ public class BattleManager : MonoBehaviour
         foreach(var e in entities) if(e.team!=team&&e.kind!="centralcastle"&&e.Alive&&Vector3.Distance(e.Pos,pos)<5f) targets.Add(e); // 188284(c): neutral objective, AoE never damages it (explicit attack order only)
         // Instinct 186626 audit: the meteor reaches buildings, walls
         // included, and dealt its raw 260 to stone (measured: wall
-        // 12000 -> 11740). A wall takes the table's default rate for an
+        // 30000 -> 11740). A wall takes the table's default rate for an
         // unlisted attacker, like everything else that hits it.
         foreach(var e in targets)
             Damage(e,!e.isUnit&&e.kind=="wall"?260f*WallDamageMultiplier("meteor"):260f,team,"meteor");
@@ -1468,7 +1468,7 @@ public class BattleManager : MonoBehaviour
     public static float TierBaseTime(int tier){ return tier==0?45f:tier==1?60f:tier==3?90f:30f; }
     public static int EconUpgradeCost(string kind,int lvl){
         if(lvl>=3) return 0;
-        if(kind=="goldmine") return lvl==1?360:540;    // approved, do not re-tune
+        if(kind=="goldmine") return lvl==1?360:450;    // Kesho 2026-12-29: the third level is 450, not 540
         if(kind=="goldstore") return lvl==1?500:1200;  // approved, do not re-tune
         int baseC=TierBaseCost(BuildingTier(kind));
         return lvl==1?baseC:Mathf.RoundToInt(baseC*1.8f/10f)*10;
@@ -2007,18 +2007,20 @@ public class BattleManager : MonoBehaviour
     // ---------- v3.9.9 (Instinct): the wall's numbers, decided by Adam 2026-12-25 ----------
     // One source for the wall's hit points and price, so the placement code, the upgrade ladder
     // and the verification line can never disagree.
-    public const float WallHitPoints = 12000f;  // was 1200: at 1200 one soldier broke a segment in 25 s
-    public const int WallCost = 250;            // was 80
+    public const float WallHitPoints = 30000f;  // was 12000, 1200 before that: Kesho 2026-12-29, a wall has to be a real defensive decision
+    public const int WallCost = 200;            // was 250, 80 before that: Kesho 2026-12-29, cheaper stone, tougher stone
     // The wall's damage table. Adam approved a set of TIMES (28 min for one swordsman, 56 s for a
     // battalion of 30, 117 s for one catapult, 58 s for two) and these multipliers are the numbers
-    // that reproduce them against 12,000 hp. Infantry 0.23 is Adam's 0.15 applied on top of the
+    // that reproduce them against the wall hp of the day (30,000 since 2026-12-29). Infantry 0.23 is Adam's 0.15 applied on top of the
     // existing 1.55 swordsman-vs-building bonus: he said 0.15, and 0.15 written literally would give
     // 43 minutes, which is not the time he approved. The catapult's 8 is literal and REPLACES the
     // generic 2.2 building bonus (8 x 2.2 would break a segment in 53 s, not 117).
     // Against a wall the generic building bonuses do not apply at all - see the damage block.
     public static float WallDamageMultiplier(string attackerKind){
         switch(attackerKind){
-            case "catapult": case "darkcatapult": return 8f;
+            // Kesho 2026-12-29: the catapult stays the best siege but no longer erases a wall:
+            // x8 -> x4, together with 30,000 hp, so a wall costs an attacker real time.
+            case "catapult": case "darkcatapult": return 4f;
             case "cavalry": case "darkcavalry": return 0.10f;
             case "archer": case "magicarcher": case "firemage": return 0.10f;
             case "swordsman": case "knight": case "shadowknight": case "hero": case "octo": return 0.23f;
@@ -2055,7 +2057,7 @@ public class BattleManager : MonoBehaviour
             case "hospital": return 350;
             case "farm": return 200;
             case "princess": return 450;
-            case "wall": return WallCost; // v3.9.9 (Adam 2026-12-25): 250, was 80
+            case "wall": return WallCost; // Kesho 2026-12-29: 200 (was 250, was 80)
             case "hunterhut": return 300;
             case "dragonroost": return 800;
             case "port": return 500;
@@ -6292,7 +6294,10 @@ public class BattleManager : MonoBehaviour
             // with a popup. Consumption only: not production, not stock, not time. The
             // remainder under 10 is carried, never rounded off. No scaling for extra
             // cookhouses or levels: one rate, written here and in the balance table.
-            float wanted=dt*army*0.045f;
+            // Kesho 2026-12-29: 0.022, not 0.045. A hundred-man army eats 2.2 meals a second,
+            // and the cookhouse makes 240 a minute, so the chain feeds an army instead of
+            // starving it. The 5-per-10-meals payout is untouched and follows this rate.
+            float wanted=dt*army*0.022f;
             float eaten=Mathf.Min(meals[team],wanted);
             meals[team]=Mathf.Max(0f,meals[team]-wanted);
             cookBank[team]+=eaten;

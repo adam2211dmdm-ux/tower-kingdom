@@ -1548,7 +1548,18 @@ public class GameBootstrap : MonoBehaviour
             // v3.9.7: the four numbers come from the one place the card reads too, so the card and the
             // spawned king cannot drift apart. Scale and radius are this call's own.
             AddStructure(bm,team,"king",new Vector3(0,0,s*(46f+bs)),rot,1f,BattleManager.KingBaseHp,BattleManager.KingBaseDmg,BattleManager.KingBaseRate,BattleManager.KingBaseRange,15f);
-            if(bm!=null) continue;
+            if(bm!=null){
+                // Kesho 2026-12-29: the CPU runs the same food and water system as the player, so
+                // it starts a match with a cookhouse and a waterworks already standing. Without
+                // them it had no store to run dry, and the whole chain was a penalty only the
+                // player could feel. The CPU's build plan never places either, so nothing doubles.
+                if(team==1&&!bm.IsTenBase){
+                    float bz=62f+bs;
+                    AddStructure(bm,1,"cookhouse",new Vector3(-26f,0,bz),rot,1f,950,0,1f,0,PlaceRadius("cookhouse",1));
+                    AddStructure(bm,1,"waterworks",new Vector3(26f,0,bz),rot,1f,950,0,1f,0,PlaceRadius("waterworks",1));
+                }
+                continue;
+            }
             // menu backdrop only: keep every building outside the castle's 34x30 footprint.
             // mapchk: princess z matches the corrected CPU slot (37.5+bs);
             // sawmill/forge/hunterhut menu scales follow the corrected
@@ -4850,7 +4861,7 @@ public class GameBootstrap : MonoBehaviour
         }
         // Instinct 186573: the card price is READ from BattleManager.BuildCost,
         // never a hardcoded string - the wall card showed 80 while patch 151
-        // moved the deduction to WallCost 250. One source: card, drag pill
+        // moved the deduction to WallCost (200 since 2026-12-29). One source: card, drag pill
         // (WallDragCostShown) and deduction all read BuildCost("wall").
         string[][] builds={
             new[]{"barracks",Loc.T("b.barracks"),"soldiers"},new[]{"archery",Loc.T("b.archery"),"soldiers"},
@@ -6902,7 +6913,7 @@ public class GameBootstrap : MonoBehaviour
             if(team==0) ShowBanner(Loc.T("bld.cap",BattleManager.BuildCapPerSide));
             return null;
         }
-        float hp=kind=="hospital"?800:kind=="princess"?1450:kind=="wall"?BattleManager.WallHitPoints:950; // v3.9.9: 12,000 from Adam, one source
+        float hp=kind=="hospital"?800:kind=="princess"?1450:kind=="wall"?BattleManager.WallHitPoints:950; // v3.9.9: the wall figure comes from BattleManager.WallHitPoints, one source (30,000 since 2026-12-29)
         float dmg=kind=="princess"?BattleManager.TowerBaseDamage:0; // Instinct 187512: empty tower still shoots (base), garrison adds on top
         float range=kind=="princess"?17.4f:0;
         float scale=BuildingScale(kind,team==0?playerCiv:1-playerCiv);
