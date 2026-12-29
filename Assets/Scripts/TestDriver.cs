@@ -5762,23 +5762,24 @@ Capture("05-battle-mid");
         {
             var idleKinds=new[]{"forge","waterworks","cookhouse"};
             var idlePos=new[]{new Vector3(26f,0,-30f),new Vector3(33f,0,-30f),new Vector3(40f,0,-30f)};
-            float cxs=0f, czs=0f; int cnt=0;
+            // idleCnt, not cnt: this coroutine already has a cnt in an enclosing scope (CS0136)
+            float cxs=0f, czs=0f; int idleCnt=0;
             for(int ii=0;ii<idleKinds.Length;ii++){
                 var b2=game.battle.FindBuilding(0,idleKinds[ii]);
                 if(b2==null){ b2=game.PlaceBuilding(0,idleKinds[ii],idlePos[ii]); if(b2!=null) b2.constructT=0f; }
-                if(b2!=null){ cxs+=b2.Pos.x; czs+=b2.Pos.z; cnt++;
+                if(b2!=null){ cxs+=b2.Pos.x; czs+=b2.Pos.z; idleCnt++;
                     var bi2=b2.model!=null?b2.model.GetComponentInChildren<BuildingIdle>():null;
                     Debug.Log("[TKIDLE] "+idleKinds[ii]+" at ("+b2.Pos.x.ToString("F0")+","+b2.Pos.z.ToString("F0")+
                               ") parts="+(bi2!=null?bi2.PartCount:0));
                 }
             }
-            if(cnt>0){
-                game.SnapCamForTest(0.42f,cxs/cnt,czs/cnt);
+            if(idleCnt>0){
+                game.SnapCamForTest(0.42f,cxs/idleCnt,czs/idleCnt);
                 yield return new WaitForSeconds(0.8f);
                 Capture("15-idle-a");
                 yield return new WaitForSeconds(0.6f);
                 Capture("15-idle-b");
-                Check("building idle drives parts on all three ("+cnt+" buildings)", cnt>=2);
+                Check("building idle drives parts on all three ("+idleCnt+" buildings)", idleCnt>=2);
             }
             // What the driver decided, part by part, against Muse's 29 Dec spec: mode, amplitude,
             // period, phase. And the five risk cases read off the run: parts the spec says hold

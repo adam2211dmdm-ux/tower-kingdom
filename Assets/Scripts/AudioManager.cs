@@ -282,9 +282,10 @@ public static class AudioManager
     {
         if (!ready) return -1;
         int missing = 0;
-        for (int i = 0; i < AudioCatalog.All.Count; i++)
+        // AudioCatalog.All is an array, not a List: .Length, not .Count (run 52491637211, CS1061)
+        for (int i = 0; i < AudioCatalog.All.Length; i++)
             if (Clip(i) == null) missing++;
-        Debug.Log("[TKAUDIO] catalogue=" + AudioCatalog.All.Count + " missing=" + missing +
+        Debug.Log("[TKAUDIO] catalogue=" + AudioCatalog.All.Length + " missing=" + missing +
                   " files=" + clipCache.Count);
         return missing;
     }
