@@ -560,7 +560,11 @@ public static class Models
         }
         switch(kind){
             case "dragonroost": return "dragon_roost_"+c;
-            case "barracks": return "building_barracks_"+c;
+            // barracks v4 (2026-12-29, Muse, Kesho approved): per-LOD files, one model for both
+            // sides, and the team colour is swapped in code - the red cloth and the banner
+            // take the blue sheets on the player's side (BlueBanner in GameBootstrap).
+            // The name carries the _LOD0 suffix: a bare folder name loads nothing.
+            case "barracks": return "brk_v4/barracks-v4-red_LOD0";
             // archery range v3 (2026-12-29, Muse, Kesho approved): per-LOD files, and the team
             // colour lives inside banner_archery.png and red_cloth.png, so each side keeps its own
             // folder and its own copy of the textures. The name carries the _LOD0 suffix - a bare

@@ -2352,7 +2352,7 @@ public class GameBootstrap : MonoBehaviour
     // elixir store did. The player's side gets the blue cloth from the same kit. Only materials
     // whose TEXTURE IS banner_red are swapped: matching on the word "cloth" would also repaint the
     // hay canopy and the atlas cloth group, which are not team colours.
-    static void BlueBanner(GameObject model){
+    static void BlueBanner(GameObject model,Texture2D clothBlue=null){
         if(model==null) return;
         var bannerBlue=Resources.Load<Texture2D>("Models/banner_blue");
         var teamBlue=Resources.Load<Texture2D>("Models/team_blue");
@@ -2380,6 +2380,9 @@ public class GameBootstrap : MonoBehaviour
                 Texture2D blue=null;
                 if(tn.Contains("bannerred")) blue=bannerBlue;
                 else if(tn.Contains("teamred")) blue=teamBlue;
+                // barracks v4 (2026-12-29): its red cloth is a whole fabric sheet, not a team
+                // swatch, so the player's side takes the blue copy of the same sheet
+                else if(clothBlue!=null&&tn.Contains("redcloth")) blue=clothBlue;
                 else if(mn2.Contains("pennant")) blue=bannerBlue;
                 if(blue==null) continue;
                 var nm=new Material(m); nm.mainTexture=blue; mats[i]=nm; changed=true; swapped++;
@@ -2657,6 +2660,8 @@ public class GameBootstrap : MonoBehaviour
             // side gets the blue cloth so both bases read as their own.
             if(kind=="goldstore"&&team==0) ElixirBlueCloth(model);
             if(kind=="farm"&&team==0) BlueBanner(model);       // farm v5 ships red cloth for both sides
+            if(kind=="barracks"&&team==0) BlueBanner(model,
+                Resources.Load<Texture2D>("Models/brk_v4/textures/cloth_blue"));
             if(kind=="knighthall"&&team==0) BlueBanner(model); // knighthall v5: TeamBanner, red by default
             if(kind=="cookhouse"&&team==0) BlueBanner(model);  // cookhouse v4 carries the red banner
             if(kind=="forge"&&team==0) BlueBanner(model);      // forge v7: team_red -> team_blue

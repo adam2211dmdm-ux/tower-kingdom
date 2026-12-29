@@ -627,7 +627,7 @@ public class RecordDriver : MonoBehaviour
             cam.aspect=prevAsp;
         }
         // camtwr tower family at raw scale 1 (import-scale check):
-        foreach(var mn in new[]{"building_tower_A_blue","building_tower_A_red","dark_tower","dark_barracks","building_barracks_blue"}){
+        foreach(var mn in new[]{"building_tower_A_blue","building_tower_A_red","dark_tower","dark_barracks","brk_v4/barracks-v4-red_LOD0"}){
             var probe=Models.Spawn(mn,transform,new Vector3(0,-50f,0),0,1f);
             if(probe!=null){
                 var prs=probe.GetComponentsInChildren<Renderer>(true);
