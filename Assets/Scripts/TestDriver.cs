@@ -3931,18 +3931,27 @@ public class TestDriver : MonoBehaviour
                         gmObjs++;
                         var mf=r.GetComponent<MeshFilter>();
                         var mesh=mf!=null?mf.sharedMesh:null;
-                        string uvInfo="no mesh";
+                        // mesh.triangles and mesh.uv THROW on an imported mesh that is not Read/Write
+                        // enabled, and the old code read the empty result as "zero triangles, no
+                        // UVs" for every object - an instrument fault, not an asset fact. GetIndexCount
+                        // and HasVertexAttribute work on any mesh; the UV range is only readable when
+                        // the mesh is readable, and says so when it is not.
+                        string uvInfo="no mesh"; int triCount=-1;
                         if(mesh!=null){
-                            var uvs=mesh.uv;
-                            if(uvs!=null&&uvs.Length>0){
+                            triCount=(int)(mesh.GetIndexCount(0)/3);
+                            bool hasUv=mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord0);
+                            if(!hasUv) uvInfo="NO UV CHANNEL";
+                            else if(!mesh.isReadable) uvInfo="has UVs (mesh not readable: range unknown)";
+                            else {
+                                var uvs=mesh.uv;
                                 float u0=1e9f,u1=-1e9f,v0=1e9f,v1=-1e9f;
                                 foreach(var q in uvs){ u0=Mathf.Min(u0,q.x);u1=Mathf.Max(u1,q.x);v0=Mathf.Min(v0,q.y);v1=Mathf.Max(v1,q.y); }
                                 uvInfo="uv u "+u0.ToString("F2")+".."+u1.ToString("F2")+" v "+v0.ToString("F2")+".."+v1.ToString("F2");
-                            } else uvInfo="no uvs";
+                            }
                         }
                         var mat0=r.sharedMaterial;
                         Debug.Log("[TKGMOBJ] "+r.gameObject.name+
-                                  " tris="+(mesh!=null?mesh.triangles.Length/3:-1)+
+                                  " tris="+triCount+
                                   " size="+r.bounds.size.x.ToString("F2")+"x"+r.bounds.size.y.ToString("F2")+"x"+r.bounds.size.z.ToString("F2")+
                                   " mat="+(mat0!=null?mat0.name:"none")+
                                   " tex="+(mat0!=null&&mat0.mainTexture!=null?mat0.mainTexture.name:"NONE")+

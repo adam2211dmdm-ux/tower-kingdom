@@ -333,7 +333,7 @@ public static class Models
             // forge v7 (2026-12-28, Muse, Kesho approved): replaces the kit model. The mesh carries
             // its own flagstone apron out front, which is scenery - the collision rect stays the
             // building body, the one placement spacing was tuned against.
-            case "forge": return "fg_v10/forge-v10";
+            case "forge": return "fg_v10/forge-v10_LOD0";   // v10 ships per-LOD files
             case "hospital2": return "hospital_blue"; // Instinct 188278#8: same single model
             // farm v5 (2026-12-28, Muse, Kesho approved): one model for both sides, authored in
             // metres (4.49 x 5.08 x 7.52), with the team cloth on a banner material the player's
@@ -349,7 +349,7 @@ public static class Models
             case "cookhouse": return "ck_v4/ck_v4";
             // port v2 (2026-12-28, Muse, Kesho approved): the pier posts are modelled to stand in
             // the water, so it is placed at the sea edge (see CanBuildAt's port band).
-            case "port": return "pt_v3/pt_v3";
+            case "port": return "pt_v3/port-atlas_LOD0";   // v3 ships per-LOD atlas files
             // v3 elixir store (2026-12-28, Muse): one model for both sides, authored
             // in metres to the code rect (2.933 x 2.766). The red team cloth is
             // swapped to blue for the player's side in GameBootstrap.AddStructure;
