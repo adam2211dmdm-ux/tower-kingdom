@@ -2637,6 +2637,43 @@ public class TestDriver : MonoBehaviour
             game.camOverride=false;
             foreach(var u in mxRow) game.battle.ForceKill(u);
         }
+        // ===== every building from the real gameplay camera (Kesho, 2026-12-29) =====
+        // The rule: a building's front - door, fire mouth, banner, harbour mouth, entrance - faces
+        // the player's camera, never its back. This sheet places each building on open ground and
+        // photographs it with the ordinary battle camera at the ordinary zoom, which is the only
+        // view that decides the question. No chosen angle, no detail screen.
+        {
+            string[] yawKinds={"farm","knighthall","cookhouse","forge","port","waterworks",
+                               "goldmine","sawmill","goldstore","fishery","gate"};
+            Entity yawKing=null;
+            foreach(var e in game.battle.entities) if(e!=null&&e.kind=="king"&&e.team==0){ yawKing=e; break; }
+            Vector3 yawC=yawKing!=null?yawKing.Pos:new Vector3(0f,0f,-71f);
+            for(int i=0;i<yawKinds.Length;i++){
+                string k=yawKinds[i];
+                // one at a time on open ground in front of the base: the building is removed
+                // after its capture, so no two of them can stand in each other's shot
+                Vector3 at=new Vector3(yawC.x-26f,0f,yawC.z+26f);
+                var b=k=="gate"?game.PlaceBuilding(0,"wall",at,0f,true):game.PlaceBuilding(0,k,at);
+                if(b==null){ Debug.Log("[TKYAW] "+k+" could not be placed for the sheet"); continue; }
+                yield return null;
+                if(b.buildSite!=null){ b.buildSite.Close(); b.buildSite=null; }
+                b.constructTotal=k=="goldmine"?60f:0f;
+                b.constructT=0f; b.hp=b.maxHp;
+                yield return new WaitForSeconds(0.45f);
+                if(b.model!=null&&b.model.activeSelf==false) b.model.SetActive(true);
+                game.camOverride=false;
+                game.SnapCamForTest(1.0f,b.Pos.x,b.Pos.z);
+                yield return new WaitForSeconds(0.35f);
+                Debug.Log("[TKYAW] "+k+" yaw="+Models.ModelYawOffset(k).ToString("F0")+
+                          " model="+(b.model!=null?b.model.name:"none")+
+                          " at "+b.Pos.x.ToString("F1")+","+b.Pos.z.ToString("F1")+
+                          " camera="+game.Cam.transform.position.x.ToString("F1")+","+
+                          game.Cam.transform.position.z.ToString("F1")+FramedLine(b,b.Pos));
+                Capture("09-yaw-"+k);
+                game.battle.RemoveEntityForTest(b);
+            }
+            game.camOverride=false;
+        }
         // ===== demolition + unit death (Echo, approved 191718) =====
         // Both through the game's own path, not a direct spawn: a building that is destroyed and a
         // soldier that dies, killed with the same ForceKill the rest of this harness uses, so the

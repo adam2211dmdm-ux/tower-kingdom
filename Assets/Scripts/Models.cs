@@ -63,8 +63,15 @@ public static class Models
     // are unchanged, and everything that aims at the building keeps aiming at the same place.
     public static float ModelYawOffset(string kind)
     {
+        // Kesho, 2026-12-29: every building shows the camera its back. The Muse packages are all
+        // authored the same way, with the front (door, fire mouth, banner, harbour mouth) on the
+        // +z side, and the player's camera stands on the -x/-z side, so every one of them is
+        // turned half round. The kit models that were authored for this camera keep their yaw.
         switch(kind){
-            case "forge": return 180f;   // fg_v11: fire mouth, banner and anvil to the player
+            case "forge": case "farm": case "knighthall": case "cookhouse": case "port":
+            case "waterworks": case "goldmine": case "goldstore": case "sawmill":
+            case "fishery": case "gate":
+                return 180f;
             default: return 0f;
         }
     }
