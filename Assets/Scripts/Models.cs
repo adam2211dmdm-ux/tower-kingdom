@@ -155,7 +155,8 @@ public static class Models
             "crystal_heart","iron_pile","deer","arrow","sword_2handed","building_destroyed",
             "building_windmill_blue","building_windmill_red","building_home_A_blue","building_home_A_red",
             "building_home_B_blue","building_home_B_red","ca2/dark_castle_LOD0","dark_tower","dark_barracks",
-            "king_blue","king_red","dr_v4/dragon-v4-blue_LOD0","dr_v4/dragon-v4-red_LOD0"});
+            "king_blue","king_red","dr_v4/dragon-v4-blue_LOD0","dr_v4/dragon-v4-red_LOD0",
+            "dr_v7/dragon-v7-red_LOD0"});
         // every building, both sides, both civilisations
         string[] bkinds={"king","princess","barracks","archery","knighthall","hunterhut","hospital",
             "wall","bowworkshop","sawmill","forge","farm","waterworks","fishery","cookhouse","port",
@@ -955,7 +956,13 @@ public static class Models
             case "darkcavalry": return "hr_v1/arabian-horse-30k_LOD0";
             // dragon v4 (2026-12-29, Muse, Kesho approved): blue for the light civ, red for the
             // dark one, per-LOD files, front on the camera side like every other package
-            case "dragon": return civ==1 ? "dr_v4/dragon-v4-red_LOD0" : "dr_v4/dragon-v4-blue_LOD0";
+            // dragon v7 (Kesho approved, 2026-12-29): the light belly is the one change, and the
+            // red zip arrived first. The dark dragon takes v7 as soon as it is in the build; the
+            // light one stays on v4 until Muse ships the blue, rather than wearing the red model.
+            case "dragon":
+                if(civ==1&&Resources.Load<GameObject>("Models/dr_v7/dragon-v7-red_LOD0")!=null)
+                    return "dr_v7/dragon-v7-red_LOD0";
+                return civ==1 ? "dr_v4/dragon-v4-red_LOD0" : "dr_v4/dragon-v4-blue_LOD0";
             default: return "light_swordsman";
         }
     }
