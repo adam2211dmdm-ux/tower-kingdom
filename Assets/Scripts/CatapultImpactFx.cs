@@ -49,8 +49,8 @@ public class CatapultImpactInstance : MonoBehaviour
                 // onto a rock
                 var tex=CatapultImpactFx.TexFor(orig!=null?orig.name:"");
                 if(tex!=null){ m.mainTexture=tex; m.color=Color.white; }
-                CatapultImpactFx.LogBind(orig!=null?orig.name:"none",tex,m);
                 else if(orig!=null) m.color=orig.color;
+                CatapultImpactFx.LogBind(orig!=null?orig.name:"none",tex,m);
                 m.renderQueue=3090;
                 p.r.sharedMaterial=m;
                 p.r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;

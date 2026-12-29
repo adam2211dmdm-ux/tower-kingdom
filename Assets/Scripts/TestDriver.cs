@@ -3655,6 +3655,51 @@ public class TestDriver : MonoBehaviour
                 if(hf2!=null) hf2.Stop();
                 Check("the sword hit no longer draws its own flash card",inst!=null&&inst.OwnFlashDisabled);
             }
+            // ===== cannon explosion v1 (Echo, approved 191537): the whole cannon hit =====
+            {
+                CannonExplosionFx.ResetCounters();
+                var cn=CannonExplosionFx.Spawn(p,3f,9.5f/60f);      // frame 10, the fireball peak
+                int cnParts=cn!=null?cn.PartCount:0;
+                Debug.Log("[TKCN] LOD0 parts="+cnParts+" cards="+(cn!=null?cn.CardCount:-1)+
+                          " ground="+(cn!=null?cn.GroundCount:-1));
+                Check("the cannon explosion LOD0 carries its parts (found "+cnParts+")",cnParts>10);
+                Debug.Log("[TKTEX] cannon cards with no texture = "+CannonExplosionFx.MissingTex+
+                          ", ground stays opaque = "+CannonExplosionFx.GroundOpaque);
+                Check("every cannon card bound its texture (missing "+CannonExplosionFx.MissingTex+")",
+                      CannonExplosionFx.MissingTex==0);
+                Check("the cannon's ground parts are opaque, not a fade decal",CannonExplosionFx.GroundOpaque);
+                if(cn!=null){
+                    var cnb=cn.WorldBounds();
+                    float cnMax=Mathf.Max(cnb.size.x,Mathf.Max(cnb.size.y,cnb.size.z));
+                    Debug.Log("[TKCN] world bounds "+cnb.size.x.ToString("F2")+" x "+cnb.size.y.ToString("F2")+
+                              " x "+cnb.size.z.ToString("F2")+" m at the fireball peak");
+                    FrameFx(p+Vector3.up*0.5f,cnMax,0.6f); yield return null;
+                    Debug.Log("[TKCN] capture camera "+Vector3.Distance(game.camOverridePos,p).ToString("F2")+
+                              " m from a "+cnMax.ToString("F2")+" m effect, span "+ScreenSpanPx(cnb).ToString("F0")+" px");
+                    cn.SetFreeze(0.5f/60f); yield return null; Capture("fx-cannon-frame1");
+                    cn.SetFreeze(9.5f/60f); yield return null; Capture("fx-cannon-frame10-peak");
+                    cn.SetFreeze(29.5f/60f); yield return null; Capture("fx-cannon-frame30");
+                    cn.SetFreeze(59f/60f); yield return null; Capture("fx-cannon-frame60-end");
+                    game.camOverride=false;
+                    game.SnapCamForTest(1.0f,p.x,p.z);
+                    yield return new WaitForSeconds(0.2f);
+                    cn.SetFreeze(9.5f/60f);
+                    var cnLive=cn.WorldBounds();
+                    Debug.Log("[TKCN] gameplay camera "+Vector3.Distance(game.Cam.transform.position,p).ToString("F1")+
+                              " m from the effect, span "+ScreenSpanPx(cnLive).ToString("F0")+
+                              " px (scale "+cn.transform.localScale.x.ToString("F2")+"x)");
+                    yield return null; Capture("fx-cannon-gameplay-camera");
+                    cn.Stop();
+                }
+                var cn1=CannonExplosionFx.Spawn(p,10f,0.5f);
+                var cn2=CannonExplosionFx.Spawn(p,20f,0.5f);
+                Debug.Log("[TKCN] LOD1 parts="+(cn1!=null?cn1.PartCount:-1)+
+                          " LOD2 parts="+(cn2!=null?cn2.PartCount:-1));
+                Check("the cannon explosion LODs load (LOD1 "+(cn1!=null?cn1.PartCount:-1)+
+                      ", LOD2 "+(cn2!=null?cn2.PartCount:-1)+")",cn1!=null&&cn2!=null&&cn1.PartCount>0&&cn2.PartCount>0);
+                if(cn1!=null) cn1.Stop();
+                if(cn2!=null) cn2.Stop();
+            }
             // ===== arrow hit v4 (Echo, approved 191422): the arrow impact =====
             // 18 frames at 60 fps. Pinned at the dust peak (frame 8) and at the last frame, and shot
             // twice: framed for the shape, and from the real gameplay camera for readability.

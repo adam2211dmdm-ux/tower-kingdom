@@ -2001,7 +2001,13 @@ public class BattleManager : MonoBehaviour
                 // table included (ship rate x2.0 since Instinct 186664).
                 Damage(foe,!foe.isUnit&&foe.kind=="wall"?e.dmg*WallDamageMultiplier(e.kind):e.dmg,
                        e.team,e.kind,e);
-                Burst(foe.Pos+Vector3.up*1.2f,new Color(1f,0.6f,0.2f),14); AudioManager.PlayId("cbt_ship_cannon"); }
+                // cannon explosion v1 (Echo, approved 191537) replaces the particle burst that
+                // stood in for the hit: the crater ground, fireball, smoke and shards are one
+                // asset now. The burst stays as the fallback if the asset fails to load.
+                float cnDist=Vector3.Distance(Camera.main!=null?Camera.main.transform.position:foe.Pos,foe.Pos);
+                var cnFx=CannonExplosionFx.Spawn(foe.Pos+Vector3.up*0.3f,cnDist);
+                if(cnFx==null) Burst(foe.Pos+Vector3.up*1.2f,new Color(1f,0.6f,0.2f),14);
+                AudioManager.PlayId("cbt_ship_cannon"); }
         }
         // fog of war: enemy units hidden until seen. v2.3 Adam: nothing
         // pops suddenly — hysteresis band + smooth scale fade in/out
