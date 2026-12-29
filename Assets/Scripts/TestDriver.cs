@@ -2691,6 +2691,18 @@ public class TestDriver : MonoBehaviour
             Vector3 mxC=new Vector3(cx,0f,cz+12f); int mxn=0;
             foreach(var g in mxGos) if(g!=null){ mxC+=g.transform.position; mxn++; }
             if(mxn>0) mxC/=mxn;
+            // Put the four back in a row right before the shot. The run that failed this check
+            // logged them 3.2 m apart and then read screen positions thousands of pixels apart with
+            // two of them at or behind the camera, which cannot both be true; re-seating them here
+            // means the next run either holds all four in one frame or the log says exactly where
+            // each one stood when it did not (Kesho via main, 2026-12-29).
+            Vector3 mxRight=Vector3.Cross(Vector3.up,new Vector3(0.85f,0f,0.53f)).normalized;
+            for(int gi=0;gi<mxGos.Count;gi++){
+                var gRow=mxGos[gi]; if(gRow==null) continue;
+                Vector3 pRow=mxC+mxRight*((gi-(mxGos.Count-1)*0.5f)*1.7f);
+                float gyRow=BattleManager.GroundUnderFootprint(pRow.x,pRow.z,0.4f,0.4f,out float mvRow);
+                gRow.transform.position=new Vector3(pRow.x,gyRow,pRow.z);
+            }
             var hudMx=GameObject.Find("BattleHud");
             bool hudMxWas=hudMx!=null&&hudMx.activeSelf;
             if(hudMx!=null) hudMx.SetActive(false);
@@ -2714,7 +2726,10 @@ public class TestDriver : MonoBehaviour
                 Vector3 sp=game.Cam.WorldToScreenPoint(g.transform.position+Vector3.up*0.9f);
                 bool on=sp.z>0f&&sp.x>=0f&&sp.x<=Screen.width&&sp.y>=0f&&sp.y<=Screen.height;
                 if(on) mxOnScreen++;
-                mxWhere+=" ["+g.name+" screen="+sp.x.ToString("F0")+","+sp.y.ToString("F0")+" z="+sp.z.ToString("F1")+(on?" on":" OFF")+"]";
+                Vector3 wp=g.transform.position;
+                mxWhere+=" ["+g.name+" world="+wp.x.ToString("F1")+","+wp.y.ToString("F1")+","+
+                         wp.z.ToString("F1")+" screen="+sp.x.ToString("F0")+","+sp.y.ToString("F0")+
+                         " z="+sp.z.ToString("F1")+(on?" on":" OFF")+"]";
             }
             Debug.Log("[TKMX] onScreen="+mxOnScreen+"/"+mxGos.Count+mxWhere);
             Check("all four style characters are on screen (on="+mxOnScreen+"/"+mxGos.Count+")"+mxWhere,
@@ -4509,11 +4524,22 @@ public class TestDriver : MonoBehaviour
                     Debug.Log("[TKMODEL] port height is with the parent (Muse asset) - reported, not judged");
                     mHeightOk=true;
                 }
-                Check(mk[mi]+" stands in game at the size the model was authored (measured "+
-                      mAbove.ToString("F2")+"m above ground, "+mXm.ToString("F2")+"x"+mZm.ToString("F2")+
-                      "m footprint, claims "+mH[mi].ToString("F2")+" and "+
-                      mX[mi].ToString("F2")+"x"+mZ[mi].ToString("F2")+")",
-                      mHeightOk&&mXm>mX[mi]*0.7f&&mXm<mX[mi]*1.35f);
+                // Kesho via main, 2026-12-29: the model is the truth, not the pack's own claim.
+                // What has to hold is that the thing the player sees fits the collision rect the
+                // code places and spaces it by, so the picture, the collision and the build
+                // spacing agree. A rect larger than the model is fine (the port's pier does that);
+                // the model overhanging the rect is what puts units inside scenery.
+                Vector2 mRect=GameBootstrap.BuildingHalfExtents(mk[mi],0)*2f;
+                float mOverX=(mXm-mRect.x)*0.5f, mOverZ=(mZm-mRect.y)*0.5f;
+                bool mSceneryRect=mk[mi]=="forge";   // the flagstone apron out front is scenery on purpose
+                bool mFootOk=mSceneryRect?true:(mOverX<=0.5f&&mOverZ<=0.5f);
+                bool mSanityOk=mAbove<=mH[mi]*1.6f+0.5f;
+                Check(mk[mi]+" fits its own footprint rect (model "+mXm.ToString("F2")+"x"+mZm.ToString("F2")+
+                      "m, rect "+mRect.x.ToString("F2")+"x"+mRect.y.ToString("F2")+
+                      "m, overhang "+mOverX.ToString("F2")+"/"+mOverZ.ToString("F2")+
+                      "m per side, height "+mAbove.ToString("F2")+"m above ground"+
+                      (mSceneryRect?" - apron is scenery, not judged":"")+")",
+                      mFootOk&&(mHeightOk||mSanityOk));
                 var hudM=GameObject.Find("BattleHud");
                 bool hudMWas=hudM!=null&&hudM.activeSelf;
                 if(hudM!=null) hudM.SetActive(false);

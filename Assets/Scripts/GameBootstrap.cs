@@ -7110,12 +7110,17 @@ public class GameBootstrap : MonoBehaviour
             case "port": return new Vector2(4.256f,5.314f);
             case "barracks": return new Vector2(3.583f,3.530f);
             case "archery": return new Vector2(3.666f,3.449f);
-            case "knighthall": return new Vector2(4.045f,3.565f);
+            // knighthall v5 measured 12.18 x 7.07 m in game (run 52536263556). The rect follows the
+            // model, because the model is what the player sees and walks around (Kesho via main,
+            // 2026-12-29). It was +-4.045 x +-3.565, four metres narrower than the thing on screen.
+            case "knighthall": return new Vector2(6.090f,3.535f);
             case "goldstore": return new Vector2(2.933f,2.766f);
             // goldmine: the collider follows the model, not the old rock it was authored against.
             // Run 52448768236 measured the parts above 1 m at +-7.45 x +-7.36 m against a +-5.99 x
             // +-5.55 rect, so units were walking 1.4-1.8 m into the rock on every side (Kesho).
-            case "goldmine": return new Vector2(7.450f,7.360f);
+            // run 52536263556 measured the v7 atlas model at 16.86 x 16.54 m, so the rect is that:
+            // the model's own size is the correct size (Kesho via main, 2026-12-29).
+            case "goldmine": return new Vector2(8.430f,8.270f);
             case "meatstore": return new Vector2(1.776f,2.107f);
             case "waterworks": return new Vector2(3.165f,2.195f); // waterworks v3: 6.33 x 4.39
             case "fishery": return new Vector2(2.104f,2.284f);
