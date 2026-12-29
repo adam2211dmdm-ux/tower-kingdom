@@ -1453,6 +1453,8 @@ Add("bn.bldg_attacked","مبنى تحت الهجوم","A building is under attac
         Add("civ.light","النور","Light");
         Add("civ.dark","الظلام","Dark");
         Add("player.default","آدم","Adam");
+        Add("civ.need_gold","محتاج {0} ذهب كمان","Need {0} more gold");
+        Add("civ.need_pieces","محتاج {0} قطع {1} كمان","Need {0} more {1} pieces");
         Add("set.on","مفعل","On");
         Add("set.off","مقفول","Off");
     }

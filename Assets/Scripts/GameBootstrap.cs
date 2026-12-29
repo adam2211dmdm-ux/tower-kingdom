@@ -2921,6 +2921,14 @@ public class GameBootstrap : MonoBehaviour
             // the same when the pieces are the part that is short.
             menuCoinsRedUntil=Time.time+0.9f;
             if(need>0 && PiecesOf(playerCiv,kind)<need) menuPiecesRedUntil=Time.time+0.9f;
+            // and it says what is short, in words, not only by turning a pill red
+            // (Kesho, 2026-12-29: "الترقية ترفض لو أي واحد منهم ناقص، وبرسالة تقول الناقص إيه")
+            int goldShort=Mathf.Max(0,cost-coins);
+            int pieceShort=Mathf.Max(0,need-PiecesOf(playerCiv,kind));
+            string shortMsg="";
+            if(goldShort>0) shortMsg=Loc.T("civ.need_gold",goldShort);
+            if(pieceShort>0) shortMsg+=(shortMsg.Length>0?" • ":"")+Loc.T("civ.need_pieces",pieceShort,UnitDef.Get(kind).Name);
+            if(shortMsg.Length>0) ShowBanner(shortMsg);
             AudioManager.PlayId("ui_error");
             RefreshCivUi();
             return false;
@@ -6607,6 +6615,9 @@ public class GameBootstrap : MonoBehaviour
     static bool HunterNotice(string text){
         return !string.IsNullOrEmpty(text);
     }
+    // proof hooks (Kesho, 2026-12-29): the upgrade refusal must be readable by the run
+    public int CoinsForTest { get { return coins; } set { coins=value; PlayerPrefs.SetInt("coins",coins); } }
+    public string BannerTextForTest { get { return bannerText!=null&&bannerText.gameObject.activeSelf?bannerText.text:""; } }
     public void ShowBanner(string text)
     {
         if(!HunterNotice(text)) return; // Adam: no notifications for everything, hunters only

@@ -5740,6 +5740,38 @@ Capture("05-battle-mid");
             Check("audit: nobody under ground (worstAboveGround="+worstAbove.ToString("0.00")+")", !anyUnder);
             Check("audit: nobody in river off bridge", !anyInRiver);
         }
+        // ===== unit upgrade = gold + pieces, and a refusal that says what is short =====
+        // (Kesho, 2026-12-29: buildings have no out-of-match upgrade at all; units pay both)
+        {
+            game.ShowScreen("cards");
+            yield return new WaitForSeconds(0.7f);
+            Capture("11-soldier-cards");
+            int stPieces0=game.PiecesOf(game.playerCiv,"swordsman");
+            game.CoinsForTest=999999;
+            PlayerPrefs.SetInt("pieces_"+game.playerCiv+"_swordsman",0);
+            PlayerPrefs.Save();
+            bool stOk=game.TryUpgrade("swordsman");
+            yield return new WaitForSeconds(0.3f);
+            string stMsg=game.BannerTextForTest;
+            Check("upgrade refused when pieces are short (ok="+stOk+" banner='"+stMsg+"')", !stOk && stMsg.Length>0);
+            Capture("11-upgrade-refused-pieces");
+            // and it goes through when both are there
+            int stLvlNow=game.LevelOfKind(game.playerCiv,"swordsman");
+            PlayerPrefs.SetInt("pieces_"+game.playerCiv+"_swordsman",GameBootstrap.PiecesForLevel(stLvlNow));
+            PlayerPrefs.Save();
+            int stLvl0=game.LevelOfKind(game.playerCiv,"swordsman");
+            bool stOk2=game.TryUpgrade("swordsman");
+            yield return new WaitForSeconds(0.4f);
+            Check("upgrade goes through with gold + pieces (lvl "+stLvl0+"->"+game.LevelOfKind(game.playerCiv,"swordsman")+")",
+                stOk2&&game.LevelOfKind(game.playerCiv,"swordsman")==stLvl0+1);
+            PlayerPrefs.SetInt("pieces_"+game.playerCiv+"_swordsman",stPieces0);
+            // the buildings tab: details only, no upgrade, no price, no level on the card
+            game.ShowScreen("buildings");
+            yield return new WaitForSeconds(0.7f);
+            bool stAnyUpgrade=GameObject.Find("BuildingUpgrade")!=null;
+            Capture("11-buildings");
+            Check("buildings tab has no upgrade button", !stAnyUpgrade);
+        }
         // ===== settings screen (Kesho, 2026-12-29): every control changes something, with the
         // number it changed, and every value is saved =====
         {
