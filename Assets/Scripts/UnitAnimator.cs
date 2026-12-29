@@ -1,4 +1,4 @@
-// UnitAnimator.cs — Tower Kingdom
+﻿// UnitAnimator.cs — Tower Kingdom
 // Runtime humanoid animation driver for units built on the KayKit standard skeleton.
 //
 // Contract (see MUSE-ANIM-SETUP-AR.md):
@@ -116,9 +116,31 @@ public class UnitAnimator : MonoBehaviour
         ApplyAttackSpeed();
     }
 
+    // The kinds whose "attack" state is really a WORK LOOP - mine, chop, cast net, kneel - rather
+    // than a swing that has to land on a damage tick. A work loop fitted to the unit's cycle
+    // (clipLength/cycleRate) plays in slow motion and parks the man mid-stroke: that is the
+    // "standing bent forward" Kesho saw on the Mixamo workers (2026-12-29). Work loops run at
+    // their own speed; combat units keep the exact sync below.
+    static bool IsWorkKind(string kind)
+    {
+        switch (kind)
+        {
+            case "builder": case "lumberjack": case "miner": case "hunter":
+            case "fisherman": case "cook": case "spy": case "medic":
+                return true;
+            default:
+                return false;
+        }
+    }
+
     void ApplyAttackSpeed()
     {
         if (!ready || anim == null || current != StAttack) return;
+        if (IsWorkKind(owner != null ? owner.kind : null))
+        {
+            anim.speed = 1f;
+            return;
+        }
         if (attackClipLength <= 0f)
         {
             if (!warnedNoAttackClip)

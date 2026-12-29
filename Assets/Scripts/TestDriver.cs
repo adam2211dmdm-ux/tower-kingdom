@@ -2585,6 +2585,24 @@ public class TestDriver : MonoBehaviour
             Debug.Log("[TKMXPOST] worker "+PostureLine(mxWorker));
             Debug.Log("[TKMXPOST] swordsman "+PostureLine(mxSword));
             Debug.Log("[TKMXPOST] knight "+PostureLine(mxKnight));
+            // the worker himself, at eye level: idle first, then in the work loop (Kesho, 2026-12-29)
+            var cw=game.battle.SpawnWorker(0,"miner",king0);
+            if(cw!=null){
+                cw.transform.position=spot+new Vector3(-2.6f,0f,0f);
+                cw.holdPosition=true; cw.target=null;
+                yield return new WaitForSeconds(1.2f);
+                game.camOverride=true;
+                game.camOverridePos=cw.Pos+new Vector3(0.45f,1.25f,1.85f);
+                game.camOverrideLook=cw.Pos+Vector3.up*0.95f;
+                yield return new WaitForSeconds(0.35f);
+                Debug.Log("[TKMXPOST] worker idle"+PostureLine(cw));
+                Capture("06d-worker-idle-eyelevel");
+                cw.SetAnim(2);                     // the work loop: mine / chop
+                yield return new WaitForSeconds(0.5f);
+                Debug.Log("[TKMXPOST] worker work"+PostureLine(cw));
+                Capture("06d-worker-work-eyelevel");
+                game.camOverride=false;
+            }
             // legs at eye level: a stance fault is invisible at the gameplay camera and obvious here
             if(mxSword!=null){
                 Vector3 legAt=mxSword.Pos+Vector3.up*0.45f;
