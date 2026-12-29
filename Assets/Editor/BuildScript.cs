@@ -57,6 +57,9 @@ public static class BuildScript
         ConfigureImporters();
         CreateAnimators();
         CreatePivotAnimators();
+        // the four Mixamo characters' controllers (Kesho 2026-12-29): Idle/Walk/Run/Attack/Die
+        // per role, from the clips in Assets/Resources/Characters/Clips
+        MixamoControllers.CreateAll();
         CreateKingAnimator();
         CreateScene();
         ConfigurePlayer();

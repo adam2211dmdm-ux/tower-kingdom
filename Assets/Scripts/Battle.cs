@@ -727,6 +727,22 @@ public class BattleManager : MonoBehaviour
             default: return 1f;
         }
     }
+    // One place that gives a spawned unit model its animator and controller (Kesho 2026-12-29).
+    // A Mixamo character takes its role controller (mx_soldier / mx_paladin / mx_brute /
+    // mx_worker); everything else keeps the controller named after the model, exactly as before.
+    // uanim is null when the model has no Animator/avatar/controller: the pivot animation stays.
+    void AttachUnitAnimator(Entity e,string modelName,string kind)
+    {
+        if(e==null||e.model==null) return;
+        e.anim=e.model.GetComponentInChildren<Animator>();
+        if(e.anim==null){ e.uanim=null; return; }
+        string role=Models.MixamoRole(kind);
+        string ctrlName=(role!=null&&Models.MixamoReady(role))?"mx_"+role:modelName;
+        var ctrl=Resources.Load<RuntimeAnimatorController>("Controllers/"+ctrlName);
+        if(ctrl!=null) e.anim.runtimeAnimatorController=ctrl;
+        e.anim.applyRootMotion=false;
+        e.uanim=UnitAnimator.Attach(e);
+    }
     public void SwapModel(Entity e,string modelName,float scale)
     {
         scale*=ModelHeightCompensation(modelName);
@@ -740,11 +756,12 @@ public class BattleManager : MonoBehaviour
         e.spawnT=1f; e.modelBaseScale=1f; e.modelInnerScale=scale; e.fogModelRef=null; e.fogVisApplied=false;
         if(old!=null) Destroy(old);
         if(e.model!=null){
-            e.anim=e.model.GetComponentInChildren<Animator>();
-            if(e.anim==null) e.anim=e.model.AddComponent<Animator>();
-            var ctrl=Resources.Load<RuntimeAnimatorController>("Controllers/"+modelName);
-            if(ctrl!=null) e.anim.runtimeAnimatorController=ctrl;
-            e.anim.applyRootMotion=false;
+            if(e.model.GetComponentInChildren<Animator>()==null) e.model.AddComponent<Animator>();
+            string mxRole=Models.MixamoRole(e.kind);
+            if(mxRole!=null&&Models.MixamoReady(mxRole))
+                e.modelInnerScale=Models.FitMixamo(e.model,e.transform,
+                    Models.MixamoHeight(mxRole)*scale);
+            AttachUnitAnimator(e,modelName,e.kind);
             TintTeam(e.model,e.team);
         }
         e.fluid=null; e.animState=-1; WrapFluid(e); CacheRig(e);
@@ -3268,6 +3285,9 @@ public class BattleManager : MonoBehaviour
         e.gaitOffset=(float)rng.NextDouble()*0.7f; // 0..0.7 of the cycle
         e.gaitPhase=e.gaitOffset*Mathf.PI*2f;
         e.pathJitter=new Vector2(((float)rng.NextDouble()-0.5f)*0.2f,0f); // +-0.1 m lateral only
+        // Arabian horse v1 measured 0.91 m wide against the old model's 0.92 m, so the 0.8 m
+        // collision circle is unchanged: it is the same horse footprint as before (Kesho asked
+        // for it to be re-measured, and this is the measurement)
         e.radius=IsCavalry(def.kind)?0.8f:(def.kind=="knight"||def.kind=="shadowknight")?0.62f:0.5f;
         string modelName=Models.UnitModel(def.kind,CivOf(team));
         // v2.3 Adam: enemy cavalry came backwards — the old team==1 yaw of
@@ -3277,13 +3297,13 @@ public class BattleManager : MonoBehaviour
         var model=Models.Spawn(modelName,go.transform,Vector3.zero,0,innerScale);
         e.model=model; e.modelInnerScale=innerScale;
         if(model!=null){
-            e.anim=model.GetComponentInChildren<Animator>();
-            if(e.anim!=null){
-                var ctrl=Resources.Load<RuntimeAnimatorController>("Controllers/"+modelName);
-                if(ctrl!=null) e.anim.runtimeAnimatorController=ctrl;
-                e.anim.applyRootMotion=false;
-            }
-            e.uanim=UnitAnimator.Attach(e); // null when the model has no Animator/Avatar/controller: pivot animation stays
+            // a Mixamo character is fitted to its role's height and stood on the ground point
+            // (Kesho 2026-12-29); kit models keep the inner scale they were authored for
+            string mxRole=Models.MixamoRole(def.kind);
+            if(mxRole!=null&&Models.MixamoReady(mxRole))
+                e.modelInnerScale=Models.FitMixamo(model,go.transform,
+                    Models.MixamoHeight(mxRole)*innerScale);
+            AttachUnitAnimator(e,modelName,def.kind);
             AttachWeapon(model,def.kind);
             TintTeam(model,team);
             // v2.4: shadow-knight shield sphere REMOVED — on Adam's phone it
@@ -3292,7 +3312,9 @@ public class BattleManager : MonoBehaviour
         }
         AddTeamRing(e,0.78f,0.03f); // team disc 0.78 m (188341: 1.15 m discs overlapped at 1.22 m spacing = blue lump)
         WrapFluid(e);
-        if(IsCavalry(def.kind)) CacheCavalryRig(e); else CacheRig(e);
+        // the Arabian horse is driven by the pack's own clips and the rider is mounted on its
+        // chest bone; the old hand-built gait (CacheCavalryRig) is retired for cavalry
+        if(IsCavalry(def.kind)) CavalryHorse.Attach(e); else CacheRig(e);
         e.MakeBar(1.15f,2.05f);
         // evolution pips above the health bar; golden glow at max level
         for(int i=0;i<lvl;i++){
@@ -3362,7 +3384,9 @@ public class BattleManager : MonoBehaviour
         teamTintCache[key]=m;
         return m;
     }
-    void TintTeam(GameObject model,int team)
+    // public static since 2026-12-29: the cavalry's rider parts are mounted on the horse by
+    // CavalryHorse.cs and need the same team tint (and the same instancing) as the model
+    public static void TintTeam(GameObject model,int team)
     {
         // subtle team tint on a shared material set so blue vs red reads instantly
         foreach(var r in model.GetComponentsInChildren<Renderer>()){
@@ -3465,7 +3489,11 @@ public class BattleManager : MonoBehaviour
                 // A model with no Animator falls where it stands; a clip-driven one keeps its clip.
                 if(e.anim==null&&e.model!=null){
                     float df=Mathf.Clamp01(e.deathT/0.45f), ds=df*df;
-                    e.model.transform.localRotation=Quaternion.Slerp(e.model.transform.localRotation,Quaternion.Euler(78f,0,0),ds);
+                    // a horse drops onto its side, a soldier falls forward. The pack ships no
+                    // death clip, so this timed fall is the death for the Arabian (Kesho)
+                    bool horse=IsCavalry(e.kind);
+                    Vector3 to=horse?new Vector3(0f,0f,88f):new Vector3(78f,0f,0f);
+                    e.model.transform.localRotation=Quaternion.Slerp(e.model.transform.localRotation,Quaternion.Euler(to),ds);
                     var lp=e.model.transform.localPosition; lp.y=-0.12f*ds; e.model.transform.localPosition=lp;
                 }
                 if(e.deathT>1.4f && e.gameObject.activeSelf) e.gameObject.SetActive(false);

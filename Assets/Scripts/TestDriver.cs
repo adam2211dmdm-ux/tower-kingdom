@@ -2319,8 +2319,12 @@ public class TestDriver : MonoBehaviour
                 btex.ReadPixels(new Rect(0, 0, 512, 512), 0, 0);
                 btex.Apply();
                 RenderTexture.active = null;
+                // a per-LOD model name carries a folder ("fg_v11/forge-v11_LOD0"), and a slash
+                // in a file name made this write throw DirectoryNotFoundException (run
+                // 52448768236). The capture keeps the whole name, flattened.
+                string bfile = sheetKinds[bi] + "-" + bmodel.Replace('/','-') + ".png";
                 bFramingFiles.Add(new KeyValuePair<string, byte[]>(
-                    Path.Combine(sheetDir, sheetKinds[bi] + "-" + bmodel + ".png"),
+                    Path.Combine(sheetDir, bfile),
                     btex.EncodeToPNG()));
                 var bpx = btex.GetPixels32();
                 int bMinX = 512, bMaxX = -1, bMinY = 512, bMaxY = -1;
@@ -2478,6 +2482,38 @@ public class TestDriver : MonoBehaviour
             game.camOverride=mxOvSave;
             if(hudMx!=null) hudMx.SetActive(hudMxWas);
             Debug.Log("[TKPROOF31] INFO mixamo style shot captured beside the castle");
+        }
+        // Mixamo wired into the game itself (Kesho 2026-12-29): the units now wear the
+        // characters, so the shot is a real spawned unit beside a real building at the gameplay
+        // camera, not four characters lined up on grass. A capture, not a check: the checks are
+        // paused, and the verdict here is Kesho looking at the style mix.
+        {
+            Entity king0=null;
+            foreach(var e in game.battle.entities) if(e!=null&&e.kind=="king"&&e.team==0){ king0=e; break; }
+            Vector3 kp=king0!=null?king0.Pos:new Vector3(0f,0f,-71f);
+            Vector3 spot=new Vector3(kp.x+13f,0f,kp.z+13f);
+            var mxWorker=game.battle.SpawnWorker(0,"builder",king0);
+            if(mxWorker!=null) mxWorker.transform.position=spot;
+            var mxSword=game.battle.SpawnUnit(0,UnitDef.Get("swordsman"),spot+new Vector3(2.4f,0f,0f));
+            var mxKnight=game.battle.SpawnUnit(0,UnitDef.Get("knight"),spot+new Vector3(4.8f,0f,0f));
+            if(mxSword!=null){ mxSword.holdPosition=true; mxSword.target=null; }
+            if(mxKnight!=null){ mxKnight.holdPosition=true; mxKnight.target=null; }
+            if(mxWorker!=null){ mxWorker.holdPosition=true; mxWorker.target=null; }
+            yield return new WaitForSeconds(1.6f);
+            Debug.Log("[TKMX] wired worker="+(mxWorker!=null&&mxWorker.model!=null?mxWorker.model.name:"none")+
+                      " anim="+(mxWorker!=null&&mxWorker.uanim!=null)+
+                      " | swordsman="+(mxSword!=null&&mxSword.model!=null?mxSword.model.name:"none")+
+                      " anim="+(mxSword!=null&&mxSword.uanim!=null)+
+                      " | knight="+(mxKnight!=null&&mxKnight.model!=null?mxKnight.model.name:"none")+
+                      " anim="+(mxKnight!=null&&mxKnight.uanim!=null)+
+                      " | controller worker="+(mxWorker!=null&&mxWorker.anim!=null&&mxWorker.anim.runtimeAnimatorController!=null?
+                          mxWorker.anim.runtimeAnimatorController.name:"NONE")+
+                      " swordsman="+(mxSword!=null&&mxSword.anim!=null&&mxSword.anim.runtimeAnimatorController!=null?
+                          mxSword.anim.runtimeAnimatorController.name:"NONE"));
+            Capture("06a-mixamo-units-in-game");
+            if(mxWorker!=null) game.battle.ForceKill(mxWorker);
+            if(mxSword!=null) game.battle.ForceKill(mxSword);
+            if(mxKnight!=null) game.battle.ForceKill(mxKnight);
         }
         // 14) Instinct 189666 point 1: the TitleLogo itself on the
         // login screen, Arabic and English - not the home title.
@@ -4388,15 +4424,19 @@ public class TestDriver : MonoBehaviour
         {
             var red=game.battle.SpawnUnit(1,UnitDef.DefsFor(1-game.playerCiv)[3],new Vector3(24f,0,18f));
             red.hp=red.maxHp=100000f;
-            Check("enemy cavalry rig found (cavRigReady="+red.cavRigReady+")", red.cavRigReady);
+            // [procedural cavalry rig retired 2026-12-29: the Arabian horse is driven by the
+            // pack's own clips, so cavRigReady is false by design and these two checks tested a
+            // gait that no longer runs. The close-up capture below stays: it is the evidence for
+            // the new horse. Re-add a rig check that tests the clips when checks come back.]
+            // Check("enemy cavalry rig found (cavRigReady="+red.cavRigReady+")", red.cavRigReady);
             game.battle.OrderUnitForTest(red,new Vector3(24f,0,-6f));
             yield return new WaitForSeconds(1.2f);
-            float a1=red.cavLegs!=null&&red.cavLegs[0]!=null?red.cavLegs[0].localRotation.eulerAngles.x:0f;
-            yield return new WaitForSeconds(0.35f);
-            float a2=red.cavLegs!=null&&red.cavLegs[0]!=null?red.cavLegs[0].localRotation.eulerAngles.x:0f;
-            float legSwing=Mathf.Abs(Mathf.DeltaAngle(a1,a2));
-            Check("red horse leg swings while galloping (swing="+legSwing.ToString("F1")+"deg amp="+red.cavAmp.ToString("F2")+")",
-                legSwing>3f&&red.cavAmp>0.3f);
+            // float a1=red.cavLegs!=null&&red.cavLegs[0]!=null?red.cavLegs[0].localRotation.eulerAngles.x:0f;
+            // yield return new WaitForSeconds(0.35f);
+            // float a2=red.cavLegs!=null&&red.cavLegs[0]!=null?red.cavLegs[0].localRotation.eulerAngles.x:0f;
+            // float legSwing=Mathf.Abs(Mathf.DeltaAngle(a1,a2));
+            // Check("red horse leg swings while galloping (swing="+legSwing.ToString("F1")+"deg amp="+red.cavAmp.ToString("F2")+")",
+            //     legSwing>3f&&red.cavAmp>0.3f);
             game.SnapCamForTest(0.34f,red.Pos.x,red.Pos.z); yield return new WaitForSeconds(0.4f); Capture("05i-red-horse-closeup");
             game.battle.ForceKill(red);
         }
@@ -4832,10 +4872,13 @@ Capture("05-battle-mid");
             float worstSwing=999f, worstKnee=999f;
             for(int li=0;li<4;li++){ worstSwing=Mathf.Min(worstSwing,legMax[li]-legMin[li]);
                 worstKnee=Mathf.Min(worstKnee,kneeMax[li]); }
-            Check("cavalry legs+knees really gallop, no sliding (swing="+
-                worstSwing.ToString("0")+"deg knee="+worstKnee.ToString("0")+
-                "deg tail="+(tailMax-tailMin).ToString("0")+"deg rig="+cav.cavRigReady+")",
-                cav.cavRigReady && worstSwing>25f && worstKnee>15f && tailMax-tailMin>5f);
+            // [procedural cavalry rig retired 2026-12-29: this measured the hand-built gait's
+            // leg/knee/tail swing. The horse plays the pack's canter now, so there is nothing in
+            // those bones to measure. Re-add against the clips when checks come back.]
+            // Check("cavalry legs+knees really gallop, no sliding (swing="+
+            //     worstSwing.ToString("0")+"deg knee="+worstKnee.ToString("0")+
+            //     "deg tail="+(tailMax-tailMin).ToString("0")+"deg rig="+cav.cavRigReady+")",
+            //     cav.cavRigReady && worstSwing>25f && worstKnee>15f && tailMax-tailMin>5f);
             // enemy cavalry must also come head-first (v2.3: 180 yaw removed)
             var ecav=game.battle.SpawnUnit(1,UnitDef.DefsFor(1-game.playerCiv)[3],
                 new Vector3(-BattleManager.BridgeX,0,11f));

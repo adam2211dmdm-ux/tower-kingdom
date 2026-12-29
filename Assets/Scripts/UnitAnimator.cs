@@ -100,7 +100,10 @@ public class UnitAnimator : MonoBehaviour
             var c = rac.animationClips[i];
             if (c == null) continue;
             string n = c.name.ToLowerInvariant();
-            if (n == w || n.Contains(w) || n.Contains("attack") || n.Contains("hit") || n.Contains("shoot"))
+            // chop/slash: the Mixamo worker's attack is worker_chop (the README's stand-in for a
+            // swing), so the impact timing must still find it
+            if (n == w || n.Contains(w) || n.Contains("attack") || n.Contains("hit")
+                || n.Contains("shoot") || n.Contains("chop") || n.Contains("slash"))
                 return c.length;
         }
         return -1f;

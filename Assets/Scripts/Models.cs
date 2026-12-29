@@ -57,7 +57,9 @@ public static class Models
     {
         GameObject go;
         if (cache.TryGetValue(name,out go)) return go;
-        go = Resources.Load<GameObject>("Models/"+name);
+        // the Mixamo characters live at Resources/Characters/<name>, not under Models
+        go = name.StartsWith("Characters/") ? Resources.Load<GameObject>(name)
+                                            : Resources.Load<GameObject>("Models/"+name);
         // v2.8 Adam: no silent substitution. A name that cannot be resolved is
         // printed with what was wanted and what it got, every time, so a cliff
         // can never quietly become a boulder again. The fallback still runs, but
@@ -487,8 +489,78 @@ public static class Models
     }
     // original king seated on his throne, built in Blender for this game
     public static string King(int team){ return team==0 ? "king_blue" : "king_red"; }
+    // ---- Mixamo characters (Kesho 2026-12-29) -------------------------------------------
+    // The four imported characters, wired by the role mapping in
+    // Assets/Resources/Characters/Clips/README.md. A kind is only switched over when BOTH the
+    // character prefab and its role controller are in the build, so a failed import can never
+    // leave a T-posed unit on the field - the kit model stays instead and the log says why.
+    public static string MixamoRole(string kind)
+    {
+        switch(kind){
+            case "worker": case "builder": case "lumberjack": case "miner": case "hunter":
+                return "worker";
+            case "swordsman": return "soldier";
+            case "knight": return "paladin";      // the README: the Paladin is the heavy knight
+            case "shadowknight": return "brute";  // Warrok: the heavy melee body
+            default: return null;
+        }
+    }
+    public static string MixamoCharacter(string role)
+    {
+        switch(role){
+            case "worker":  return "Characters/Peasant_Man";
+            case "soldier": return "Characters/Castle_Guard_01";
+            case "paladin": return "Characters/Paladin_J_Nordstrom";
+            case "brute":   return "Characters/Warrok_W_Kurniawan";
+            default: return null;
+        }
+    }
+    // the heights the style shot judged them at, in metres
+    public static float MixamoHeight(string role)
+    {
+        switch(role){
+            case "worker":  return 1.65f;
+            case "soldier": return 1.80f;
+            case "paladin": return 1.95f;
+            case "brute":   return 2.70f;
+            default: return 1.80f;
+        }
+    }
+    public static bool MixamoReady(string role)
+    {
+        if(string.IsNullOrEmpty(role)) return false;
+        return Resources.Load<GameObject>(MixamoCharacter(role))!=null
+            && Resources.Load<RuntimeAnimatorController>("Controllers/mx_"+role)!=null;
+    }
+    static bool TryBounds(GameObject go,out Bounds b)
+    {
+        b=new Bounds(); bool has=false;
+        foreach(var r in go.GetComponentsInChildren<Renderer>(true)){
+            if(r==null||!r.enabled) continue;
+            if(!has){ b=r.bounds; has=true; } else b.Encapsulate(r.bounds);
+        }
+        return has;
+    }
+    // A Mixamo character arrives at its own authored size and pivot height. Measured at spawn
+    // and scaled to the role's target, then stood on the entity's ground point - the same way
+    // the style-shot proof scaled them. targetHeight already carries the level growth.
+    public static float FitMixamo(GameObject model,Transform owner,float targetHeight)
+    {
+        if(model==null||owner==null||targetHeight<=0.1f) return 1f;
+        Bounds b;
+        if(!TryBounds(model,out b)||b.size.y<0.01f) return 1f;
+        float k=targetHeight/b.size.y;
+        model.transform.localScale=Vector3.one*k;
+        if(!TryBounds(model,out b)) return k;
+        model.transform.localPosition+=new Vector3(0f,owner.position.y-b.min.y,0f);
+        return k;
+    }
     public static string UnitModel(string kind, int civ=0)
     {
+        // the human units are motion-captured now (Kesho 2026-12-29); the kit model stays
+        // whenever the character or its controller is missing from the build
+        string mxRole=MixamoRole(kind);
+        if(mxRole!=null&&MixamoReady(mxRole)) return MixamoCharacter(mxRole);
         // Light (civ 0) detailed units / Dark (civ 1) orc-goblin-undead-mage
         switch(kind){
             case "swordsman": return "light_swordsman";
@@ -502,14 +574,18 @@ public static class Models
                 return civ==1 ? "dark_worker" : "worker"; // v1.9 goblin worker
             case "octo": return "octo_warrior";
             case "spy": return "spy";
-            case "cavalry": return "cavalry_blue";
+            // Arabian horse v1 (2026-12-29, Grab3D, CC0, Kesho approved). One horse for both
+            // sides: the pack ships a horse only, so the game's own rider parts ride it
+            // (CavalryHorse.cs), and the team tint is what makes the two sides read apart.
+            // The old cavalry_blue/cavalry_dark files stay in Resources as the rider donors.
+            case "cavalry": return "hr_v1/arabian-horse-30k_LOD0";
             case "medic": return civ==1?"medic_team_dark":"medic_team";
             // catapult v2 (2026-12-28, Muse, Kesho approved). One FBX, authored in the blue team's
             // cloth; the red copy is the same mesh in its own folder with the blue-named cloth
             // files carrying the red art, so each side resolves its own colours with no code.
             case "catapult": return "ct_v2_blue/ct_v2";
             case "darkcatapult": return "ct_v2_red/ct_v2";
-            case "darkcavalry": return "cavalry_dark";
+            case "darkcavalry": return "hr_v1/arabian-horse-30k_LOD0";
             case "dragon": return civ==1 ? "dragon_skeletal" : "dragon_blue";
             default: return "light_swordsman";
         }
