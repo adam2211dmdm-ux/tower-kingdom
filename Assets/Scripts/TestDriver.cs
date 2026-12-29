@@ -3852,6 +3852,46 @@ public class TestDriver : MonoBehaviour
                               overX.ToString("+0.00;-0.00;0.00")+" m per side ("+mXm.ToString("F2")+
                               " model vs "+(mh.x*2f).ToString("F2")+" rect), Z "+
                               overZ.ToString("+0.00;-0.00;0.00")+" m per side");
+                    // Kesho's collision rule (2026-12-29): collision covers every part of the model
+                    // that stands more than 1 m above the ground; a deck or base under 1 m does not
+                    // drive collision. Measured here rather than assumed.
+                    float ruleX=0f, ruleZ=0f; string ruleDriver="nothing above 1 m";
+                    foreach(var r in mroot.GetComponentsInChildren<Renderer>(true)){
+                        if(r==null) continue;
+                        var rb=r.bounds;
+                        if(rb.max.y-mGround<=1.0f) continue;       // low deck / base: not collision
+                        float ex=Mathf.Max(Mathf.Abs(rb.max.x-mp.x),Mathf.Abs(rb.min.x-mp.x));
+                        float ez=Mathf.Max(Mathf.Abs(rb.max.z-mp.z),Mathf.Abs(rb.min.z-mp.z));
+                        if(ex>ruleX||ez>ruleZ) ruleDriver=r.gameObject.name;
+                        ruleX=Mathf.Max(ruleX,ex); ruleZ=Mathf.Max(ruleZ,ez);
+                    }
+                    Debug.Log("[TKMODEL] "+mk[mi]+" collision rule (parts above 1 m): X +-"+
+                              ruleX.ToString("F2")+" Z +-"+ruleZ.ToString("F2")+
+                              " m, widest "+ruleDriver+"; configured rect +-"+
+                              mh.x.ToString("F2")+" x +-"+mh.y.ToString("F2")+
+                              (Mathf.Abs(ruleX-mh.x)<0.15f?" - rule agrees with the configured rect":
+                               " - rule DISAGREES with the configured rect"));
+                    if(mk[mi]=="knighthall"){
+                        foreach(var r in mroot.GetComponentsInChildren<Renderer>(true)){
+                            if(r==null||r.gameObject.name.IndexOf("AtlasWood",System.StringComparison.OrdinalIgnoreCase)<0) continue;
+                            var rb=r.bounds;
+                            Debug.Log("[TKMODEL] knighthall AtlasWood: size "+
+                                      rb.size.x.ToString("F2")+"x"+rb.size.y.ToString("F2")+"x"+rb.size.z.ToString("F2")+
+                                      " m, bottom "+(rb.min.y-mGround).ToString("F2")+
+                                      " m, top "+(rb.max.y-mGround).ToString("F2")+" m above ground");
+                        }
+                        // the gap from the model's edge to the nearest road strip, in the ground plane
+                        float roadGap=9999f;
+                        foreach(var pr in Object.FindObjectsOfType<MeshRenderer>()){
+                            if(pr==null||pr.gameObject.name!="BasePath") continue;
+                            var pb3=pr.bounds;
+                            float dx=Mathf.Max(0f,Mathf.Max(pb3.min.x-mb.Value.max.x,mb.Value.min.x-pb3.max.x));
+                            float dz=Mathf.Max(0f,Mathf.Max(pb3.min.z-mb.Value.max.z,mb.Value.min.z-pb3.max.z));
+                            roadGap=Mathf.Min(roadGap,Mathf.Sqrt(dx*dx+dz*dz));
+                        }
+                        Debug.Log("[TKMODEL] knighthall nearest road strip gap="+roadGap.ToString("F2")+
+                                  " m from the model's own edge (BasePath segments)");
+                    }
                 }
                 // The goldmine still renders as a flat plate with its textures bound, so the next
                 // question is which object the plate IS and whether its UVs can show a texture at

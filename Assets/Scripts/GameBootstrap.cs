@@ -6596,7 +6596,11 @@ public class GameBootstrap : MonoBehaviour
             case "wall": return 3.4f; // Instinct 186578: merlon top; walk 2.30, parapet 2.80
             case "goldstore": case "goldmine": case "meatstore": return 6f;
             case "farm": case "fishery": case "hunterhut": case "sawmill": return 7.5f;
-            case "port": case "waterworks": case "archery": case "knighthall": return 8f; // port v2: 8.0 m building/crane (9.58 with smoke)
+            // Kesho 2026-12-29: the port stands at its own authored size. Its raw height below is
+            // the measured 9.38 m (21.71 m in game at the old 2.315x multiplier), so target = raw
+            // puts the scale at 1.0 and the multiplier stops being an opinion about the asset.
+            case "port": return 9.38f;
+            case "waterworks": case "archery": case "knighthall": return 8f;
             case "hospital": case "barracks": case "forge": return 9f;
             case "cookhouse": return 8.32f; // cookhouse v4, authored height: it stands at its own size
             case "princess": case "dragonroost": return 14f;
@@ -6622,7 +6626,7 @@ public class GameBootstrap : MonoBehaviour
             case "forge": return 9.02f;     // forge v7, authored in metres (build-v7.log DIMS: 13.01 x 14.59 x 9.02)
             case "cookhouse": return 8.32f;   // cookhouse v4, authored in metres
             case "hunterhut": return 4.1704f;
-            case "port": return 3.4556f;
+            case "port": return 9.38f;   // port v2, authored in metres: measured in game 21.71 m at the old 2.315x
             case "barracks": return 2.1205f;
             case "archery": return 2.0005f;
             case "knighthall": return 8.05f;    // knighthall v5, authored in metres: 8.05 to the flag finial
