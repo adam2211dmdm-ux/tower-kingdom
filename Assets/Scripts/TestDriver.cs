@@ -6068,6 +6068,58 @@ Capture("05-battle-mid");
                 else Debug.Log("[TKCT] no throw arm found on the blue catapult");
                 game.camOverride = false;
             }
+            // ===== effects audit (Kesho, 2026-12-29): every effect spawned once in front of the
+            // camera, with a number that says whether its cards carry a texture and how big they
+            // are in the world, so "it draws" is a measurement and not a nod =====
+            {
+                Vector3 fxAt = new Vector3(-6f, 0f, -40f);
+                game.SnapCamForTest(0.5f, 0f, -40f);
+                yield return new WaitForSeconds(0.3f);
+
+                ArrowHitFx.ResetCounters();
+                var ah = ArrowHitFx.Spawn(fxAt, 20f);
+                yield return new WaitForSeconds(0.12f);
+                string dustSize = "none", allSize = "none";
+                if (ah != null)
+                {
+                    var db = ah.ClassBounds(true);
+                    var ab = ah.ClassBounds(false);
+                    dustSize = db.size.x.ToString("0.00") + "x" + db.size.y.ToString("0.00") + "x" + db.size.z.ToString("0.00");
+                    allSize = ab.size.x.ToString("0.00") + "x" + ab.size.y.ToString("0.00") + "x" + ab.size.z.ToString("0.00");
+                }
+                Debug.Log("[TKFXAUDIT] arrow-hit spawned=" + (ah != null) + " parts=" + (ah != null ? ah.PartCount : 0) +
+                          " dustCards=" + (ah != null ? ah.DustCount : 0) + " clumps=" + (ah != null ? ah.ClumpCount : 0) +
+                          " dustBounds=" + dustSize + " allBounds=" + allSize + " camDist=20");
+                Capture("21-fx-arrowhit");
+
+                BuildingDemolitionFx.ResetCounters();
+                var dm = BuildingDemolitionFx.Spawn(new Vector3(6f, 0f, -40f), 20f, 4f);
+                yield return new WaitForSeconds(0.25f);
+                Debug.Log("[TKFXAUDIT] demolition spawned=" + (dm != null) +
+                          " cardsMissingTexture=" + BuildingDemolitionFx.CardsMissingTexture +
+                          " partsLod0=" + BuildingDemolitionFx.PartsLod0);
+                Capture("21-fx-demolition");
+
+                game.battle.InkBurst(new Vector3(-2f, 0f, -42f));
+                yield return new WaitForSeconds(0.15f);
+                Capture("21-fx-ink");
+
+                game.battle.CatapultImpact(new Vector3(2f, 0f, -42f), 40f);
+                yield return new WaitForSeconds(0.15f);
+                Capture("21-fx-catapult-impact");
+
+                // the three authored ground effects, side by side at the play camera (Echo's pack,
+                // approved 2026-12-29): walk dust, hoof dust, ground strike
+                var gWalk = GroundFx.Play("walk_dust", new Vector3(-6f, 0f, -38f), 1f, 0.50f);
+                var gHoof = GroundFx.Play("hoof_dust", new Vector3(0f, 0f, -38f), 1f, 0.40f);
+                var gStrike = GroundFx.Play("ground_strike", new Vector3(6f, 0f, -38f), 1f, 0.50f);
+                yield return new WaitForSeconds(0.16f);
+                Debug.Log("[TKFXAUDIT] ground-fx walk=" + (gWalk != null) + " hoof=" + (gHoof != null) +
+                          " strike=" + (gStrike != null) + " (authored models, gameplay camera)");
+                Capture("21-fx-grounddust");
+                yield return new WaitForSeconds(0.5f);
+                game.camOverride = false;
+            }
             // ===== building scale (field pass, Kesho, 2026-12-29) =====
             // The game does NOT normalise a model to its target height: Models.Spawn sets
             // localScale = one * (target / raw) (Models.cs:194, GameBootstrap.cs:6733), where raw is

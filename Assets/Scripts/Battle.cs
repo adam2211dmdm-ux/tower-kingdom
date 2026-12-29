@@ -953,7 +953,11 @@ public class BattleManager : MonoBehaviour
         var bowMark=new GameObject("BowMarker"); bowMark.transform.SetParent(go.transform,false);
         bowMark.transform.localPosition=new Vector3(0,1f,2.4f); // model bow is +Z (Blender -Y)
         // detailed Blender war ship (v1.8): Light blue sails / Dark purple sails
-        var fbx=Models.Spawn(CivOf(team)==1?"ship_purple":"ship_blue",go.transform,Vector3.zero,0f,0.85f); // v2.2 bow forward (was stern-first)
+        // the dark ship is ship_red (Kesho, 2026-12-29): same geometry as the purple one (54,196
+        // tris, 51,003 verts, same bbox), red #FF3333 cloth and paint, no textures at all - the
+        // whole ship is flat materials, which is how it was always authored. The purple file stays
+        // on disk until a run proves the red one, then it can go.
+        var fbx=Models.Spawn(CivOf(team)==1?"ship_red":"ship_blue",go.transform,Vector3.zero,0f,0.85f); // v2.2 bow forward (was stern-first)
         if(fbx!=null){
             fbx.name="ShipModel";
             e.model=fbx; e.modelBaseScale=0.85f; e.BarWidth=1.8f; e.MakeBar(1.8f,4.6f);
@@ -3496,6 +3500,7 @@ public class BattleManager : MonoBehaviour
                 e.idle=model.GetComponentInChildren<BuildingIdle>(true);
             }
             AttachWeapon(model,def.kind);
+            GroundDust.Attach(e);   // dust under the feet or hooves while it moves (Kesho, 2026-12-29)
             if(mxRole!=null) MixamoWeapons.Dress(model,def.kind); // the swordsman's sword and shield
             TintTeam(model,team,def.kind);
             if(def.kind=="darkcatapult") RedSheetsForDark(model);
@@ -5439,6 +5444,9 @@ public class BattleManager : MonoBehaviour
     public void Damage(Entity t,float dmg,int fromTeam,string fromKind="",Entity attacker=null)
     {
         if(t!=null&&t.kind=="octo"&&t.Alive) InkBurst(t.Pos);   // ink on every hit (Kesho, 2026-12-29)
+        // ground dust where the hit lands (Kesho, 2026-12-29): a siege hit throws a real cloud, a
+        // blade throws a small one. The pool caps itself, so a crowded fight recycles rather than grows.
+        if(t!=null) GroundDust.Puff(t.transform.position, (fromKind=="catapult"||fromKind=="darkcatapult")?1f:0.35f);
         DamageCore(t,dmg,fromTeam,fromKind,attacker);
     }
     void DamageCore(Entity t,float dmg,int fromTeam,string fromKind="",Entity attacker=null)

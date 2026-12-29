@@ -1145,6 +1145,9 @@ Add("bn.bldg_attacked","مبنى تحت الهجوم","A building is under attac
         Add("ui.restart","إعادة المعركة","Restart the battle");
         Add("ui.home","الرئيسية","Home");
         Add("credits.title","الكريدتس","Credits");
+        Add("upd.title","فيه تحديث للعبة","Update available");
+        Add("upd.now","حدّث دلوقتي","Update now");
+        Add("upd.later","بعدين","Later");
         Add("credits.sound","أصوات مرخصة CC BY 3.0","Sounds licensed CC BY 3.0");
         Add("shop.title","المتجر","Shop");
         Add("shop.body","صناديق وذهب وجواهر قريباً\nالعب واكسب الكؤوس دلوقتي","Chests, gold and gems soon\nPlay and win cups now");

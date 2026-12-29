@@ -70,7 +70,7 @@ public class GameBootstrap : MonoBehaviour
     public int playerCiv = 0;
     public Transform UiRoot { get { return canvas != null ? canvas.transform : null; } }
     public string PlayerName { get { return PlayerPrefs.GetString("playerName",Loc.T("player.default")); } }
-    Text profileNameText; GameObject loginScreen, loadingScreen; InputField nameInput; Image loadBarFill; Text loadTip; Text loadPct;
+    Text profileNameText; GameObject loginScreen, loadingScreen; InputField nameInput; Image loadBarFill; Image loadingArt; Text loadTip; Text loadPct;
     public int arenaIndex = 0;
     Text modeText, resourceText, armyTotalText; Text[] resTexts=new Text[10];
     Image[] resIcons=new Image[10]; // parallel to resTexts; supply slot stays null (word header)
@@ -432,6 +432,9 @@ public class GameBootstrap : MonoBehaviour
         // last, so a tier the player saved wins over the device optimisation above
         Safe("settings", TKSettings.ApplyAll);
         Safe("buildmap", LogBuildingMap);
+        // the update check runs after the UI exists and never blocks the boot: it lands a few
+        // seconds later, and a forced update covers the screen when it does
+        Safe("update", ()=>StartCoroutine(UpdateFlow()));
     }
 
     void SetupScene()
@@ -1136,8 +1139,22 @@ public class GameBootstrap : MonoBehaviour
         }
     }
 
+    // unchanged entry point for every caller that needs the arena built before it continues
     public void BuildArena(BattleManager bm)
     {
+        var e=BuildArenaCo(bm,null);
+        while(e.MoveNext()){ }
+    }
+
+    // The arena build, as a coroutine so the loading screen can move while it runs (Kesho,
+    // 2026-12-29: the whole thing - terrain, albedo, every building, the scenery and Models.AuditAll
+    // - used to happen in ONE frame in the middle of the bar, and the screen froze there). The
+    // synchronous BuildArena below is kept exactly as it was for every existing caller: it runs this
+    // to completion and returns, so nothing else in the game changes shape.
+    public System.Collections.IEnumerator BuildArenaCo(BattleManager bm, System.Action<float> progress)
+    {
+        if(progress!=null) progress(0.05f);
+        yield return null;
         BattleManager.TenBaseActive=bm!=null&&bm.IsTenBase; // menu backdrop (bm==null) is always the 1v1 river map
         minimapBase=null; // backdrop bake follows the mode (river/plots differ)
         DecorBlockedCount=0;
@@ -1189,7 +1206,7 @@ public class GameBootstrap : MonoBehaviour
                 AddStructure(bm,team,"king",new Vector3(0,0,s*(46f+bs)),rot,1f,BattleManager.KingBaseHp,BattleManager.KingBaseDmg,BattleManager.KingBaseRate,BattleManager.KingBaseRange,15f);
             }
             Debug.Log("[TKGRIDLITE] lite arena built (flat ground + river + 2 kings); terrain/albedo/AuditAll/decor skipped, UI proof only");
-            return;
+            yield break;
         }
 
         // one sculpted ground mesh: river carved across the middle, the mesh's own baked bridges
@@ -1205,6 +1222,8 @@ public class GameBootstrap : MonoBehaviour
         string terrainName=tenBase&&Resources.Load<GameObject>("Models/terrain_tenbase")!=null?"terrain_tenbase":"terrain";
         string bakedName=tenBase&&Resources.Load<Texture2D>("Textures/terrain_albedo_tenbase")!=null?"Textures/terrain_albedo_tenbase":"Textures/terrain_albedo";
         if(tenBase) Debug.Log("[TKTERRAIN] ten-base terrain variant: model="+terrainName+" albedo="+bakedName+(terrainName=="terrain"?" (variant not installed yet, shared fallback)":""));
+        if(progress!=null) progress(0.20f);
+        yield return null;
         var terrain = Models.Spawn(terrainName,world,new Vector3(0,-0.12f,0),0f,1f);
         if(terrain!=null){
             // v3.9.2 Muse/Adam: THE LAND IS NOT STRETCHED ANY MORE. The old asset was authored
@@ -1315,6 +1334,8 @@ public class GameBootstrap : MonoBehaviour
             ground.GetComponent<MeshRenderer>().material=TerrainMat(baked);
             Destroy(ground.GetComponent<Collider>());
         }
+        if(progress!=null) progress(0.45f);
+        yield return null;
         // SEA all around the island map: animated waves + foam shoreline
         BuildSea();
         if(bm==null||!bm.IsTenBase) BuildWideRiver(); // #3 no river water/banks/bridges in 5v5 (carved terrain channel = mesh regen, RAM gate)
@@ -1347,6 +1368,8 @@ public class GameBootstrap : MonoBehaviour
         // 1.15 scale it hung over the playfield as brown blobs. Replaced with a
         // real procedural wall outside the bounds. The scenery rocks below are
         // untouched and keep their own models and scales.
+        if(progress!=null) progress(0.60f);
+        yield return null;
         Models.AuditAll(); // v2.8: every model name resolved and logged before play
         BuildCliffWalls();
         var crng=new System.Random(555);
@@ -1492,6 +1515,8 @@ public class GameBootstrap : MonoBehaviour
             flag.transform.localScale=new Vector3(2.3f,1.15f,0.08f);
             flag.GetComponent<MeshRenderer>().material=Mat(new Color(0.85f,0.62f,0.14f));
         }
+        if(progress!=null) progress(0.78f);
+        yield return null;
         BuildForest(theme);
         BuildBasePaths(); // inhabited-base paths (186439#3)
 
@@ -1573,6 +1598,7 @@ public class GameBootstrap : MonoBehaviour
             Debug.Log("[TKWALL] backdrop perimeter kept="+kept+" skipped="+skipped+
                       " buildings="+BackdropBuildings.Count+" firstSkipped="+firstSkip);
         }
+        if(progress!=null) progress(1f);
     }
 
     // ---------- forest, grass, secrets ----------
@@ -3060,6 +3086,53 @@ public class GameBootstrap : MonoBehaviour
         resultScreen=BuildResult();
     }
 
+    // ---- update popup (Kesho, 2026-12-29) ----
+    // Sits above every screen on the same canvas and is built lazily. A forced update has no
+    // close path at all: the dim panel swallows taps, there is no back button, and the only
+    // action opens the store page. An optional one has "later".
+    GameObject updatePopup; bool updateForced;
+    GameObject BuildUpdatePopup()
+    {
+        var root=ScreenRoot("UpdatePopup");
+        var dim=UiFactory.FullPanel(root.transform,"UpdateDim",new Color(2f/255f,4f/255f,10f/255f,0.88f));
+        dim.raycastTarget=true;                       // swallow every tap behind it
+        var panel=UiFactory.PanelImg(root.transform,"UpdatePanel",new Vector2(.5f,.5f),Vector2.zero,new Vector2(1080,520),UiFactory.Panel);
+        UiFactory.Label(panel.transform,Loc.T("upd.title"),46,UiFactory.Gold,new Vector2(.5f,1),new Vector2(0,-70),new Vector2(1000,64));
+        var body=UiFactory.Label(panel.transform,"",28,Color.white,new Vector2(.5f,.5f),new Vector2(0,20),new Vector2(980,300));
+        body.name="UpdateBody";
+        var later=UiFactory.MakeButton(panel.transform,Loc.T("upd.later"),30,Color.white,UiFactory.Navy,
+            new Vector2(.5f,0),new Vector2(-190,72),new Vector2(320,96),()=>{ HideUpdatePopup(); });
+        later.name="UpdateLater";
+        UiFactory.MakeButton(panel.transform,Loc.T("upd.now"),30,UiFactory.Gold,UiFactory.Navy,
+            new Vector2(.5f,0),new Vector2(190,72),new Vector2(320,96),()=>{ Application.OpenURL(UpdateCheck.StoreUrl); });
+        root.SetActive(false);
+        return root;
+    }
+    public void ShowUpdatePopup(bool force)
+    {
+        if(updatePopup==null) updatePopup=BuildUpdatePopup();
+        updateForced=force;
+        var body=updatePopup.transform.Find("UpdatePanel/UpdateBody");
+        var txt=body!=null?body.GetComponent<Text>():null;
+        if(txt!=null) UiFactory.SetText(txt, Loc.Lang==Loc.Ar && !string.IsNullOrEmpty(UpdateCheck.MessageAr)
+            ? UpdateCheck.MessageAr : UpdateCheck.MessageEn);
+        var later=updatePopup.transform.Find("UpdatePanel/UpdateLater");
+        if(later!=null) later.gameObject.SetActive(!force);   // forced: no way past it
+        updatePopup.SetActive(true);
+        updatePopup.transform.SetAsLastSibling();
+        Debug.Log("[TKUPDATE] popup shown forced="+force);
+    }
+    public void HideUpdatePopup()
+    {
+        if(updatePopup!=null) updatePopup.SetActive(false);
+        Debug.Log("[TKUPDATE] popup dismissed (forced="+updateForced+")");
+    }
+    System.Collections.IEnumerator UpdateFlow()
+    {
+        yield return UpdateCheck.Fetch();
+        if(UpdateCheck.ForcePending || UpdateCheck.UpdatePending) ShowUpdatePopup(UpdateCheck.ForcePending);
+    }
+
     GameObject ScreenRoot(string name)
     {
         var rt=UiFactory.Rect(canvas.transform,name,Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero);
@@ -3998,6 +4071,7 @@ public class GameBootstrap : MonoBehaviour
         var root=ScreenRoot("Loading");
         var artRt=UiFactory.Rect(root.transform,"LoadingArt",Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero);
         var artImg=artRt.gameObject.AddComponent<Image>();
+        loadingArt=artImg;
         var artTex=Resources.Load<Texture2D>("Textures/loading_art");
         if(artTex!=null) artImg.sprite=Sprite.Create(artTex,new Rect(0,0,artTex.width,artTex.height),new Vector2(.5f,.5f),100f);
         artImg.raycastTarget=false;
@@ -4023,18 +4097,38 @@ public class GameBootstrap : MonoBehaviour
     {
         ShowScreen("loading");
         string[] tips={Loc.T("load.preparing"),Loc.T("load.tip2"),Loc.T("load.tip3"),Loc.T("load.tip4"),Loc.T("load.tip5")};
-        for(int i=0;i<tips.Length;i++){
-            if(loadTip!=null) UiFactory.SetText(loadTip,tips[i]);
-            float from=i/(float)tips.Length, to=(i+1)/(float)tips.Length, t=0f;
-            while(t<0.45f){ t+=Time.deltaTime;
-                float f=Mathf.Clamp01(Mathf.Lerp(from,to,t/0.45f)); // clamped inside the bar
-                if(loadBarFill!=null) loadBarFill.rectTransform.sizeDelta=new Vector2(1088f*f,42);
-                if(loadPct!=null) UiFactory.SetText(loadPct,Mathf.RoundToInt(f*100)+"%");
-                yield return null; }
-            if(i==1) BuildArena(null);
+        if(loadTip!=null) UiFactory.SetText(loadTip,tips[0]);
+        // one tick of the baked art, then the real arena: the art is a still, and a still cannot
+        // show a game being built (Kesho, 2026-12-29)
+        yield return null;
+        if(loadingArt!=null) loadingArt.gameObject.SetActive(false);
+        camOverride=true;
+        camOverrideLook=new Vector3(0f,6f,-66f);        // the player's castle
+        camOverridePos=OrbitPoint(0f);
+        float p=0f; int tipShown=0; float orbit=0f;
+        var build=BuildArenaCo(null, f=>p=f);
+        while(build.MoveNext()){
+            // the camera circles the castle slowly while the arena goes up behind it
+            orbit+=Time.unscaledDeltaTime*9f;
+            camOverridePos=OrbitPoint(orbit);
+            float f2=Mathf.Clamp01(p);
+            if(loadBarFill!=null) loadBarFill.rectTransform.sizeDelta=new Vector2(1088f*f2,42);
+            if(loadPct!=null) UiFactory.SetText(loadPct,Mathf.RoundToInt(f2*100)+"%");
+            int tip=Mathf.Clamp(Mathf.FloorToInt(f2*tips.Length),0,tips.Length-1);
+            if(tip!=tipShown){ tipShown=tip; if(loadTip!=null) UiFactory.SetText(loadTip,tips[tip]); }
+            yield return null;
         }
+        // the bar reaches 100% because the arena is built, not because 2.25 s went by
+        if(loadBarFill!=null) loadBarFill.rectTransform.sizeDelta=new Vector2(1088f,42);
+        if(loadPct!=null) UiFactory.SetText(loadPct,"100%");
+        camOverride=false;
         RefreshCivUi();
         ShowScreen(next);
+    }
+    Vector3 OrbitPoint(float deg)
+    {
+        float a=deg*Mathf.Deg2Rad, r=42f;
+        return new Vector3(Mathf.Sin(a)*r, 24f, -66f+Mathf.Cos(a)*r);
     }
 
     GameObject BuildCivSelect()

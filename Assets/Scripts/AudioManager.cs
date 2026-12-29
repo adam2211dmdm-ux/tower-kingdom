@@ -252,6 +252,9 @@ public static class AudioManager
             case "waterworks": id = "bld_tank_fill"; break; // loop row, played once here, not looped
             case "hospital": case "farm": case "fishery":
             case "hunterhut": case "meatstore": case "dragonroost":
+            // the four the audio fill covered (Kesho, 2026-12-29): before this they fell through to
+            // `return false` and the tap was silent even though the building was tappable
+            case "bowworkshop": case "cookhouse": case "princess": case "wall":
                 id = "bld_" + kind + "_tap"; break;
             default: return false;
         }

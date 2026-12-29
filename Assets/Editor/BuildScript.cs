@@ -54,6 +54,16 @@ public static class BuildScript
     public static void Prepare()
     {
         RequireTkFonts();
+        // The update check compares a constant with the store's number, so the constant has to be
+        // this APK's own versionCode. Logged on every build: a mismatch is one line in the run log
+        // instead of a popup that never fires on a phone (Kesho, 2026-12-29).
+        if (UpdateCheck.VersionCode != PlayerSettings.Android.bundleVersionCode)
+            Debug.LogError("[TKVER] UpdateCheck.VersionCode=" + UpdateCheck.VersionCode +
+                           " but PlayerSettings.Android.bundleVersionCode=" +
+                           PlayerSettings.Android.bundleVersionCode +
+                           " - the update check would compare the wrong number");
+        else
+            Debug.Log("[TKVER] versionCode " + UpdateCheck.VersionCode + " matches the player settings");
         ConfigureImporters();
         CreateAnimators();
         CreatePivotAnimators();
