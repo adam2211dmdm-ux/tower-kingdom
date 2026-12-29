@@ -2692,6 +2692,31 @@ public class TestDriver : MonoBehaviour
             }
             game.camOverride=false;
         }
+        // ===== the port, eight yaws (Kesho, 2026-12-29) =====
+        // The port cannot simply be turned half round: its jetty crosses the shore into the water,
+        // and a port whose pier stands on land is wrong. So every yaw is photographed from the same
+        // gameplay camera at the sea edge and the cleanest one - jetty over the water, harbour
+        // mouth and crane readable - is the one the port keeps.
+        {
+            Vector3 portAt=new Vector3(14f,0f,-(BattleManager.MapHalfZ-3f));
+            var pb=game.PlaceBuilding(0,"port",portAt);
+            if(pb!=null){
+                yield return null;
+                if(pb.buildSite!=null){ pb.buildSite.Close(); pb.buildSite=null; }
+                pb.constructT=0f; pb.hp=pb.maxHp;
+                yield return new WaitForSeconds(0.5f);
+                float[] ang={0f,45f,90f,135f,180f,225f,270f,315f};
+                for(int a=0;a<ang.Length;a++){
+                    if(pb.model!=null) pb.model.transform.localRotation=Quaternion.Euler(0f,ang[a],0f);
+                    game.SnapCamForTest(1.0f,pb.Pos.x,pb.Pos.z);
+                    yield return new WaitForSeconds(0.25f);
+                    Debug.Log("[TKYAW] port yaw="+ang[a].ToString("F0")+" model="+
+                              (pb.model!=null?pb.model.name:"none"));
+                    Capture("09-port-yaw-"+((int)ang[a]));
+                }
+                game.battle.RemoveEntityForTest(pb);
+            }
+        }
         // ===== demolition + unit death (Echo, approved 191718) =====
         // Both through the game's own path, not a direct spawn: a building that is destroyed and a
         // soldier that dies, killed with the same ForceKill the rest of this harness uses, so the
