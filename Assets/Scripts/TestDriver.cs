@@ -3845,6 +3845,13 @@ public class TestDriver : MonoBehaviour
                     Debug.Log("[TKMODEL] "+mk[mi]+" highest object: "+topName+" reaches y="+topY.ToString("F2")+
                               " ("+(topY-me.transform.position.y).ToString("F2")+" m above the entity, "+
                               (topY-mGround).ToString("F2")+" m above ground)");
+                    // how far the MODEL sticks out past the rect the game collides and paths with
+                    var mh=GameBootstrap.BuildingHalfExtents(mk[mi],0);
+                    float overX=mXm*0.5f-mh.x, overZ=mZm*0.5f-mh.y;
+                    Debug.Log("[TKMODEL] "+mk[mi]+" overhang past its own footprint rect: X "+
+                              overX.ToString("+0.00;-0.00;0.00")+" m per side ("+mXm.ToString("F2")+
+                              " model vs "+(mh.x*2f).ToString("F2")+" rect), Z "+
+                              overZ.ToString("+0.00;-0.00;0.00")+" m per side");
                 }
                 // The goldmine still renders as a flat plate with its textures bound, so the next
                 // question is which object the plate IS and whether its UVs can show a texture at
@@ -3901,14 +3908,27 @@ public class TestDriver : MonoBehaviour
                 }
                 float mSize=Mathf.Max(mXm,Mathf.Max(mHm,mZm));
                 float mDist=Mathf.Max(6f,mSize*1.15f+2f);
+                // The forge's front - fire mouth, anvil, banner - faces away from a fixed world
+                // direction, and run 32 photographed its back and read as a cottage. Every
+                // building is now shot from its own facing AND from the opposite side, and each
+                // capture says which side it is (Kesho, 2026-12-29).
+                Vector3 mFwd=me.transform.forward; mFwd.y=0f;
+                if(mFwd.sqrMagnitude<0.01f) mFwd=Vector3.forward;
+                mFwd.Normalize();
                 Vector3 mLook;
                 game.camOverride=true;
-                game.camOverridePos=ClearCamSpot(mp,new Vector3(0.3f,0f,-0.95f),mDist,mDist*0.42f,out mLook);
+                game.camOverridePos=ClearCamSpot(mp,mFwd,mDist,mDist*0.42f,out mLook);
                 game.camOverrideLook=mLook;
                 yield return new WaitForSeconds(0.4f);
-                Debug.Log("[TKMODEL] "+mk[mi]+" closeup at "+mDist.ToString("F1")+" m for a "+
-                          mSize.ToString("F1")+" m subject");
+                Debug.Log("[TKMODEL] "+mk[mi]+" closeup FRONT at "+mDist.ToString("F1")+" m for a "+
+                          mSize.ToString("F1")+" m subject, facing "+
+                          mFwd.x.ToString("F2")+","+mFwd.z.ToString("F2"));
                 Capture("tk32-"+mk[mi]+"-closeup");
+                game.camOverridePos=ClearCamSpot(mp,-mFwd,mDist,mDist*0.42f,out mLook);
+                game.camOverrideLook=mLook;
+                yield return new WaitForSeconds(0.4f);
+                Debug.Log("[TKMODEL] "+mk[mi]+" closeup BACK at "+mDist.ToString("F1")+" m");
+                Capture("tk32-"+mk[mi]+"-closeup-back");
                 if(hudM!=null) hudM.SetActive(hudMWas);
                 game.camOverride=false;
                 game.SnapCamForTest(1.0f,mp.x,mp.z);
