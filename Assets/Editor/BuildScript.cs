@@ -189,6 +189,30 @@ public static class BuildScript
             nrmCount++;
         }
         if (nrmCount > 0) UnityEngine.Debug.Log("NORMALS: " + nrmCount + " texture(s) imported as normal maps");
+        // The approved Mixamo bodies and the shared clips (Kesho via main, 2026-12-29) live under
+        // Characters/, which this importer never walked, so they would arrive with defaults: no
+        // Humanoid avatar (and then no retargeting of the shared clips), materials not searched
+        // for, and the textures sitting beside them ignored - which reads as a white model.
+        foreach (var guid in AssetDatabase.FindAssets("t:Model", new[]{"Assets/Resources/Characters"}))
+        {
+            string cpath = AssetDatabase.GUIDToAssetPath(guid);
+            bool body = cpath.EndsWith("_Tpose.fbx");
+            bool clip = cpath.Contains("/Anim9/");
+            if (!body && !clip) continue;
+            var cimp = AssetImporter.GetAtPath(cpath) as ModelImporter;
+            if (cimp == null) continue;
+            cimp.materialImportMode = ModelImporterMaterialImportMode.ImportStandard;
+            cimp.materialLocation = ModelImporterMaterialLocation.External;
+            cimp.materialSearch = ModelImporterMaterialSearch.RecursiveUp;
+            cimp.animationType = ModelImporterAnimationType.Humanoid;
+            cimp.avatarSetup = body ? ModelImporterAvatarSetup.CreateFromThisModel
+                                    : ModelImporterAvatarSetup.NoAvatar;
+            cimp.importAnimation = clip;
+            cimp.importCameras = false;
+            cimp.importLights = false;
+            cimp.SaveAndReimport();
+        }
+        UnityEngine.Debug.Log("CHARACTERS: bodies and shared clips configured");
         AssetDatabase.Refresh();
     }
 

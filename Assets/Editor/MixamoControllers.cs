@@ -57,6 +57,7 @@ public static class MixamoControllers
         foreach (var r in Roles) Create(r);
         CreateHorse();
         CreateBeast();
+        CreateShared();
         AssetDatabase.SaveAssets();
         Debug.Log("[TKMX] controllers done");
     }
@@ -102,6 +103,73 @@ public static class MixamoControllers
         var names = new List<string>();
         foreach (var c in clips) names.Add(c.name);
         Debug.Log("[TKMX] " + HorseCtrl + " -> " + string.Join(", ", names.ToArray()));
+    }
+
+    // The nine shared clips (Kesho via main, 2026-12-29): one Humanoid clip set retargeted onto
+    // every approved body, so each role's controller is built from the same files and only the
+    // attack differs. A body and a clip retarget through the avatar, not through the file, which is
+    // why the clip import is Humanoid with no avatar of its own.
+    const string SharedDir = "Assets/Resources/Characters/Anim9/";
+
+    static void CreateShared()
+    {
+        var roles = new[]{
+            new[]{ "soldier",     "attack_sword" },   // swordsman, light
+            new[]{ "knight",      "attack_sword" },   // Knight_D_Pelegrini
+            new[]{ "hero",        "attack_sword" },   // the Paladin
+            new[]{ "brute",       "attack_sword" },   // Heraklios, the dark shadow knight
+            new[]{ "demon",       "attack_sword" },   // the dark hero
+            new[]{ "archer",      "shoot_arrow" },    // Erika
+            new[]{ "magicarcher", "cast_spell" },     // Nightshade
+            new[]{ "firemage",    "cast_spell" },     // Nightshade
+            new[]{ "worker",      "attack" },         // Peasant_Man
+            new[]{ "medic",       "attack" },
+        };
+        foreach (var r in roles) CreateFromShared(r[0], r[1]);
+    }
+
+    static AnimationClip SharedClip(string file)
+    {
+        string path = SharedDir + file + ".fbx";
+        if (!File.Exists(path)) return null;
+        foreach (var o in AssetDatabase.LoadAllAssetsAtPath(path))
+        {
+            var c = o as AnimationClip;
+            if (c != null && !c.name.StartsWith("__preview")) return c;
+        }
+        return null;
+    }
+
+    static void CreateFromShared(string role, string attackFile)
+    {
+        string ctrlPath = CtrlDir + "mx_" + role + ".controller";
+        var map = new[]{
+            new[]{ "Idle", "idle" }, new[]{ "Walk", "walk" }, new[]{ "Run", "run" },
+            new[]{ "Attack", attackFile }, new[]{ "Die", "death" }, new[]{ "Hit", "hit" },
+        };
+        var clips = new List<AnimationClip>();
+        var states = new List<string>();
+        var names = new List<string>();
+        foreach (var m in map)
+        {
+            var c = SharedClip(m[1]);
+            if (c == null) { Debug.LogWarning("[TKMX] " + role + ": no clip " + m[1] + " - that state is left out"); continue; }
+            clips.Add(c); states.Add(m[0]); names.Add(m[0] + "<-" + m[1]);
+        }
+        if (clips.Count == 0) { Debug.LogWarning("[TKMX] " + role + ": no shared clips at all, no controller"); return; }
+        if (File.Exists(ctrlPath)) AssetDatabase.DeleteAsset(ctrlPath);
+        var ctrl = AnimatorController.CreateAnimatorControllerAtPath(ctrlPath);
+        var sm = ctrl.layers[0].stateMachine;
+        AnimatorState idle = null;
+        for (int i = 0; i < clips.Count; i++)
+        {
+            var st = sm.AddState(states[i]);
+            st.motion = clips[i];
+            if (states[i] == "Idle") idle = st;
+        }
+        if (idle != null) sm.defaultState = idle;
+        EditorUtility.SetDirty(ctrl);
+        Debug.Log("[TKMX] " + ctrlPath + " -> " + string.Join(", ", names.ToArray()));
     }
 
     // The dark beast (2026-12-29, Kesho approved): Warrok ships its six takes in one file, so it

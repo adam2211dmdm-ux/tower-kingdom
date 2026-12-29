@@ -821,8 +821,9 @@ public static class Models
             case "worker": case "builder": case "lumberjack": case "miner": case "hunter":
                 return "worker";
             case "swordsman": return "soldier";
-            case "knight": return "paladin";      // the README: the Paladin is the heavy knight
-            case "shadowknight": return "brute";  // Warrok: the heavy melee body
+            // Kesho via main, 2026-12-29: the bodies are the approved Mixamo set, one per unit kind
+            case "knight": return "knight";       // Knight_D_Pelegrini
+            case "shadowknight": return "brute";  // Heraklios, standing: not the horse
             // second batch (29 Dec), from the README's unit-kind column
             case "archer": return "archer";
             case "magicarcher": return "magicarcher";
@@ -833,19 +834,28 @@ public static class Models
             default: return null;
         }
     }
+    // The one kind whose body differs by kingdom (Kesho via main, 2026-12-29): the hero is the
+    // Paladin in the light and the demon in the dark.
+    public static string MixamoRole(string kind,int team)
+    {
+        if(kind=="hero") return team==1?"demon":"hero";
+        return MixamoRole(kind);
+    }
     public static string MixamoCharacter(string role)
     {
         switch(role){
-            case "worker":  return "Characters/Peasant_Man";
-            case "soldier": return "Characters/Castle_Guard_01";
+            case "worker":  return "Characters/Peasant_Man_Tpose";
+            case "knight":  return "Characters/Knight_D_Pelegrini_Tpose";
+            case "demon":   return "Characters/Demon_T_Wiezzorek_Tpose";
+            case "soldier": return "Characters/Castle_Guard_01_Tpose";
             case "paladin": return "Characters/Paladin_J_Nordstrom";
-            case "brute":   return "Characters/Warrok_W_Kurniawan";
-            case "archer":      return "Characters/Erika_Archer_With_Bow";
-            case "magicarcher": return "Characters/Goblin_D_Shareyko";
-            case "firemage":    return "Characters/Nightshade_J_Friedrich";
-            case "hero":        return "Characters/Heraklios_By_A_Dizon";
+            case "brute":   return "Characters/Heraklios_Tpose";
+            case "archer":      return "Characters/Erika_Archer_Tpose";
+            case "magicarcher": return "Characters/Nightshade_Tpose";
+            case "firemage":    return "Characters/Nightshade_Tpose";
+            case "hero":        return "Characters/Paladin_J_Nordstrom_Tpose";
             case "spy":         return "Characters/Peasant_Girl";
-            case "medic":       return "Characters/Abe";
+            case "medic":       return "Characters/Peasant_Man_Tpose";
             case "beast":       return "Models/wb_v1/Warrok_dark_beast";   // dark creature, 2026-12-29
             default: return null;
         }
@@ -857,9 +867,11 @@ public static class Models
             case "worker":  return 1.65f;
             case "soldier": return 1.80f;
             case "paladin": return 1.95f;
-            case "brute":   return 2.70f;
+            case "brute":   return 2.05f;   // Heraklios standing, not the horse (2026-12-29)
+            case "knight":  return 1.90f;   // Knight_D_Pelegrini
+            case "demon":   return 2.20f;   // Demon_T_Wiezzorek
             case "archer":      return 1.75f;
-            case "magicarcher": return 1.50f;   // a goblin: he should read smaller than the humans
+            case "magicarcher": return 1.80f;   // Nightshade now: the same body as the fire mage
             case "firemage":    return 1.80f;
             case "hero":        return 2.00f;
             case "spy":         return 1.60f;   // the peasant girl, the smallest human
@@ -909,7 +921,8 @@ public static class Models
     {
         // the human units are motion-captured now (Kesho 2026-12-29); the kit model stays
         // whenever the character or its controller is missing from the build
-        string mxRole=MixamoRole(kind);
+        // the civ is the kingdom here: 1 is the dark side, and the hero body differs by kingdom
+        string mxRole=MixamoRole(kind,civ);
         if(mxRole!=null&&MixamoReady(mxRole)) return MixamoCharacter(mxRole);
         // Light (civ 0) detailed units / Dark (civ 1) orc-goblin-undead-mage
         switch(kind){

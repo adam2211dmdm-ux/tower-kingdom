@@ -790,7 +790,7 @@ public class BattleManager : MonoBehaviour
         if(e==null||e.model==null) return;
         e.anim=e.model.GetComponentInChildren<Animator>();
         if(e.anim==null){ e.uanim=null; return; }
-        string role=Models.MixamoRole(kind);
+        string role=Models.MixamoRole(kind,e!=null?e.team:0);
         // the dark creature fills the octo slot, so its role comes from the model and not the
         // kind: kind is octo for both the octopus and the beast (2026-12-29)
         if(role==null&&modelName!=null&&modelName.IndexOf("Warrok_dark_beast")>=0) role="beast";
@@ -814,7 +814,7 @@ public class BattleManager : MonoBehaviour
         if(old!=null) Destroy(old);
         if(e.model!=null){
             if(e.model.GetComponentInChildren<Animator>()==null) e.model.AddComponent<Animator>();
-            string mxRole=Models.MixamoRole(e.kind);
+            string mxRole=Models.MixamoRole(e.kind,e.team);
             if(mxRole!=null&&Models.MixamoReady(mxRole))
                 e.modelInnerScale=Models.FitMixamo(e.model,e.transform,
                     Models.MixamoHeight(mxRole)*scale);
@@ -3508,7 +3508,7 @@ public class BattleManager : MonoBehaviour
         if(model!=null){
             // a Mixamo character is fitted to its role's height and stood on the ground point
             // (Kesho 2026-12-29); kit models keep the inner scale they were authored for
-            string mxRole=Models.MixamoRole(def.kind);
+            string mxRole=Models.MixamoRole(def.kind,team);
             if(mxRole!=null&&Models.MixamoReady(mxRole))
                 e.modelInnerScale=Models.FitMixamo(model,go.transform,
                     Models.MixamoHeight(mxRole)*innerScale);
