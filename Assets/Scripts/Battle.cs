@@ -814,7 +814,7 @@ public class BattleManager : MonoBehaviour
                     Models.MixamoHeight(mxRole)*scale);
             AttachUnitAnimator(e,modelName,e.kind);
             if(mxRole!=null) MixamoWeapons.Dress(e.model,e.kind);
-            TintTeam(e.model,e.team);
+            TintTeam(e.model,e.team,e.kind);
         }
         e.fluid=null; e.animState=-1; WrapFluid(e); CacheRig(e);
         e.uanim=UnitAnimator.Attach(e); // the old model is gone: rebuild or drop the driver
@@ -3496,7 +3496,7 @@ public class BattleManager : MonoBehaviour
             }
             AttachWeapon(model,def.kind);
             if(mxRole!=null) MixamoWeapons.Dress(model,def.kind); // the swordsman's sword and shield
-            TintTeam(model,team);
+            TintTeam(model,team,def.kind);
             // v2.4: shadow-knight shield sphere REMOVED — on Adam's phone it
             // rendered as opaque purple balls hiding the models on the bridge.
             // The 35% damage reduction stays (see Damage()).
@@ -3644,13 +3644,42 @@ public class BattleManager : MonoBehaviour
     // material per team, assigned through sharedMaterials (no cloning).
     static System.Collections.Generic.Dictionary<string,Material> teamTintCache=
         new System.Collections.Generic.Dictionary<string,Material>();
-    static Material TeamTintedShared(Material src,int team)
+    // Class legibility by VALUE, not hue (Kesho 2026-12-29). The field pass measured a soldier
+    // at the battle-start camera as 16 px tall on a 576 px frame with the swordsman and the
+    // archer silhouettes overlapping 73%, so the two classes read as one grey shape. Hue is
+    // already spent on the team tint below, so the class is carried by lightness alone: the
+    // swordsman is the baseline and each other class moves off it by a fixed value factor.
+    // Kept inside 0.70..1.38 so a formation does not glow, and applied in HSV so the hue and
+    // saturation of the authored material are untouched (scaling RGB directly would clip the
+    // bright channels and wash the colour out instead of changing the value).
+    static float ClassValueFactor(string kind)
     {
-        string key=src.GetEntityId()+"|"+team;
+        switch(kind){
+            case "archer":       return 1.20f;  // lighter than the swordsman
+            case "knight":       return 0.78f;  // the heavy, darker
+            case "shadowknight": return 0.70f;  // the heaviest, darkest
+            case "firemage":     return 1.38f;  // the one clear step up: a caster reads bright
+            case "magicarcher":  return 1.12f;
+            default:             return 1.00f;  // swordsman and every other class: the baseline
+        }
+    }
+    static Color ClassValue(string kind,Color c)
+    {
+        float f=ClassValueFactor(kind);
+        if(Mathf.Abs(f-1f)<0.001f) return c;
+        float h,s,v;
+        Color.RGBToHSV(c,out h,out s,out v);
+        return Color.HSVToRGB(h,s,Mathf.Clamp01(v*f));
+    }
+    static Material TeamTintedShared(Material src,int team,string kind)
+    {
+        // one material per source material per team per class: the class factor makes two
+        // classes that share a source material need different tints, so the class is in the key
+        string key=src.GetEntityId()+"|"+team+"|"+(kind==null?"":kind);
         Material m;
         if(teamTintCache.TryGetValue(key,out m)&&m!=null) return m;
         m=new Material(src);
-        Color c=m.color;
+        Color c=ClassValue(kind,m.color);
         m.color = team==0 ? Color.Lerp(c,new Color(0.75f,0.85f,1f),0.25f)
                           : Color.Lerp(c,new Color(1f,0.72f,0.72f),0.25f);
         m.enableInstancing=true;
@@ -3659,16 +3688,17 @@ public class BattleManager : MonoBehaviour
     }
     // public static since 2026-12-29: the cavalry's rider parts are mounted on the horse by
     // CavalryHorse.cs and need the same team tint (and the same instancing) as the model
-    public static void TintTeam(GameObject model,int team)
+    public static void TintTeam(GameObject model,int team,string kind=null)
     {
-        // subtle team tint on a shared material set so blue vs red reads instantly
+        // subtle team tint on a shared material set so blue vs red reads instantly, plus the
+        // per-class value band so the classes separate at the battle-start zoom
         foreach(var r in model.GetComponentsInChildren<Renderer>()){
             if(!(r is MeshRenderer)&&!(r is SkinnedMeshRenderer)) continue;
             var mats=r.sharedMaterials;
             bool changed=false;
             for(int i=0;i<mats.Length;i++){
                 if(mats[i]==null) continue;
-                mats[i]=TeamTintedShared(mats[i],team);
+                mats[i]=TeamTintedShared(mats[i],team,kind);
                 changed=true;
             }
             if(changed) r.sharedMaterials=mats;

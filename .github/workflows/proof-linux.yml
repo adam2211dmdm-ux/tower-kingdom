@@ -125,7 +125,10 @@ jobs:
   proof:
     needs: [build]
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    # Was 240: a hung pass could sit for four hours with the queue behind it. The passes below
+    # cap at 20 + 20 + 20 + 10 min, so a healthy job finishes in about 80 with setup. 100 makes
+    # the next hang fail loudly instead of quietly eating the queue (run 52492974561, 2026-12-29).
+    timeout-minutes: 100
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -206,7 +209,11 @@ jobs:
             echo "=== proof pass: $tag (marker $marker, cap ${cap}s) ==="
             # -logFile - sends the player log to stdout, so every line lands in the step log
             # AS IT HAPPENS; tee keeps the file for the artifact.
-            timeout "$cap" xvfb-run -a -s "-screen 0 2048x932x24" \
+            # -k 30: `timeout` alone sends SIGTERM and then waits for the child forever, and a
+            # Unity player does not always honour SIGTERM. Run 52492974561 (2026-12-29) sat in
+            # this step for 2 h 03 m against a 70-minute ceiling of caps and watchdogs for exactly
+            # that reason. With -k the pass gets TERM, then KILL 30 s later, and the step moves on.
+            timeout -k 30 "$cap" xvfb-run -a -s "-screen 0 2048x932x24" \
               env LIBGL_ALWAYS_SOFTWARE=1 \
               ./build/Linux/TowerKingdom.x86_64 "$@" -force-glcore \
                 -screen-width 2048 -screen-height 932 -screen-fullscreen 0 \
@@ -218,7 +225,10 @@ jobs:
               if grep -qF "$marker" "$log" 2>/dev/null; then seen=1; break; fi
               if [ "$waited" -ge 120 ]; then
                 echo "::error::pass '$tag' printed no '$marker' line in 120 s - it is doing nothing; killing it"
-                pkill -f TowerKingdom.x86_64 || true
+                # -9, and the wrapper too: TERM is not enough to stop a player that ignores it,
+                # and the orphaned xvfb-run keeps the tee pipe open so the step never returns
+                pkill -9 -f TowerKingdom.x86_64 || true
+                pkill -9 -f xvfb-run || true
                 sleep 2
                 break
               fi
