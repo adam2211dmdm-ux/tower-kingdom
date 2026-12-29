@@ -617,7 +617,10 @@ public static class Models
             // replaced by a faceted crystal cluster on the peak; everything else identical. One
             // texture per material, shipped in the package's own textures/ folder. The v2 package
             // is gone (git history keeps it).
-            case "goldmine": return "gm_v5/elixir-mine-v5_LOD0";
+            // elixir mine v6 (2026-12-29, Muse, Kesho approved): the atlas variant, per-LOD. The
+            // crystal cluster on the peak is bigger (2.2 m wide, 7.09 m tall) and the entrance
+            // glow is its own material, AtlasEmissiveStrong.
+            case "goldmine": return "gm_v6/elixir-mine-atlas-v6_LOD0";
             case "meatstore": return "meat_store_"+c; // v1.9 harbor model
             default: return "building_home_A_"+c;
         }
@@ -831,8 +834,31 @@ public static class Models
     // Adam: draw calls must not grow with the building count. Identical buildings
     // share their materials, so switching instancing on turns N copies into one
     // instanced draw per submesh. Idempotent and cheap.
+    // A building's glow only reaches the screen when its material actually emits: the pipeline's
+    // bloom (TKPost on the main camera) picks up anything brighter than 0.55, so a material named
+    // for its emissive atlas is switched on here and its own map is bound to the emission slot.
+    // Nothing else is touched, so no other model's look can drift.
+    static bool emissiveLogged;
+    public static void LightEmissive(GameObject go)
+    {
+        if(go==null) return;
+        foreach(var r in go.GetComponentsInChildren<Renderer>(true)){
+            if(r==null) continue;
+            foreach(var m in r.sharedMaterials){
+                if(m==null||m.name.IndexOf("Emissive",System.StringComparison.OrdinalIgnoreCase)<0) continue;
+                if(m.HasProperty("_MainTex")&&m.mainTexture!=null&&m.HasProperty("_EmissionMap"))
+                    m.SetTexture("_EmissionMap",m.mainTexture);
+                m.EnableKeyword("_EMISSION");
+                Color tint=m.HasProperty("_Color")?m.color:Color.white;
+                m.SetColor("_EmissionColor",new Color(tint.r,tint.g,tint.b)*1.35f);
+                if(!emissiveLogged){ emissiveLogged=true;
+                    Debug.Log("[TKEMIS] emissive material switched on: "+m.name); }
+            }
+        }
+    }
     public static void EnableInstancing(GameObject go)
     {
+        LightEmissive(go);
         if(go==null) return;
         foreach(var r in go.GetComponentsInChildren<MeshRenderer>(true)){
             if(r==null) continue;
