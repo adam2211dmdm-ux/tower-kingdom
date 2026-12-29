@@ -228,6 +228,20 @@ public class TestDriver : MonoBehaviour
         File.WriteAllBytes(Path.Combine(outDir, name+".png"), tex.EncodeToPNG());
         Destroy(tex); Destroy(rt);
         log.Add("SHOT "+name);
+        // every frame says where the camera stood and what it was pointed at (2026-12-29): two
+        // captures came back as a bare surface and a picture cannot say whether that was the ground,
+        // a cliff or the inside of a mesh. The position makes the next one answerable from the log.
+        {
+            Vector3 cp=cam.transform.position;
+            string under="none";
+            if(Physics.Raycast(new Ray(cp,Vector3.down),out RaycastHit hitDown,400f)) under=hitDown.collider.name+"@"+hitDown.distance.ToString("F1");
+            string ahead="none";
+            if(Physics.Raycast(new Ray(cp,cam.transform.forward),out RaycastHit hitFwd,400f)) ahead=hitFwd.collider.name+"@"+hitFwd.distance.ToString("F1");
+            Debug.Log("[TKSHOT] "+name+" cam="+cp.x.ToString("F1")+","+cp.y.ToString("F1")+","+cp.z.ToString("F1")+
+                      " pan="+game.CamPanPos.x.ToString("F1")+","+game.CamPanPos.z.ToString("F1")+
+                      " zoom="+game.CamZoomForTest.ToString("F2")+" groundUnder="+under+" ahead="+ahead+
+                      " screen="+game.CurrentScreen);
+        }
     }
     // Instinct 189677: bottom strip closeup - same render as
     // Capture, cropped to the bottom 160px (the 104-tall bar plus
