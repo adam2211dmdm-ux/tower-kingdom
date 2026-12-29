@@ -2392,6 +2392,27 @@ public class GameBootstrap : MonoBehaviour
         if(swapped==0) Debug.LogError("TEAM: no red cloth material found on "+model.name+" - the player's building keeps red");
         else Debug.Log("[TEAM] cloth swapped to blue on "+swapped+" material(s) of "+model.name);
     }
+    // A pack that ships one team's cloth: hunter hut v2 (2026-12-29) carries a red banner sheet
+    // only, and Kesho will not have the player's side wearing the dark colour, so that side takes
+    // the blue copy of the same sheet.
+    static void SwapClothTexture(GameObject model,string texNeedle,Texture2D to){
+        if(model==null||to==null) return;
+        int swapped=0;
+        foreach(var r in model.GetComponentsInChildren<MeshRenderer>(true)){
+            if(r==null) continue;
+            var mats=r.sharedMaterials; bool changed=false;
+            for(int i=0;i<mats.Length;i++){
+                var m=mats[i]; if(m==null||m.mainTexture==null) continue;
+                string tn=System.Text.RegularExpressions.Regex.Replace(
+                    m.mainTexture.name.ToLowerInvariant(),"[^a-z]","");
+                if(!tn.Contains(texNeedle)) continue;
+                var nm=new Material(m); nm.mainTexture=to; mats[i]=nm; changed=true; swapped++;
+            }
+            if(changed) r.sharedMaterials=mats;
+        }
+        if(swapped==0) Debug.LogError("TEAM: no "+texNeedle+" cloth on "+model.name+" - the dark side keeps the pack's banner");
+        else Debug.Log("[TEAM] "+swapped+" banner material(s) swapped to red on "+model.name);
+    }
     static void ElixirBlueCloth(GameObject model){
         if(model==null) return;
         var blue=Resources.Load<Texture2D>("Models/banner_blue");
@@ -2660,6 +2681,11 @@ public class GameBootstrap : MonoBehaviour
             // side gets the blue cloth so both bases read as their own.
             if(kind=="goldstore"&&team==0) ElixirBlueCloth(model);
             if(kind=="farm"&&team==0) BlueBanner(model);       // farm v5 ships red cloth for both sides
+            // hunter hut v2 ships its banner sheet red (the FBX calls the slot banner_blue, the
+            // picture is the red field with the gold stag skull), so the player's side takes the
+            // blue copy of that same sheet (Kesho, 2026-12-29)
+            if(kind=="hunterhut"&&team==0) SwapClothTexture(model,"bannerblue",
+                Resources.Load<Texture2D>("Models/hh_v2/textures/banner_blue_hh"));
             if(kind=="barracks"&&team==0) BlueBanner(model,
                 Resources.Load<Texture2D>("Models/brk_v4/textures/cloth_blue"));
             if(kind=="knighthall"&&team==0) BlueBanner(model); // knighthall v5: TeamBanner, red by default
