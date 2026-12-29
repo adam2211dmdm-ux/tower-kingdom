@@ -3751,7 +3751,7 @@ public class TestDriver : MonoBehaviour
                 "farm-v5-atlas_LOD0.fbx -> Resources/Models/farm_v5/farm_v5.fbx",
                 "knighthall-atlas_LOD0.fbx -> Resources/Models/kh_v5/kh_v5.fbx",
                 "cookhouse-atlas_LOD0.fbx -> Resources/Models/ck_v4/ck_v4.fbx",
-                "forge-v7_LOD0.fbx -> Resources/Models/fg_v7/fg_v7.fbx",
+                "forge-v10_LOD0.fbx -> Resources/Models/fg_v10/forge-v10.fbx",
                 "port_LOD0.fbx -> Resources/Models/pt_v2/pt_v2.fbx",
                 "waterworks-atlas_LOD0.fbx -> Resources/Models/ww_v3/ww_v3.fbx",
                 "goldmine-v2_LOD0.fbx -> Resources/Models/gm_v2/gm_v2.fbx"};

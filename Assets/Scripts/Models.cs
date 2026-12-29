@@ -175,23 +175,10 @@ public static class Models
         int slash=modelName.LastIndexOf('/');
         if(slash<=0) return 0;                        // only models installed in their own folder
         string folder=modelName.Substring(0,slash);   // e.g. "gm_v2"
-        // Bound for the goldmine only, on purpose. The scan showed the same export fault in fg_v7
-        // and ct_v2, and binding their materials to textures I would have to guess at would change
-        // two more buildings on a guess. Muse fixes the export at the source; until then those two
-        // report their untextured materials and are left alone.
-        if(folder!="gm_v2"){
-            var rs0=go.GetComponentsInChildren<MeshRenderer>(true);
-            var miss0=new List<string>();
-            foreach(var r0 in rs0){
-                if(r0==null) continue;
-                foreach(var m0 in r0.sharedMaterials)
-                    if(m0!=null&&m0.mainTexture==null&&!miss0.Contains(m0.name)) miss0.Add(m0.name);
-            }
-            if(miss0.Count>0)
-                Debug.Log("[TKTEX] "+modelName+": "+miss0.Count+
-                          " materials with no texture, NOT bound (only gm_v2 is bound temporarily - Muse fixes the export)");
-            return 0;
-        }
+        // Bind only what the package actually ships, in the model's own folder or its textures/
+        // subfolder. A material whose texture is not in the package is left flat and named in the
+        // log; nothing is invented, so a package that ships nothing (the catapult) stays visibly
+        // flat and says so instead of being quietly repainted.
         var rends=go.GetComponentsInChildren<MeshRenderer>(true);
         if(rends.Length==0) return 0;
         var missing=new List<string>();
@@ -227,24 +214,61 @@ public static class Models
             }
             if(ch) r.sharedMaterials=mats;
         }
-        Debug.Log("[TKTEX] "+modelName+": "+bound+" materials bound from the model's own folder (TEMPORARY - Muse fixes the export)");
+        Debug.Log("[TKTEX] "+modelName+": "+missing.Count+" materials had no texture, "+bound+
+                  " bound, package ships "+TempTextures(folder).Length+
+                  " textures (TEMPORARY - Muse fixes the export)");
         return bound;
     }
+    static readonly Dictionary<string,Texture2D[]> tmpTexSets=new Dictionary<string,Texture2D[]>();
+    static Texture2D[] TempTextures(string folder)
+    {
+        Texture2D[] set;
+        if(tmpTexSets.TryGetValue(folder,out set)) return set;
+        var list=new List<Texture2D>();
+        var a=Resources.LoadAll<Texture2D>("Models/"+folder);
+        if(a!=null) list.AddRange(a);
+        var b=Resources.LoadAll<Texture2D>("Models/"+folder+"/textures");   // forge v10 ships its kit here
+        if(b!=null) list.AddRange(b);
+        set=list.ToArray();
+        tmpTexSets[folder]=set;
+        return set;
+    }
+    static string NormName(string s)
+    {
+        var sb=new System.Text.StringBuilder();
+        foreach(char c in s.ToLowerInvariant()) if(c>='a'&&c<='z') sb.Append(c);
+        return sb.ToString();
+    }
+    // Material name -> the texture the kit shipped for it. The first entry that the package
+    // actually contains wins; a name that matches nothing stays unbound and is logged.
     static Texture2D TempTexture(string folder,string matName)
     {
-        string n=matName.ToLowerInvariant(), f;
-        if(n.Contains("elixir")) f="elixir_glow";
-        else if(n.Contains("team_red")) f="team_red";
-        else if(n.Contains("team_blue")) f="team_blue";
-        else if(n.Contains("bush")) f="grass_kit";
-        else if(n.Contains("gravel")) f="gravel";
-        else if(n.Contains("darktimber")||n.Contains("dark_timber")) f="dark_timber";
-        else if(n.Contains("wood")||n.Contains("timber")) f="wood_planks";
-        else if(n.Contains("lantern")) f="elixir_glow";
-        else f="rock_crag";                            // rock, recess, iron, steel: the kit's stone
-        var t=Resources.Load<Texture2D>("Models/"+folder+"/"+f);
-        if(t==null){ Debug.LogError("[TKTEX] no texture Models/"+folder+"/"+f+" for material "+matName); return null; }
-        return t;
+        var set=TempTextures(folder);
+        if(set.Length==0) return null;
+        string n=NormName(matName);
+        foreach(var t in set) if(NormName(t.name)==n) return t;    // the file is named after the material
+        string[] want;
+        if(n.Contains("elixir")) want=new[]{"elixirglow","crystal","glow"};
+        else if(n.Contains("teamred")) want=new[]{"teamred"};
+        else if(n.Contains("teamblue")) want=new[]{"teamblue"};
+        else if(n.Contains("bush")||n.Contains("grass")||n.Contains("leaf")) want=new[]{"grasskit","bush"};
+        else if(n.Contains("gravel")) want=new[]{"gravel"};
+        else if(n.Contains("flagstone")) want=new[]{"flagstone"};
+        else if(n.Contains("shingle")||n.Contains("roof")) want=new[]{"shingleroof","shingle"};
+        else if(n.Contains("darktimber")) want=new[]{"darktimber","darkwood"};
+        else if(n.Contains("timber")||n.Contains("wood")||n.Contains("plank")||n.Contains("cart")) want=new[]{"woodplanks","wood","timber"};
+        else if(n.Contains("canvas")||n.Contains("awning")||n.Contains("sack")||n.Contains("cloth")) want=new[]{"canvasawning","canvas","cloth"};
+        else if(n.Contains("leather")||n.Contains("apron")) want=new[]{"leatherapron","leather"};
+        else if(n.Contains("flame")||n.Contains("fire")||n.Contains("glow")||n.Contains("furnace")) want=new[]{"furnacefire","flamegradient","flame","fire"};
+        else if(n.Contains("dirt")||n.Contains("mud")||n.Contains("soil")) want=new[]{"dirtkit","dirt"};
+        else if(n.Contains("iron")||n.Contains("steel")||n.Contains("metal")) want=new[]{"stonedark","stonewall","rockcrag","metal"};
+        else if(n.Contains("rock")||n.Contains("recess")||n.Contains("soot")||n.Contains("stone")||n.Contains("wall")||n.Contains("trim")) want=new[]{"rockcrag","stonewall","stonedark","rock"};
+        else want=new string[0];
+        foreach(var w in want){
+            foreach(var t in set) if(NormName(t.name)==w) return t;
+            foreach(var t in set) if(NormName(t.name).Contains(w)) return t;
+        }
+        return null;
     }
     // True when the model is lying on its back: its height is no greater than its width, and
     // its length runs along z. Measured from the renderers, so it holds for any asset.
@@ -283,7 +307,7 @@ public static class Models
             // forge v7 (2026-12-28, Muse, Kesho approved): replaces the kit model. The mesh carries
             // its own flagstone apron out front, which is scenery - the collision rect stays the
             // building body, the one placement spacing was tuned against.
-            case "forge": return "fg_v7/fg_v7";
+            case "forge": return "fg_v10/forge-v10";
             case "hospital2": return "hospital_blue"; // Instinct 188278#8: same single model
             // farm v5 (2026-12-28, Muse, Kesho approved): one model for both sides, authored in
             // metres (4.49 x 5.08 x 7.52), with the team cloth on a banner material the player's
