@@ -200,7 +200,9 @@ public static class Models
     // effect drew its full mesh at every distance. This builds the LODGroup from the files that
     // are actually on disk and names what it found. A model with no LOD1 keeps its single mesh
     // and is not invented: the kit's own models have no LOD variants at all.
-    public class LodChild : MonoBehaviour { }   // marks the instantiated LOD1/LOD2 copies
+    // marks the instantiated LOD1/LOD2 copies, and says which level it is: BuildingIdle drives
+    // LOD0 and LOD1 and leaves LOD2 frozen (Kesho, 2026-12-29)
+    public class LodChild : MonoBehaviour { public int level; }
     static readonly HashSet<string> lodReported = new HashSet<string>();
     // Kit models ship one mesh. The editor step (LodGenerator) writes decimated LOD1/LOD2 meshes
     // for them under Resources/ModelsGenerated; this builds the same three-level LODGroup from
@@ -217,8 +219,8 @@ public static class Models
             var m1=Resources.Load<Mesh>("ModelsGenerated/"+baseName+"_LOD1");
             if(m1==null) continue;
             var m2=Resources.Load<Mesh>("ModelsGenerated/"+baseName+"_LOD2");
-            l1.Add(CloneWithMesh(mf,mr,m1,"_lod1"));
-            if(m2!=null) l2.Add(CloneWithMesh(mf,mr,m2,"_lod2"));
+            l1.Add(CloneWithMesh(mf,mr,m1,"_lod1",1));
+            if(m2!=null) l2.Add(CloneWithMesh(mf,mr,m2,"_lod2",2));
         }
         if(l1.Count==0) return 0;
         var own=new List<Renderer>();
@@ -241,7 +243,7 @@ public static class Models
         }
         return levels.Count;
     }
-    static Renderer CloneWithMesh(MeshFilter mf,MeshRenderer mr,Mesh mesh,string suffix)
+    static Renderer CloneWithMesh(MeshFilter mf,MeshRenderer mr,Mesh mesh,string suffix,int level)
     {
         var clone=new GameObject(mf.name+suffix);
         var t=clone.transform;
@@ -252,7 +254,7 @@ public static class Models
         clone.AddComponent<MeshFilter>().sharedMesh=mesh;
         var r=clone.AddComponent<MeshRenderer>();
         r.sharedMaterials=mr.sharedMaterials;
-        clone.AddComponent<LodChild>();
+        clone.AddComponent<LodChild>().level=level;
         return r;
     }
 
@@ -286,14 +288,15 @@ public static class Models
         var root=go.transform;
         var levels=new List<Renderer[]>();
         levels.Add(go.GetComponentsInChildren<Renderer>(true));   // LOD0: what the model shipped with
-        foreach(var p in new[]{p1,p2}){
+        for(int li=0;li<2;li++){
+            var p=li==0?p1:p2;
             if(p==null) continue;
             var inst=Object.Instantiate(p,root);
             inst.name=p.name+"_lod";
             inst.transform.localPosition=Vector3.zero;
             inst.transform.localRotation=Quaternion.identity;
             inst.transform.localScale=Vector3.one;
-            foreach(var t in inst.GetComponentsInChildren<Transform>(true)) t.gameObject.AddComponent<LodChild>();
+            foreach(var t in inst.GetComponentsInChildren<Transform>(true)) t.gameObject.AddComponent<LodChild>().level=li+1;
             levels.Add(inst.GetComponentsInChildren<Renderer>(true));
         }
         var lg=go.GetComponent<LODGroup>();

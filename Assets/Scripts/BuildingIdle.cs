@@ -29,7 +29,7 @@ public class BuildingIdle : MonoBehaviour
 {
     const int Roll = 0, Spin = 1, Slew = 2, Swing = 3, Hinge = 4, Sway = 5, Flap = 6, Glow = 7;
     const int Bob = 8, Jump = 9, Rise = 10;
-    const int MaxParts = 32;      // the elixir mine alone ships 22
+    const int MaxParts = 96;      // LOD0 + LOD1: the cookhouse alone ships 28 parts per level
     const float TwoPi = Mathf.PI * 2f;
     static readonly int TexSt = Shader.PropertyToID("_MainTex_ST");
     static readonly int Emis = Shader.PropertyToID("_EmissionColor");
@@ -48,6 +48,8 @@ public class BuildingIdle : MonoBehaviour
         public Color baseCol;      // glow only: the emission the model already carries
         public bool scroll;        // legacy fallback: UV scroll instead of emission
         public bool flicker;       // glow only: two summed sines (a flame), not one
+        public Vector3 baseScale;  // glow only: the scale the model shipped with
+        public float scaleUp, scaleSide;  // glow only: scale-pulse depth, 0 = emission only
     }
 
     Part[] parts;
@@ -135,8 +137,26 @@ public class BuildingIdle : MonoBehaviour
         "wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr"   // catapult: parked
     };
 
+    // A LOD1 copy is either an instantiated twin (Unity may add ".001") or a generated clone
+    // named "<part>_lod1". Stripped before any name rule, so a twin resolves to the same answer
+    // as the part it copies - the same hold, the same family, the same phase.
+    static string Normalize(string lower)
+    {
+        if (lower.EndsWith("_lod1") || lower.EndsWith("_lod2")) lower = lower.Substring(0, lower.Length - 5);
+        int dot = lower.LastIndexOf('.');
+        if (dot > 0 && dot < lower.Length - 1)
+        {
+            bool digits = true;
+            for (int i = dot + 1; i < lower.Length; i++)
+                if (lower[i] < '0' || lower[i] > '9') { digits = false; break; }
+            if (digits) lower = lower.Substring(0, dot);
+        }
+        return lower;
+    }
+
     static bool IsHold(string lower)
     {
+        lower = Normalize(lower);
         for (int i = 0; i < Hold.Length; i++) if (lower == Hold[i]) return true;
         return false;
     }
@@ -147,7 +167,7 @@ public class BuildingIdle : MonoBehaviour
     static readonly string[] Types = { "spin", "sway", "bob", "pulse", "rise", "jump", "scroll", "glow" };
     static string Family(string lower)
     {
-        string s = lower;
+        string s = Normalize(lower);
         if (s.StartsWith("anim_")) s = s.Substring(5);
         int us = s.IndexOf('_');
         if (us > 0)
@@ -162,6 +182,24 @@ public class BuildingIdle : MonoBehaviour
             { s = s.Substring(0, s.Length - tails[i].Length); break; }
         if (s == "forge") s = "bellows";   // the forge glow peaks with the bellows stroke
         return s;
+    }
+
+    // Spec rule, and the line Muse draws: a glow core is its own object and may breathe by scale;
+    // a glow joined across the whole building may only modulate emission, because scaling it
+    // drags the glow off the thing it is glowing on. Named explicitly, and the joined three are
+    // the only exceptions in the whole set.
+    static bool JoinedGlow(string lower)
+    {
+        return lower.Contains("crystalveins") || lower.Contains("barreltops") || lower.Contains("tunnelcore");
+    }
+    static void GlowScale(string lower, out float up, out float side)
+    {
+        up = 0f; side = 0f;
+        if (JoinedGlow(lower)) return;                      // emission only, never a transform
+        bool flame = lower.Contains("fire") || lower.Contains("flame") || lower.Contains("brazier");
+        if (flame) { up = 0.11f; side = 0.05f; }            // spec: Z 1+-0.11, XY 1+-0.05
+        else if (lower.Contains("forgeglow")) { up = 0.07f; side = 0.07f; }
+        else { up = 0.05f; side = 0.05f; }
     }
 
     static float Hash01(string s)
@@ -183,7 +221,7 @@ public class BuildingIdle : MonoBehaviour
         // wall, gate and tower are excluded: soldiers stand on them, and a moving wall reads as
         // the ground shifting under the men.
         if (e.kind == "wall" || e.kind == "princess" || e.isGate) return;
-        if (e.model.GetComponent<BuildingIdle>() != null) return;
+        if (e.model.GetComponentInChildren<BuildingIdle>(true) != null) return;
         var go = new GameObject("BuildingIdle");
         go.transform.SetParent(e.model.transform, false);
         var bi = go.AddComponent<BuildingIdle>();
@@ -288,6 +326,9 @@ public class BuildingIdle : MonoBehaviour
         int mode = lower.StartsWith("anim_") ? ModeForAnim(lower, out scroll) : ModeForWord(lower, out scroll);
         if (mode != Glow) return true;
         if (scroll) return true;
+        float su, ss;
+        GlowScale(Normalize(lower), out su, out ss);
+        if (su > 0f || ss > 0f) return true;   // it scale-pulses: it must not be merged
         var m = r.sharedMaterial;
         return m != null && m.HasProperty(Emis) && m.GetColor(Emis).maxColorComponent > 0.01f;
     }
@@ -325,12 +366,18 @@ public class BuildingIdle : MonoBehaviour
             string lower = nm.ToLowerInvariant();
             if (names.Count < 32) names.Add(nm);
 
-            // the LOD1/LOD2 clones carry the same Anim_ parts; driving them too would give the
-            // same building two different phases and pop at every LOD switch, so only LOD0 moves
-            bool inLodClone = false;
+            // LOD0 and LOD1 both move (Kesho, 2026-12-29); LOD2 may freeze. The old version froze
+            // every clone because the phase came from the part's position in the list, so the two
+            // levels ran out of step and popped at the switch. The phase now hashes from the
+            // family name, which Normalize() reduces to the same key for a part and its LOD1 twin,
+            // so the levels land on the same value and cannot pop.
+            int lodLevel = 0;
             for (var pt2 = tr; pt2 != null; pt2 = pt2.parent)
-                if (pt2.GetComponent<Models.LodChild>() != null) { inLodClone = true; break; }
-            if (inLodClone) continue;
+            {
+                var lc2 = pt2.GetComponent<Models.LodChild>();
+                if (lc2 != null) { lodLevel = lc2.level; break; }
+            }
+            if (lodLevel >= 2) continue;
 
             bool isAnim = lower.StartsWith("anim_");
             bool scroll;
@@ -357,7 +404,9 @@ public class BuildingIdle : MonoBehaviour
                     baseCol = r.sharedMaterial.GetColor(Emis);
                     ok = baseCol.maxColorComponent > 0.01f;   // already emissive: only modulate
                 }
-                if (!ok && !scroll) continue;                  // nothing to pulse, nothing to scroll
+                float sUp, sSide;
+                GlowScale(Normalize(lower), out sUp, out sSide);
+                if (!ok && !scroll && sUp <= 0f && sSide <= 0f) continue;   // nothing to pulse, nothing to scroll
                 // emission only, never a transform: three elixir-mine glows are single joined
                 // meshes spanning the building, so any scale or translate drags the glow across it
                 bool isFire = lower.Contains("fire") || lower.Contains("flame");
@@ -368,7 +417,8 @@ public class BuildingIdle : MonoBehaviour
                     t = tr, mode = Glow, basePos = tr.localPosition, baseRot = tr.localRotation,
                     axis = Vector3.up, amp = gAmp, freq = gFreq,
                     phase = Hash01(Family(lower)), r = r, mpb = mpb, baseCol = baseCol,
-                    scroll = scroll, flicker = !scroll && isFire
+                    scroll = scroll, flicker = !scroll && isFire,
+                    baseScale = tr.localScale, scaleUp = sUp, scaleSide = sSide
                 });
                 continue;
             }
@@ -558,6 +608,14 @@ public class BuildingIdle : MonoBehaviour
                             k = 1f + p.amp * Mathf.Sin((t * p.freq + p.phase) * TwoPi);
                         }
                         p.mpb.SetColor(Emis, p.baseCol * k);
+                    }
+                    // a small glow core breathes by scale as well as by light; the joined meshes
+                    // carry 0 here and only ever change colour
+                    if (p.scaleUp > 0f || p.scaleSide > 0f)
+                    {
+                        float sv = Mathf.Sin((t * p.freq + p.phase) * TwoPi);
+                        float up = 1f + p.scaleUp * sv, side = 1f + p.scaleSide * sv;
+                        p.t.localScale = new Vector3(p.baseScale.x * side, p.baseScale.y * up, p.baseScale.z * side);
                     }
                     p.r.SetPropertyBlock(p.mpb);
                     break;

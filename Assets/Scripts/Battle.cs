@@ -3363,6 +3363,10 @@ public class BattleManager : MonoBehaviour
                 e.modelInnerScale=Models.FitMixamo(model,go.transform,
                     Models.MixamoHeight(mxRole)*innerScale);
             AttachUnitAnimator(e,modelName,def.kind);
+            // The catapult is a unit, not a building, so the idle driver never reached it and its
+            // banner and lantern stood still on the field (Kesho, 2026-12-29). Same driver here:
+            // two parts per catapult, and its throw arm and wheels stay held by the hold list.
+            if(def.kind=="catapult"||def.kind=="darkcatapult") BuildingIdle.Attach(e);
             AttachWeapon(model,def.kind);
             if(mxRole!=null) MixamoWeapons.Dress(model,def.kind); // the swordsman's sword and shield
             TintTeam(model,team);
