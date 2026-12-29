@@ -4016,11 +4016,17 @@ public class TestDriver : MonoBehaviour
                         bool inModel=me.model!=null&&sr.transform.IsChildOf(me.model.transform);
                         var sm=sr.sharedMaterial;
                         near++;
+                        var sms=sr.sharedMaterials;
+                        string matList="";
+                        for(int mi2=0;mi2<sms.Length&&mi2<12;mi2++){
+                            var q=sms[mi2];
+                            matList+=(mi2>0?", ":"")+(q!=null?q.name:"null")+
+                                     (q!=null&&q.mainTexture!=null?"["+q.mainTexture.name+"]":"[no tex]");
+                        }
                         Debug.Log("[TKGNEAR] "+chain+" size="+sr.bounds.size.x.ToString("F2")+"x"+
                                   sr.bounds.size.y.ToString("F2")+"x"+sr.bounds.size.z.ToString("F2")+
                                   " y="+sr.bounds.center.y.ToString("F2")+
-                                  " mat="+(sm!=null?sm.name:"none")+
-                                  " tex="+(sm!=null&&sm.mainTexture!=null?sm.mainTexture.name:"NONE")+
+                                  " mats="+sms.Length+" ["+matList+"]"+
                                   " inModel="+inModel);
                     }
                     Debug.Log("[TKGNEAR] "+near+" renderers within 12 m of the mine; model child of entity="+
