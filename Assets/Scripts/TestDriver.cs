@@ -4985,11 +4985,17 @@ public class TestDriver : MonoBehaviour
             Capture("05h-forge-cards");
             int bow0=game.battle.bowLvl[0];
             var fb0=game.battle.FindBuilding(0,"forge");
-            if(fb0==null){ fb0=game.PlaceBuilding(0,"forge",new Vector3(18f,0,-30f)); if(fb0!=null) fb0.constructT=0f; }
+            if(fb0==null) fb0=game.PlaceBuilding(0,"forge",new Vector3(18f,0,-30f));
+            // UpgradeForge is refused while the forge is still building, and this check used to
+            // finish it only in the branch that placed a new one: an existing half-built forge made
+            // a working card look broken. The state is printed either way, so the log says why.
+            if(fb0!=null){ fb0.constructT=0f; fb0.pendingForge=false; }
             bool bowOk=game.battle.UpgradeForge(0,"bow");
+            string bowWhy=" forge="+(fb0!=null)+(fb0!=null?" constructT="+fb0.constructT.ToString("F2")+" pending="+fb0.pendingForge:"")+
+                          " iron="+game.battle.iron[0]+" elixir="+Mathf.RoundToInt(game.battle.elixirP);
             if(fb0!=null) fb0.constructT=0.01f;
             yield return new WaitForSeconds(0.6f);
-            Check("bow card upgrade applies (lvl "+bow0+"->"+game.battle.bowLvl[0]+")",
+            Check("bow card upgrade applies (lvl "+bow0+"->"+game.battle.bowLvl[0]+" ok="+bowOk+bowWhy+")",
                 bowOk&&game.battle.bowLvl[0]==bow0+1);
             Tap("ForgeClose");
         }
@@ -5697,10 +5703,14 @@ Capture("05-battle-mid");
         if(tclose!=null) tclose.GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
         game.battle.elixirP=5000f; game.battle.iron[0]=100;
         { var fb1=game.battle.FindBuilding(0,"forge");
+          if(fb1==null) fb1=game.PlaceBuilding(0,"forge",new Vector3(18f,0,-30f));
+          if(fb1!=null){ fb1.constructT=0f; fb1.pendingForge=false; }
           bool fOk=game.battle.UpgradeForge(0,"armor");
+          string fWhy=" forge="+(fb1!=null)+(fb1!=null?" constructT="+fb1.constructT.ToString("F2")+" pending="+fb1.pendingForge:"")+
+                      " iron="+game.battle.iron[0]+" elixir="+Mathf.RoundToInt(game.battle.elixirP)+" ok="+fOk;
           if(fb1!=null) fb1.constructT=0.01f;
           yield return new WaitForSeconds(0.6f);
-          Check("forge armor upgrade", fOk && game.battle.armorLvl[0]==1); }
+          Check("forge armor upgrade (armor "+game.battle.armorLvl[0]+fWhy+")", fOk && game.battle.armorLvl[0]==1); }
         game.ShowForgePanel();
         yield return new WaitForSeconds(0.6f);
         Capture("05f-forge-panel");
