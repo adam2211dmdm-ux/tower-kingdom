@@ -175,6 +175,21 @@ public class TestDriver : MonoBehaviour
         return (c>='\u0600'&&c<='\u06FF')||(c>='\uFB50'&&c<='\uFDFF')||(c>='\uFE70'&&c<='\uFEFF');
     }
 
+    // the horse packs name the head differently: the old cavalry_* files carry HorseHead, the
+    // Arabian horse (hr_v1) carries a bone called head. One lookup, so the head-first checks
+    // measure the model that is actually installed instead of finding nothing (run 52523000776:
+    // sampled=False and dot=1.00 by default on both sides, which is a check that measured nothing).
+    static Transform HorseHead(Entity e)
+    {
+        if(e==null) return null;
+        Transform exact=null;
+        foreach(var t in e.GetComponentsInChildren<Transform>(true)){
+            string ln=t.name.ToLowerInvariant();
+            if(ln.Contains("horse_head")) return t;
+            if(exact==null&&ln=="head") exact=t;
+        }
+        return exact;
+    }
     // which LOD level is on, how many of its renderers are enabled, and its triangles
     string LodState(LODGroup lg)
     {
@@ -5378,9 +5393,7 @@ Capture("05-battle-mid");
             for(int wi=0;wi<60&&cav.Pos.z<9f;wi++){ // run until across, not a fixed window (dot was 0.99, position had not arrived)
                 yield return new WaitForSeconds(0.25f);
                 if(cav.vel.magnitude>0.7f){
-                    Transform head=null;
-                    foreach(var t in cav.GetComponentsInChildren<Transform>(true))
-                        if(t.name.ToLower().Contains("horse_head")) head=t;
+                    Transform head=HorseHead(cav);
                     if(head!=null){
                         Vector3 hd=head.position-cav.Pos; hd.y=0;
                         float dot=Vector3.Dot(hd.normalized,cav.vel.normalized);
@@ -5431,9 +5444,7 @@ Capture("05-battle-mid");
             for(int wi=0;wi<60&&ecav.Pos.z>-9f;wi++){
                 yield return new WaitForSeconds(0.25f);
                 if(wi>=4&&ecav.vel.magnitude>0.7f){
-                    Transform eh=null;
-                    foreach(var t in ecav.GetComponentsInChildren<Transform>(true))
-                        if(t.name.ToLower().Contains("horse_head")) eh=t;
+                    Transform eh=HorseHead(ecav);
                     if(eh!=null){ Vector3 hd=eh.position-ecav.Pos; hd.y=0;
                         eLastDot=Vector3.Dot(hd.normalized,ecav.vel.normalized);
                         if(wi>=12) eMinDot=Mathf.Min(eMinDot,eLastDot);
