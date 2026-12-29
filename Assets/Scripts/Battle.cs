@@ -2010,7 +2010,7 @@ public class BattleManager : MonoBehaviour
     // ---------- v3.9.9 (Instinct): the wall's numbers, decided by Adam 2026-12-25 ----------
     // One source for the wall's hit points and price, so the placement code, the upgrade ladder
     // and the verification line can never disagree.
-    public const float WallHitPoints = 12000f;  // Kesho 2026-12-29: stays 12,000; the price is what made a wall feel pointless, not its hit points
+    public const float WallHitPoints = 12000f;  // Kesho 2026-12-29 14:12:47: restored to 12,000 ("رجّع الصحة لـ12000"); the price, not the hit points, was what made a wall feel pointlesss hit points
     public const int WallCost = 200;            // was 250, 80 before that: Kesho 2026-12-29, cheaper stone, tougher stone
     // The wall's damage table. Adam approved a set of TIMES (28 min for one swordsman, 56 s for a
     // battalion of 30, 117 s for one catapult, 58 s for two) and these multipliers are the numbers
@@ -2021,7 +2021,7 @@ public class BattleManager : MonoBehaviour
     // Against a wall the generic building bonuses do not apply at all - see the damage block.
     public static float WallDamageMultiplier(string attackerKind){
         switch(attackerKind){
-            // Kesho 2026-12-29: left at x8. At 12,000 hp a segment costs one catapult about two
+            // Kesho 2026-12-29 14:12:47: left at x8 ("ومضاعف المنجنيق لـ×8"). At 12,000 hp a segment costs one catapult about two
             // minutes, which is the price he wants; the cheaper 200 stone is the change.
             case "catapult": case "darkcatapult": return 8f;
             case "cavalry": case "darkcavalry": return 0.10f;
