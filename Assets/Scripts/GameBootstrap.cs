@@ -8767,7 +8767,14 @@ public static class PreviewRenderer
                 // the proof read 27 cards and buildings as h=100 w=100 ground=100. Both axes must
                 // now be real, and k has a ceiling. A degenerate measure skips the fit and names
                 // itself under [TK], so the next run says which model instead of blowing it up.
-                const float MinFitAxis=0.2f, MaxFitUp=8f;
+                // A model authored at a tiny scale is SMALL, not degenerate: the catapult measures
+                // 4 cm at scale 1, so the old 0.2 m floor skipped its fit and rendered it at
+                // authored scale - an empty card (Kesho, 2026-12-29). Only a measurement that is
+                // effectively zero is skipped now, and the fit's ceiling is raised so a centimetre
+                // model can still fill the frame. The 142x blow-up this guard was written for came
+                // from renderers being switched off; measureC no longer filters on enabled, so the
+                // bounds it returns are the real geometry.
+                const float MinFitAxis=0.004f, MaxFitUp=400f;
                 if(up.y>0f&&projH>MinFitAxis&&projW>MinFitAxis){
                     float k=Mathf.Min(cardFill*2.0f/projH,1.84f/projW);
                     if(k>MaxFitUp) k=MaxFitUp;

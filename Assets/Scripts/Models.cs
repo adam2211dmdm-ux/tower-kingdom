@@ -176,9 +176,15 @@ public static class Models
         // along z. Every other model keeps the old behaviour untouched.
         bool tip = true;
         if(name.StartsWith("cavalry_")) tip = LooksTipped(go);
+        // The Arabian horse (hr_v1) is a Z-up pack like the old cavalry files: without the same
+        // tip it lies on its back, which reads as a thin sliver head-on and made the Horseman card
+        // and the in-match cavalry run tail-first (Kesho, 2026-12-29). Measured, not assumed:
+        // LooksTipped decides from the bounds, so a Y-up delivery is left alone.
+        bool horse=name.StartsWith("hr_v1/");
+        if(horse) tip = LooksTipped(go);
         // Adam 34x30 castle: dark_castle is now authored upright in metres like
         // building_castle_blue/red; the old dark pivot tip would lay it on its back.
-        if((IsPivotModel(name)||name.StartsWith("dark_")||name.StartsWith("dragon_roost"))&&name!="dark_castle")
+        if((IsPivotModel(name)||name.StartsWith("dark_")||name.StartsWith("dragon_roost")||horse)&&name!="dark_castle")
             go.transform.localRotation = Quaternion.Euler(0,rotY,0)*(tip?Quaternion.Euler(-90f,0,0):Quaternion.identity);
         else
             go.transform.localRotation = Quaternion.Euler(0,rotY,0);
