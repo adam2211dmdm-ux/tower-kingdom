@@ -66,7 +66,7 @@ public class CannonExplosionInstance : MonoBehaviour
                     m=sh!=null?new Material(sh):Models.SafeMaterial("Unlit/Color");
                     if(tex!=null){ m.mainTexture=tex; m.color=Color.white; }
                     m.renderQueue=3095;
-                    TexLog.Bind("cn_v1",orig!=null?orig.name:"none",tex,m,true);
+                    TexLog.Bind("cn_v2",orig!=null?orig.name:"none",tex,m,true);
                 }
                 p.r.sharedMaterial=m;
                 p.r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -174,7 +174,7 @@ public static class CannonExplosionFx
 {
     public const int SlotsPerLod=4;
     static readonly string[] lodPath={
-        "Models/cn_v1/cannon_explosion_LOD0","Models/cn_v1/cannon_explosion_LOD1","Models/cn_v1/cannon_explosion_LOD2"};
+        "Models/cn_v2/cannon_explosion_LOD0","Models/cn_v2/cannon_explosion_LOD1","Models/cn_v2/cannon_explosion_LOD2"};
     static readonly GameObject[] prefab=new GameObject[3];
     static readonly float[] lodH=new float[3];
     static readonly List<CannonExplosionInstance>[] pool={
@@ -183,12 +183,12 @@ public static class CannonExplosionFx
     public static int Spawned,Reused,PartsLod0,LastLod=-1;
     public static bool GroundOpaque=true;
 
-    public static void ResetCounters(){ Spawned=0; Reused=0; PartsLod0=0; LastLod=-1; GroundOpaque=true; TexLog.Reset("cn_v1"); }
+    public static void ResetCounters(){ Spawned=0; Reused=0; PartsLod0=0; LastLod=-1; GroundOpaque=true; TexLog.Reset("cn_v2"); }
 
     static Texture2D Load(string n)
     {
-        var t=Resources.Load<Texture2D>("Models/cn_v1/"+n);
-        if(t==null) Debug.LogError("CANNON EXPLOSION TEXTURE MISSING: Models/cn_v1/"+n);
+        var t=Resources.Load<Texture2D>("Models/cn_v2/"+n);
+        if(t==null) Debug.LogError("CANNON EXPLOSION TEXTURE MISSING: Models/cn_v2/"+n);
         return t;
     }
     static string Norm(string n)

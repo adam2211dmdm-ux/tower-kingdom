@@ -52,7 +52,7 @@ public class SwordHitInstance : MonoBehaviour
                 if(tex!=null) m.mainTexture=tex;
                 m.color=Color.white;
                 m.renderQueue=3100;               // the cards draw over the world, never behind it
-                TexLog.Bind("sh_v6",p.r.sharedMaterial!=null?p.r.sharedMaterial.name:"none",tex,m,true);
+                TexLog.Bind("sh_v7",p.r.sharedMaterial!=null?p.r.sharedMaterial.name:"none",tex,m,true);
                 p.r.sharedMaterial=m;
                 p.r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
                 p.r.receiveShadows=false;
@@ -153,7 +153,7 @@ public static class SwordHitFx
 {
     public const int SlotsPerLod=6;
     static readonly string[] lodPath={
-        "Models/sh_v6/sword_hit_LOD0","Models/sh_v6/sword_hit_LOD1","Models/sh_v6/sword_hit_LOD2"};
+        "Models/sh_v7/sword_hit_LOD0","Models/sh_v7/sword_hit_LOD1","Models/sh_v7/sword_hit_LOD2"};
     static readonly GameObject[] prefab=new GameObject[3];
     static readonly float[] lodH=new float[3];   // authored height per LOD, for the screen-scale rule
     static readonly List<SwordHitInstance>[] pool={
@@ -161,12 +161,12 @@ public static class SwordHitFx
     static Texture2D texSpark,texFlash,texGlow,texAtlas;
     public static int Spawned,Reused,PartsLod0,LastLod=-1;
 
-    public static void ResetCounters(){ Spawned=0; Reused=0; PartsLod0=0; LastLod=-1; TexLog.Reset("sh_v6"); }
+    public static void ResetCounters(){ Spawned=0; Reused=0; PartsLod0=0; LastLod=-1; TexLog.Reset("sh_v7"); }
 
     static Texture2D LoadTex(string n)
     {
-        var t=Resources.Load<Texture2D>("Models/sh_v6/"+n);
-        if(t==null) Debug.LogError("SWORD HIT TEXTURE MISSING: Models/sh_v6/"+n);
+        var t=Resources.Load<Texture2D>("Models/sh_v7/"+n);
+        if(t==null) Debug.LogError("SWORD HIT TEXTURE MISSING: Models/sh_v7/"+n);
         return t;
     }
     static Texture2D SparkTex(){ if(texSpark==null) texSpark=LoadTex("tex_spark_directional"); return texSpark; }

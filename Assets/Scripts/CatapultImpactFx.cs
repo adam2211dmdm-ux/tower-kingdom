@@ -50,7 +50,7 @@ public class CatapultImpactInstance : MonoBehaviour
                 var tex=CatapultImpactFx.TexFor(orig!=null?orig.name:"");
                 if(tex!=null){ m.mainTexture=tex; m.color=Color.white; }
                 else if(orig!=null) m.color=orig.color;
-                TexLog.Bind("ci_v3",orig!=null?orig.name:"none",tex,m,
+                TexLog.Bind("ci_v4",orig!=null?orig.name:"none",tex,m,
                             Norm(orig!=null?orig.name:"").Contains("dust")||Norm(orig!=null?orig.name:"").Contains("crack"));
                 m.renderQueue=3090;
                 p.r.sharedMaterial=m;
@@ -151,7 +151,7 @@ public static class CatapultImpactFx
 {
     public const int SlotsPerLod=4;                  // one impact is rare; a siege volley is not
     static readonly string[] lodPath={
-        "Models/ci_v3/catapult_impact_LOD0","Models/ci_v3/catapult_impact_LOD1","Models/ci_v3/catapult_impact_LOD2"};
+        "Models/ci_v4/catapult_impact_LOD0","Models/ci_v4/catapult_impact_LOD1","Models/ci_v4/catapult_impact_LOD2"};
     static readonly GameObject[] prefab=new GameObject[3];
     static readonly float[] lodH=new float[3];   // authored height per LOD, for the screen-scale rule
     static readonly List<CatapultImpactInstance>[] pool={
@@ -159,12 +159,12 @@ public static class CatapultImpactFx
     static Texture2D tDustBig,tDustRing,tCrack;
     public static int Spawned,Reused,PartsLod0,LastLod=-1;
 
-    public static void ResetCounters(){ Spawned=0; Reused=0; PartsLod0=0; LastLod=-1; TexLog.Reset("ci_v3"); }
+    public static void ResetCounters(){ Spawned=0; Reused=0; PartsLod0=0; LastLod=-1; TexLog.Reset("ci_v4"); }
 
     static Texture2D Load(string n)
     {
-        var t=Resources.Load<Texture2D>("Models/ci_v3/"+n);
-        if(t==null) Debug.LogError("CATAPULT IMPACT TEXTURE MISSING: Models/ci_v3/"+n);
+        var t=Resources.Load<Texture2D>("Models/ci_v4/"+n);
+        if(t==null) Debug.LogError("CATAPULT IMPACT TEXTURE MISSING: Models/ci_v4/"+n);
         return t;
     }
     // v3 names every card material exactly after its texture (tex_dust_ring, tex_dust_big,

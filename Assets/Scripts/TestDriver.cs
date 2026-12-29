@@ -3540,8 +3540,8 @@ public class TestDriver : MonoBehaviour
             // 10, not 11: the asset ships 11 and its own flash card is switched off because hit
             // flash v3 carries the flash now. The count is still exact, so a short import fails.
             Check("the sword hit LOD0 drives all 10 of its Anim_ parts (found "+parts+")",parts==10);
-            Debug.Log("[TKTEX] sword-hit cards with no texture = "+TexLog.MissingFor("sh_v6"));
-            Check("every sword-hit card bound its texture (missing "+TexLog.MissingFor("sh_v6")+")",TexLog.MissingFor("sh_v6")==0);
+            Debug.Log("[TKTEX] sword-hit cards with no texture = "+TexLog.MissingFor("sh_v7"));
+            Check("every sword-hit card bound its texture (missing "+TexLog.MissingFor("sh_v7")+")",TexLog.MissingFor("sh_v7")==0);
             float perr=inst!=null?Vector3.Distance(inst.transform.position,p):999f;
             Check("the effect is placed on the hit point (error "+perr.ToString("F3")+" m)",perr<0.01f);
             if(inst!=null){
@@ -3663,10 +3663,10 @@ public class TestDriver : MonoBehaviour
                 Debug.Log("[TKCN] LOD0 parts="+cnParts+" cards="+(cn!=null?cn.CardCount:-1)+
                           " ground="+(cn!=null?cn.GroundCount:-1));
                 Check("the cannon explosion LOD0 carries its parts (found "+cnParts+")",cnParts>10);
-                Debug.Log("[TKTEX] cannon cards with no texture = "+TexLog.MissingFor("cn_v1")+
+                Debug.Log("[TKTEX] cannon cards with no texture = "+TexLog.MissingFor("cn_v2")+
                           ", ground stays opaque = "+CannonExplosionFx.GroundOpaque);
-                Check("every cannon card bound its texture (missing "+TexLog.MissingFor("cn_v1")+")",
-                      TexLog.MissingFor("cn_v1")==0);
+                Check("every cannon card bound its texture (missing "+TexLog.MissingFor("cn_v2")+")",
+                      TexLog.MissingFor("cn_v2")==0);
                 Check("the cannon's ground parts are opaque, not a fade decal",CannonExplosionFx.GroundOpaque);
                 if(cn!=null){
                     var cnb=cn.WorldBounds();
@@ -4263,9 +4263,9 @@ public class TestDriver : MonoBehaviour
                             Check("the catapult impact carries its parts (found "+ciParts+", shards "+
                                   (ci!=null?ci.ShardCount:-1)+", cloud "+(ci!=null?ci.CloudCount:-1)+")",
                                   ci!=null&&ci.ShardCount==13&&ci.CloudCount==6);
-                            Debug.Log("[TKTEX] catapult-impact cards with no texture = "+TexLog.MissingFor("ci_v3"));
-                            Check("every catapult-impact card bound its texture (missing "+TexLog.MissingFor("ci_v3")+")",
-                                  TexLog.MissingFor("ci_v3")==0);
+                            Debug.Log("[TKTEX] catapult-impact cards with no texture = "+TexLog.MissingFor("ci_v4"));
+                            Check("every catapult-impact card bound its texture (missing "+TexLog.MissingFor("ci_v4")+")",
+                                  TexLog.MissingFor("ci_v4")==0);
                             if(ci!=null){
                                 var cib=ci.WorldBounds();
                                 float ciMax=Mathf.Max(cib.size.x,Mathf.Max(cib.size.y,cib.size.z));
