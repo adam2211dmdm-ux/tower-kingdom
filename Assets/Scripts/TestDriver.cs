@@ -5786,8 +5786,8 @@ Capture("05-battle-mid");
         }
         // ===== dragon v4 from the play camera (Kesho, 2026-12-29) =====
         {
-            var roost=game.battle.FindBuilding(0,"dragonroost");
-            if(roost!=null&&roost.buildingLevel<2) roost.buildingLevel=2; // the dragon unlocks at level 2
+            var drRoost=game.battle.FindBuilding(0,"dragonroost");
+            if(drRoost!=null&&drRoost.buildingLevel<2) drRoost.buildingLevel=2; // the dragon unlocks at level 2
             var dr=game.battle.SpawnDragon(0);
             if(dr==null) Debug.Log("[TKDRAGON] no dragon (roost missing or level below 2)");
             else {
