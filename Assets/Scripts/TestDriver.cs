@@ -523,33 +523,44 @@ public class TestDriver : MonoBehaviour
         Debug.Log("[TKCREATURE] portraits done");
     }
 
-    // ===== every dark-side unit, close and from the gameplay camera (Kesho via main, 2026-12-29) =====
-    // The dark team as the build stands right now: no model is touched, nothing is dressed, so each
+    // ===== every unit of both kingdoms, close and from the gameplay camera (Kesho via main, 2026-12-29) =====
+    // The roster as the build stands right now: no model is touched, nothing is dressed, so each
     // frame is the honest state of that unit. One close shot framed on the unit, then the same unit
-    // from the real gameplay camera.
-    IEnumerator DarkUnitSheet()
+    // from the real gameplay camera. The log carries each unit's kind and its in-game name, because
+    // the sheet is the table Kesho names swaps from and the names have to be exact.
+    IEnumerator UnitSheets()
     {
         var hud=GameObject.Find("BattleHud");
         bool hudWas=hud!=null&&hud.activeSelf;
         if(hud!=null) hud.SetActive(false);
-        var kinds=new string[]{"swordsman","archer","knight","catapult","cavalry","firemage",
-                               "magicarcher","shadowknight","darkcavalry","darkcatapult",
-                               "worker","spy","medic","hero"};
+        yield return UnitSheetRow(0,"lt",new[]{"swordsman","archer","knight","catapult","cavalry",
+                                               "worker","spy","medic","hero"},40f,true);
+        yield return UnitSheetRow(1,"dk",new[]{"firemage","magicarcher","shadowknight","darkcavalry",
+                                               "darkcatapult","worker","spy","medic","hero"},46f,true);
+        game.camOverride=false;
+        if(hud!=null) hud.SetActive(hudWas);
+        Debug.Log("[TKUNIT] unit sheets done");
+    }
+
+    IEnumerator UnitSheetRow(int team,string prefix,string[] kinds,float z,bool withCreatures)
+    {
         var made=new System.Collections.Generic.List<Entity>();
         int i=0;
         foreach(var k in kinds){
             var d=UnitDef.Get(k);
-            if(d==null){ Debug.Log("[TKDARK] no UnitDef for "+k); continue; }
-            var e=game.battle.SpawnUnit(1,d,new Vector3(-24f+(i%7)*8f,0f,46f));
+            if(d==null){ Debug.Log("[TKUNIT] no UnitDef for "+k); continue; }
+            var e=game.battle.SpawnUnit(team,d,new Vector3(-24f+(i%7)*8f,0f,z));
             i++;
-            if(e==null){ Debug.Log("[TKDARK] "+k+" NOT SPAWNED"); continue; }
+            if(e==null){ Debug.Log("[TKUNIT] "+k+" NOT SPAWNED on team "+team); continue; }
             e.hp=e.maxHp=100000f;
             made.Add(e);
         }
-        var octoD=game.battle.SpawnOcto(1);
-        if(octoD!=null){ octoD.hp=octoD.maxHp=100000f; made.Add(octoD); }
-        var dragonD=game.battle.SpawnDragon(1);
-        if(dragonD!=null) made.Add(dragonD);
+        if(withCreatures){
+            var o=game.battle.SpawnOcto(team);
+            if(o!=null){ o.hp=o.maxHp=100000f; made.Add(o); }
+            var dr=game.battle.SpawnDragon(team);
+            if(dr!=null) made.Add(dr);
+        }
         yield return new WaitForSeconds(0.9f);
         foreach(var e in made){
             if(e==null||!e.Alive) continue;
@@ -557,24 +568,22 @@ public class TestDriver : MonoBehaviour
             yield return new WaitForSeconds(0.25f);
             float size=CreatureSize(e.model);
             Vector3 at=e.Pos+Vector3.up*Mathf.Max(0.9f,size*0.45f);
-            Vector3 dir=Vector3.forward;
             Vector3 look;
             game.camOverride=true;
-            game.camOverridePos=ClearCamSpot(at,dir,Mathf.Max(3.5f,size*2.4f),Mathf.Max(1.2f,size*0.9f),out look);
+            game.camOverridePos=ClearCamSpot(at,Vector3.forward,Mathf.Max(3.5f,size*2.4f),
+                                             Mathf.Max(1.2f,size*0.9f),out look);
             game.camOverrideLook=look;
             yield return new WaitForSeconds(0.35f);
-            Debug.Log("[TKDARK] "+e.kind+" model="+(e.model!=null?e.model.name:"-")+
-                      " size="+size.ToString("F2")+"m");
-            Capture("dk-"+e.kind+"-close");
+            Debug.Log("[TKUNIT] team="+team+" kind="+e.kind+" name="+Loc.T("unit."+e.kind+".name")+
+                      " model="+(e.model!=null?e.model.name:"-")+" size="+size.ToString("F2")+"m");
+            Capture(prefix+"-"+e.kind+"-close");
             game.camOverride=false;
             game.SnapCamForTest(1.0f,e.Pos.x,e.Pos.z);
             yield return new WaitForSeconds(0.3f);
-            Capture("dk-"+e.kind+"-cam");
+            Capture(prefix+"-"+e.kind+"-cam");
         }
         for(int j=0;j<made.Count;j++) if(made[j]!=null&&made[j].Alive) game.battle.ForceKill(made[j]);
         game.camOverride=false;
-        if(hud!=null) hud.SetActive(hudWas);
-        Debug.Log("[TKDARK] dark unit sheet done: "+made.Count+" units");
     }
 
     // ===== gameplay-camera shots of the buildings and creatures the art handoff names =====
@@ -5874,7 +5883,7 @@ Capture("05-battle-mid");
         }
         yield return CreaturePortraits();
         yield return GameplayShots();
-        yield return DarkUnitSheet();
+        yield return UnitSheets();
 
         // v2.2 movement audit: ship bow-first, deer head-first, no unit jumps
         var auditShip=game.battle.SpawnShip(0);
