@@ -56,7 +56,6 @@ public static class MixamoControllers
         Directory.CreateDirectory(CtrlDir);
         foreach (var r in Roles) Create(r);
         CreateHorse();
-        CreateDarkBeast();
         AssetDatabase.SaveAssets();
         Debug.Log("[TKMX] controllers done");
     }
@@ -68,63 +67,6 @@ public static class MixamoControllers
     // state named after the clip - so the horse can be driven by an Animator instead.
     const string HorseModel = "Assets/Resources/Models/hr_v1/arabian-horse-30k_LOD0.fbx";
     const string HorseCtrl = "Assets/Resources/Controllers/mx_horse.controller";
-
-    // The dark kingdom's creature (Kesho via main, 2026-12-29): a rigged beast on the mixamorig
-    // skeleton with Idle, Attack and Hit takes of its own. It gets the same treatment as the
-    // characters - one controller, the integer State parameter every unit already drives - so the
-    // game can play its recorded clips instead of turning parts. No walk take exists, so state 1
-    // (move) plays Idle: it walks on the ground with its own clips or not at all.
-    const string BeastModel = "Assets/Resources/Models/dark_beast/dark_beast_LOD0.fbx";
-    const string BeastCtrl = "Assets/Resources/Controllers/mx_darkbeast.controller";
-
-    static void CreateDarkBeast()
-    {
-        if (!File.Exists(BeastModel))
-        {
-            Debug.LogWarning("[TKMX] beast model not found: " + BeastModel + " - no beast controller built");
-            return;
-        }
-        AnimationClip idle = null, attack = null, hit = null;
-        foreach (var o in AssetDatabase.LoadAllAssetsAtPath(BeastModel))
-        {
-            var c = o as AnimationClip;
-            if (c == null || c.name.StartsWith("__preview")) continue;
-            string n = c.name.ToLowerInvariant();
-            if (n.EndsWith("idle")) idle = c;
-            else if (n.EndsWith("attack")) attack = c;
-            else if (n.EndsWith("hit") && hit == null) hit = c;   // Hit.001/.002 are duplicates per LOD
-        }
-        if (idle == null && attack == null && hit == null)
-        {
-            Debug.LogWarning("[TKMX] " + BeastModel + " carries no idle/attack/hit take - no beast controller built");
-            return;
-        }
-        if (File.Exists(BeastCtrl)) AssetDatabase.DeleteAsset(BeastCtrl);
-        var ctrl = AnimatorController.CreateAnimatorControllerAtPath(BeastCtrl);
-        ctrl.AddParameter("State", AnimatorControllerParameterType.Int);
-        var sm = ctrl.layers[0].stateMachine;
-        AnimatorState stIdle = null, stAttack = null, stHit = null;
-        if (idle != null) { stIdle = sm.AddState("Idle"); stIdle.motion = idle; sm.defaultState = stIdle; }
-        if (attack != null) { stAttack = sm.AddState("Attack"); stAttack.motion = attack; }
-        if (hit != null) { stHit = sm.AddState("Hit"); stHit.motion = hit; }
-        System.Action<AnimatorState, int> wire = (st, code) =>
-        {
-            if (st == null) return;
-            var tr = sm.AddAnyStateTransition(st);
-            tr.hasExitTime = false;
-            tr.duration = 0.12f;
-            tr.AddCondition(AnimatorConditionMode.Equals, code, "State");
-            tr.canTransitionToSelf = false;
-        };
-        wire(stIdle, 0);
-        wire(stIdle, 1);     // no walk take: moving plays the idle cycle
-        wire(stAttack, 2);
-        wire(stHit, 3);
-        EditorUtility.SetDirty(ctrl);
-        Debug.Log("[TKMX] " + BeastCtrl + " -> idle=" + (idle != null ? idle.name : "NONE") +
-                  ", attack=" + (attack != null ? attack.name : "NONE") +
-                  ", hit=" + (hit != null ? hit.name : "NONE"));
-    }
 
     static void CreateHorse()
     {

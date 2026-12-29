@@ -79,7 +79,7 @@ public static class BuildScript
     }
 
     // Models that ship recorded animation of their own and are not character files.
-    static readonly string[] AnimatedModels = { "arabian-horse-30k_LOD0", "dark_beast_LOD0" };
+    static readonly string[] AnimatedModels = { "arabian-horse-30k_LOD0" };
 
     static void ConfigureImporters()
     {

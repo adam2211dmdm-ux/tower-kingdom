@@ -245,8 +245,6 @@ public static class Models
         bool scenery = s.Contains("rock") || s.Contains("cliff") || s.Contains("boulder") || s.Contains("bush");
         t0 = scenery ? 0.22f : 0.55f;
         t1 = scenery ? 0.07f : 0.18f;
-        // the dark beast's own package states its LODs at 100 / 45 / 18 per cent of screen height
-        if (s.Contains("dark_beast")) { t0 = 0.45f; t1 = 0.18f; }
     }
     // Kit models ship one mesh. The editor step (LodGenerator) writes decimated LOD1/LOD2 meshes
     // for them under Resources/ModelsGenerated; this builds the same three-level LODGroup from
@@ -1355,7 +1353,7 @@ public static class Loc
 Add("bn.ship_launch","سفينة حربية أبحرت","A warship has set sail");
 Add("bn.dragon","التنين وصل","The dragon has arrived");
 Add("bn.octo","المحارب الأخطبوطي وصل","The octopus warrior has arrived");
-Add("bn.reaper","الضاري وصل","The Prowler has arrived");
+Add("bn.reaper","حاصد الأرواح وصل","The soul reaper has arrived");
 Add("bn.spy_killed_ours","لقد قتلنا جاسوساً داخل أسوار المدينة","We killed a spy inside the city walls");
 Add("bn.spy_killed_theirs","انكشف جاسوسك وقتلوه داخل أسوار المدينة","Your spy was found and killed inside the city walls");
 Add("bn.spy_stole","الجاسوس سرق قلب الكريستال، ارجع بيه","The spy stole the crystal heart — bring it back");
