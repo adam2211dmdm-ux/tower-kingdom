@@ -5752,6 +5752,40 @@ Capture("05-battle-mid");
             Check("audit: nobody under ground (worstAboveGround="+worstAbove.ToString("0.00")+")", !anyUnder);
             Check("audit: nobody in river off bridge", !anyInRiver);
         }
+        // ===== health bar sits over the building it belongs to (Kesho, 2026-12-29) =====
+        // One damaged building, play camera, and the numbers: the building's own name and
+        // position, its measured top, where the bar actually is, and the gap between them.
+        {
+            var hb=game.battle.FindBuilding(0,"barracks");
+            if(hb==null) hb=game.battle.FindBuilding(0,"hospital");
+            if(hb==null) hb=game.battle.FindBuilding(0,"archery");
+            if(hb==null||hb.barRoot==null) Debug.Log("[TKBAR] no building with a bar to test");
+            else {
+                hb.hp=Mathf.Max(1f,hb.maxHp*0.45f);
+                yield return new WaitForSeconds(0.4f);
+                float topY=-999f;
+                if(hb.model!=null)
+                    foreach(var r in hb.model.GetComponentsInChildren<Renderer>(true))
+                        if(r!=null&&r.enabled) topY=Mathf.Max(topY,r.bounds.max.y);
+                Vector3 bp=hb.barRoot.position;
+                float ringY=hb.selRing!=null?hb.selRing.transform.position.y:-999f;
+                Debug.Log("[TKBAR] "+hb.kind+" at ("+hb.Pos.x.ToString("F1")+","+hb.Pos.y.ToString("F1")+","+hb.Pos.z.ToString("F1")+
+                          ") modelTopY="+topY.ToString("F2")+
+                          " bar=("+bp.x.ToString("F1")+","+bp.y.ToString("F2")+","+bp.z.ToString("F1")+")"+
+                          " barAboveTop="+(bp.y-topY).ToString("F2")+"m"+
+                          " barVsBuildingCentre="+Vector2.Distance(new Vector2(bp.x,bp.z),new Vector2(hb.Pos.x,hb.Pos.z)).ToString("F2")+"m"+
+                          " ringY="+ringY.ToString("F2")+
+                          " hp="+Mathf.RoundToInt(hb.hp/hb.maxHp*100f)+"%");
+                Check("building bar sits above its own roof ("+hb.kind+" top="+topY.ToString("F1")+
+                      " bar="+bp.y.ToString("F1")+" gap="+(bp.y-topY).ToString("F2")+"m, "+
+                      Vector2.Distance(new Vector2(bp.x,bp.z),new Vector2(hb.Pos.x,hb.Pos.z)).ToString("F2")+"m off centre)",
+                    bp.y>topY&&Vector2.Distance(new Vector2(bp.x,bp.z),new Vector2(hb.Pos.x,hb.Pos.z))<6f);
+                game.SnapCamForTest(0.34f,hb.Pos.x,hb.Pos.z);
+                yield return new WaitForSeconds(0.7f);
+                Capture("12-bar-over-building");
+                hb.hp=hb.maxHp;
+            }
+        }
         // ===== unit upgrade = gold + pieces, and a refusal that says what is short =====
         // (Kesho, 2026-12-29: buildings have no out-of-match upgrade at all; units pay both)
         {
