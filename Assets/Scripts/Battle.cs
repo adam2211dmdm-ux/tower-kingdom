@@ -760,7 +760,7 @@ public class BattleManager : MonoBehaviour
         foreach(var e in entities) if(e.team!=team&&e.kind!="centralcastle"&&e.Alive&&Vector3.Distance(e.Pos,pos)<5f) targets.Add(e); // 188284(c): neutral objective, AoE never damages it (explicit attack order only)
         // Instinct 186626 audit: the meteor reaches buildings, walls
         // included, and dealt its raw 260 to stone (measured: wall
-        // 30000 -> 11740). A wall takes the table's default rate for an
+        // 12000 -> 11740). A wall takes the table's default rate for an
         // unlisted attacker, like everything else that hits it.
         foreach(var e in targets)
             Damage(e,!e.isUnit&&e.kind=="wall"?260f*WallDamageMultiplier("meteor"):260f,team,"meteor");
@@ -2007,20 +2007,20 @@ public class BattleManager : MonoBehaviour
     // ---------- v3.9.9 (Instinct): the wall's numbers, decided by Adam 2026-12-25 ----------
     // One source for the wall's hit points and price, so the placement code, the upgrade ladder
     // and the verification line can never disagree.
-    public const float WallHitPoints = 30000f;  // was 12000, 1200 before that: Kesho 2026-12-29, a wall has to be a real defensive decision
+    public const float WallHitPoints = 12000f;  // Kesho 2026-12-29: stays 12,000; the price is what made a wall feel pointless, not its hit points
     public const int WallCost = 200;            // was 250, 80 before that: Kesho 2026-12-29, cheaper stone, tougher stone
     // The wall's damage table. Adam approved a set of TIMES (28 min for one swordsman, 56 s for a
     // battalion of 30, 117 s for one catapult, 58 s for two) and these multipliers are the numbers
-    // that reproduce them against the wall hp of the day (30,000 since 2026-12-29). Infantry 0.23 is Adam's 0.15 applied on top of the
+    // that reproduce them against 12,000 hp. Infantry 0.23 is Adam's 0.15 applied on top of the
     // existing 1.55 swordsman-vs-building bonus: he said 0.15, and 0.15 written literally would give
     // 43 minutes, which is not the time he approved. The catapult's 8 is literal and REPLACES the
     // generic 2.2 building bonus (8 x 2.2 would break a segment in 53 s, not 117).
     // Against a wall the generic building bonuses do not apply at all - see the damage block.
     public static float WallDamageMultiplier(string attackerKind){
         switch(attackerKind){
-            // Kesho 2026-12-29: the catapult stays the best siege but no longer erases a wall:
-            // x8 -> x4, together with 30,000 hp, so a wall costs an attacker real time.
-            case "catapult": case "darkcatapult": return 4f;
+            // Kesho 2026-12-29: left at x8. At 12,000 hp a segment costs one catapult about two
+            // minutes, which is the price he wants; the cheaper 200 stone is the change.
+            case "catapult": case "darkcatapult": return 8f;
             case "cavalry": case "darkcavalry": return 0.10f;
             case "archer": case "magicarcher": case "firemage": return 0.10f;
             case "swordsman": case "knight": case "shadowknight": case "hero": case "octo": return 0.23f;
