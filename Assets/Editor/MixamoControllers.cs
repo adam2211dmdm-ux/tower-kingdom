@@ -40,6 +40,14 @@ public static class MixamoControllers
         new Role{ ctrl="paladin", prefix="soldier", attack="attack" },   // the README: same clip set
         new Role{ ctrl="brute",   prefix="brute",   attack="attack" },
         new Role{ ctrl="worker",  prefix="worker",  attack="chop"   },   // README: the chop is the swing
+        // second batch (29 Dec): the clip names ARE the role names here, and each role's swing
+        // is the one clip the delivery calls its attack
+        new Role{ ctrl="archer",      prefix="archer",      attack="shoot" },
+        new Role{ ctrl="magicarcher", prefix="magicarcher", attack="shoot" },
+        new Role{ ctrl="firemage",    prefix="firemage",    attack="cast"  },
+        new Role{ ctrl="hero",        prefix="hero",        attack="attack" },
+        new Role{ ctrl="spy",         prefix="spy",         attack="work"  },
+        new Role{ ctrl="medic",       prefix="medic",       attack="kneel" },
     };
 
     [MenuItem("Tools/Tower Kingdom/Animation/Create Mixamo Controllers", false, 30)]

@@ -2515,6 +2515,166 @@ public class TestDriver : MonoBehaviour
             if(mxSword!=null) game.battle.ForceKill(mxSword);
             if(mxKnight!=null) game.battle.ForceKill(mxKnight);
         }
+        // the second Mixamo batch (29 Dec): archer, magic archer, fire mage, hero, spy, medic,
+        // in the order the README maps them, at a closer camera so each body can be judged.
+        {
+            Entity king1=null;
+            foreach(var e in game.battle.entities) if(e!=null&&e.kind=="king"&&e.team==0){ king1=e; break; }
+            Vector3 kp1=king1!=null?king1.Pos:new Vector3(0f,0f,-71f);
+            // archer / magic archer / fire mage are trained units (they have defs); the hero and
+            // the spy are spawned by their own functions. UnitDef.Get falls back to the first
+            // def for an unknown kind, so nothing here asks it for a kind it does not hold.
+            var mxRow=new System.Collections.Generic.List<Entity>();
+            string[] kinds={"archer","magicarcher","firemage"};
+            for(int i=0;i<kinds.Length;i++){
+                var u=game.battle.SpawnUnit(0,UnitDef.Get(kinds[i]),new Vector3(kp1.x-11f+i*3.4f,0f,kp1.z+13f));
+                if(u==null) continue;
+                u.holdPosition=true; u.target=null;
+                mxRow.Add(u);
+            }
+            var mxHero=game.battle.SpawnHero(0);
+            if(mxHero!=null){ mxHero.transform.position=new Vector3(kp1.x-0.2f,0f,kp1.z+13f); mxHero.holdPosition=true; mxHero.target=null; mxRow.Add(mxHero); }
+            var mxSpy=game.battle.SpawnSpy(0);
+            if(mxSpy!=null){ mxSpy.transform.position=new Vector3(kp1.x+3.2f,0f,kp1.z+13f); mxSpy.holdPosition=true; mxSpy.target=null; mxRow.Add(mxSpy); }
+            yield return new WaitForSeconds(1.6f);
+            string mxLine="[TKMX] batch2";
+            foreach(var u in mxRow)
+                mxLine+=" "+u.kind+"="+(u.model!=null?u.model.name:"none")+
+                        (u.anim!=null&&u.anim.runtimeAnimatorController!=null?
+                            "("+u.anim.runtimeAnimatorController.name+")":"(no ctrl)");
+            Debug.Log(mxLine);
+            game.camOverride=true;
+            Vector3 rowLook;
+            game.camOverridePos=ClearCamSpot(new Vector3(kp1.x-3f,0f,kp1.z+13f),new Vector3(0.8f,0f,0.6f),13f,3.2f,out rowLook);
+            game.camOverrideLook=rowLook;
+            yield return new WaitForSeconds(0.5f);
+            Capture("06b-mixamo-batch2");
+            game.camOverride=false;
+            foreach(var u in mxRow) game.battle.ForceKill(u);
+        }
+        // ===== demolition + unit death (Echo, approved 191718) =====
+        // Both through the game's own path, not a direct spawn: a building that is destroyed and a
+        // soldier that dies, killed with the same ForceKill the rest of this harness uses, so the
+        // shots show what a player sees when it happens.
+        {
+            BuildingDemolitionFx.ResetCounters();
+            UnitDeathFx.ResetCounters();
+            Entity king2=null;
+            foreach(var e in game.battle.entities) if(e!=null&&e.kind=="king"&&e.team==0){ king2=e; break; }
+            Vector3 kp2=king2!=null?king2.Pos:new Vector3(0f,0f,-71f);
+            Vector3 dmSpot=new Vector3(kp2.x+15f,0f,kp2.z+15f);
+            var dmB=game.PlaceBuilding(0,"sawmill",dmSpot);
+            yield return null;                       // one tick builds the site
+            if(dmB!=null){
+                if(dmB.buildSite!=null){ dmB.buildSite.Close(); dmB.buildSite=null; } // stand it up now
+                dmB.constructT=0f; dmB.hp=dmB.maxHp;
+            }
+            yield return new WaitForSeconds(0.4f);
+            float dmW=0f;
+            if(dmB!=null&&dmB.model!=null){
+                var drs=dmB.model.GetComponentsInChildren<Renderer>(true);
+                if(drs.Length>0){
+                    var db=drs[0].bounds;
+                    for(int i=1;i<drs.Length;i++) if(drs[i]!=null) db.Encapsulate(drs[i].bounds);
+                    dmW=Mathf.Max(db.size.x,db.size.z);
+                }
+            }
+            Debug.Log("[TKDX] proof building "+(dmB!=null?dmB.kind:"NONE")+" stands "+
+                      (dmB!=null&&dmB.model!=null?dmB.model.name:"no model")+" "+dmW.ToString("F2")+
+                      " m across at "+dmSpot.x.ToString("F1")+","+dmSpot.z.ToString("F1"));
+            if(dmB!=null){
+                FrameFx(dmB.Pos+Vector3.up*1.5f,Mathf.Max(4f,dmW),0.62f);
+                yield return null;
+                Capture("08a-demolition-building-standing");
+                game.battle.ForceKill(dmB);
+                yield return null;
+                var dmI=BuildingDemolitionFx.Last;
+                Debug.Log("[TKDX] real path: sawmill destroyed -> demolition "+
+                          (dmI!=null?"LOD"+BuildingDemolitionFx.LastLod+" parts="+dmI.PartCount+
+                            " cards="+dmI.CardCount+" solids="+dmI.SolidCount+" rubble="+dmI.RubbleCount+
+                            " falling="+dmI.FallCount:"NONE")+
+                          ", footprint "+BuildingDemolitionFx.LastFootprint.ToString("F2")+" m -> scale "+
+                          BuildingDemolitionFx.LastScale.ToString("F2")+"x, cards with no texture "+
+                          BuildingDemolitionFx.CardsMissingTexture+", solids stay opaque "+
+                          BuildingDemolitionFx.SolidsOpaque);
+                if(dmI!=null){
+                    dmI.SetFreeze(1f/60f);  yield return null; Capture("08a-demolition-frame1");
+                    dmI.SetFreeze(21.5f/60f); yield return null; Capture("08a-demolition-frame22-peak");
+                    dmI.SetFreeze(49.5f/60f); yield return null; Capture("08a-demolition-frame50-landed");
+                    dmI.SetFreeze(89.5f/60f); yield return null; Capture("08a-demolition-frame90-end");
+                    dmI.Stop();
+                }
+                game.camOverride=false;
+            }
+            // a soldier dies through Kill(), the same call the game makes
+            var udU=game.battle.SpawnUnit(0,UnitDef.Get("swordsman"),dmSpot+new Vector3(4.5f,0f,0f));
+            if(udU!=null){ udU.holdPosition=true; udU.target=null; }
+            yield return new WaitForSeconds(0.8f);
+            if(udU!=null){
+                float udH=0f;
+                if(udU.model!=null){
+                    var urs=udU.model.GetComponentsInChildren<Renderer>(true);
+                    for(int i=0;i<urs.Length;i++) if(urs[i]!=null) udH=Mathf.Max(udH,urs[i].bounds.size.y);
+                }
+                FrameFx(udU.Pos+Vector3.up*0.8f,Mathf.Max(1.8f,udH*1.7f),0.55f);
+                yield return null;
+                Capture("08b-unit-death-soldier-standing");
+                game.battle.ForceKill(udU);
+                yield return null;
+                var udI=UnitDeathFx.Last;
+                Debug.Log("[TKDX] real path: swordsman died ("+udH.ToString("F2")+" m tall) -> unit death "+
+                          (udI!=null?"LOD"+UnitDeathFx.LastLod+" parts="+udI.PartCount+" cards="+udI.CardCount+
+                            " clumps="+udI.ClumpCount:"NONE")+
+                          ", scale "+UnitDeathFx.LastScale.ToString("F2")+"x, cards with no texture "+
+                          UnitDeathFx.CardsMissingTexture+", solids stay opaque "+UnitDeathFx.SolidsOpaque);
+                if(udI!=null){
+                    udI.SetFreeze(1f/60f);  yield return null; Capture("08b-unit-death-frame1");
+                    udI.SetFreeze(9.5f/60f); yield return null; Capture("08b-unit-death-frame10-peak");
+                    udI.SetFreeze(29f/60f); yield return null; Capture("08b-unit-death-frame30-end");
+                    udI.Stop();
+                }
+                game.camOverride=false;
+            }
+            // the gate's leaves: closed, then open for a soldier of its own side (Kesho)
+            Vector3 gtSpot=new Vector3(dmSpot.x+12f,0f,dmSpot.z-8f);
+            var gtB=game.PlaceBuilding(0,"wall",gtSpot,0f,true);
+            yield return null;
+            if(gtB!=null){
+                if(gtB.buildSite!=null){ gtB.buildSite.Close(); gtB.buildSite=null; }
+                gtB.constructT=0f; gtB.hp=gtB.maxHp;
+            }
+            yield return new WaitForSeconds(0.3f);
+            var gd=(gtB!=null&&gtB.model!=null)?gtB.model.GetComponent<GateDoors>():null;
+            Debug.Log("[TKGATE] proof gate "+(gtB!=null?(gtB.model!=null?gtB.model.name:"no model"):"NOT PLACED")+
+                      " doors="+(gd!=null?gd.LeafCount:-1)+" open="+(gd!=null?gd.IsOpen:false));
+            if(gtB!=null){
+                FrameFx(gtB.Pos+Vector3.up*1.2f,7f,0.6f);
+                yield return null;
+                Capture("08c-gate-closed");
+                var gtU=game.battle.SpawnUnit(0,UnitDef.Get("swordsman"),gtB.Pos+new Vector3(0f,0f,1.1f));
+                if(gtU!=null){ gtU.holdPosition=true; gtU.target=null; }
+                yield return new WaitForSeconds(1.4f);
+                Debug.Log("[TKGATE] with a friendly soldier at the gateway: open="+(gd!=null?gd.IsOpen:false)+
+                          " angle="+(gd!=null?gd.Angle:-1f).ToString("F1")+" deg");
+                Capture("08c-gate-open");
+                if(gtU!=null) game.battle.ForceKill(gtU);
+                game.camOverride=false;
+            }
+            // every LOD loads, not just the one the camera picked
+            var dL1=BuildingDemolitionFx.Spawn(dmSpot+new Vector3(0f,0f,40f),20f,11f,0.3f);
+            var dL2=BuildingDemolitionFx.Spawn(dmSpot+new Vector3(0f,0f,60f),40f,11f,0.3f);
+            var uL1=UnitDeathFx.Spawn(dmSpot+new Vector3(0f,0f,40f),20f,1.8f,0.2f);
+            var uL2=UnitDeathFx.Spawn(dmSpot+new Vector3(0f,0f,60f),40f,1.8f,0.2f);
+            Debug.Log("[TKDX] LODs: demolition LOD1 parts="+(dL1!=null?dL1.PartCount:-1)+
+                      " LOD2 parts="+(dL2!=null?dL2.PartCount:-1)+
+                      " | unit death LOD1 parts="+(uL1!=null?uL1.PartCount:-1)+
+                      " LOD2 parts="+(uL2!=null?uL2.PartCount:-1)+
+                      " (LOD0 ships 80 and 13)");
+            if(dL1!=null) dL1.Stop();
+            if(dL2!=null) dL2.Stop();
+            if(uL1!=null) uL1.Stop();
+            if(uL2!=null) uL2.Stop();
+        }
         // 14) Instinct 189666 point 1: the TitleLogo itself on the
         // login screen, Arabic and English - not the home title.
         // English is now one line (40) on a 150 plate, so the shot

@@ -2569,8 +2569,8 @@ public class GameBootstrap : MonoBehaviour
             float modelScale=BuildingScale(kind,bciv);
             // Instinct 188306: a gate piece shows the gate model when it is
             // installed, the plain wall until then (never invisible).
-            string modelName=kind=="wall"&&isGate&&Resources.Load<GameObject>("Models/gate")!=null
-                ?"gate":Models.Building(kind,team,bciv);
+            string modelName=kind=="wall"&&isGate&&Models.HasGate
+                ?Models.Building("gate",team,bciv):Models.Building(kind,team,bciv);
             model=Models.Spawn(modelName,go.transform,Vector3.zero,rot,modelScale);
             // wall team mark is added below, on top of the measured wall
             // (scale-fix: fixed 2.6 m sat inside the 5 m wall).
@@ -2611,6 +2611,10 @@ public class GameBootstrap : MonoBehaviour
         var e=go.AddComponent<Entity>();
         e.team=team; e.kind=kind; e.isUnit=false; e.owner=owner;
         e.isGate=isGate&&kind=="wall"; // 188306 friendly pass-through, enemy blocked, destructible as wall
+        // Kesho: the gate opens and closes. Only the gate's own leaves move - BuildingIdle still
+        // refuses gates, so the wall run stays still under the men standing on it.
+        if(e.isGate&&model!=null&&model.GetComponent<GateDoors>()==null)
+            model.AddComponent<GateDoors>().Init(e,bm);
         e.civ=kind=="centralcastle"?playerCiv:(owner>=0?bm.CivOfOwner(owner):(team==0?playerCiv:1-playerCiv));
         if(kind=="centralcastle") bm.centralCastle=e;
         e.isTower = kind=="king"||kind=="princess";
@@ -4756,7 +4760,7 @@ public class GameBootstrap : MonoBehaviour
                 // Instinct 189002/189158: no per-building scale/rotation/
                 // camera numbers - the one card framing rule for every
                 // building. Wall/gate keep their approved corner render.
-                kind=="wall"||isGateCard ? PreviewRenderer.Render(Models.Building(isGateCard&&Resources.Load<GameObject>("Models/gate")!=null?"gate":effKind,0,playerCiv),0.8f,22f,1.7f,1.05f,5.5f,1f)
+                kind=="wall"||isGateCard ? PreviewRenderer.Render(Models.Building(isGateCard&&Models.HasGate?"gate":effKind,0,playerCiv),0.8f,22f,1.7f,1.05f,5.5f,1f)
                 : PreviewRenderer.RenderCard(Models.Building(kind,0,playerCiv));
             // economy name drops 10 to clear the enlarged 187927 portrait
             var nameLbl=UiFactory.Label(bb.transform,builds[i][1],24,Color.white,new Vector2(.5f,.5f),new Vector2(0,cat=="economy"?-28f:-18f),new Vector2(186,42));
@@ -6838,7 +6842,7 @@ public class GameBootstrap : MonoBehaviour
         placingGate=isGate&&kind=="wall"; // 188310 gate card
         if(buildMenu!=null) buildMenu.SetActive(false);
         if(ghost!=null) Destroy(ghost);
-        ghost=Models.Spawn(Models.Building(placingGate&&Resources.Load<GameObject>("Models/gate")!=null?"gate":kind,0,playerCiv),world,new Vector3(0,0,-14f),0,BuildingScale(kind,playerCiv));
+        ghost=Models.Spawn(Models.Building(placingGate&&Models.HasGate?"gate":kind,0,playerCiv),world,new Vector3(0,0,-14f),0,BuildingScale(kind,playerCiv));
         ShowBanner(Loc.T(placingGate?"bld.gate.drag":kind=="wall"?"bld.wall.drag":"bld.tap_ground"));
         AudioManager.PlayId("ui_click");
     }
@@ -7090,7 +7094,7 @@ public class GameBootstrap : MonoBehaviour
     }
     void RefreshWallGhosts()
     {
-        string ghostModel=Models.Building(placingGate&&Resources.Load<GameObject>("Models/gate")!=null?"gate":"wall",0,playerCiv);
+        string ghostModel=Models.Building(placingGate&&Models.HasGate?"gate":"wall",0,playerCiv);
         while(wallGhosts.Count<wallGhostPos.Count){
             var g=Models.Spawn(ghostModel,world,Vector3.zero,0,BuildingScale("wall",playerCiv));
             if(g==null) break;

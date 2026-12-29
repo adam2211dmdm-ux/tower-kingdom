@@ -762,6 +762,7 @@ public class BattleManager : MonoBehaviour
                 e.modelInnerScale=Models.FitMixamo(e.model,e.transform,
                     Models.MixamoHeight(mxRole)*scale);
             AttachUnitAnimator(e,modelName,e.kind);
+            if(mxRole!=null) MixamoWeapons.Dress(e.model,e.kind);
             TintTeam(e.model,e.team);
         }
         e.fluid=null; e.animState=-1; WrapFluid(e); CacheRig(e);
@@ -3305,6 +3306,7 @@ public class BattleManager : MonoBehaviour
                     Models.MixamoHeight(mxRole)*innerScale);
             AttachUnitAnimator(e,modelName,def.kind);
             AttachWeapon(model,def.kind);
+            if(mxRole!=null) MixamoWeapons.Dress(model,def.kind); // the swordsman's sword and shield
             TintTeam(model,team);
             // v2.4: shadow-knight shield sphere REMOVED — on Adam's phone it
             // rendered as opaque purple balls hiding the models on the bridge.
@@ -5195,11 +5197,18 @@ public class BattleManager : MonoBehaviour
             t.SetAnim(3);
             Burst(t.Pos+Vector3.up*0.8f,t.team==0?UiFactory.Sky:UiFactory.Red,14);
             AudioManager.PlayId("cbt_unit_die");
+            // unit death v1 (Echo, approved 191718): the dust puff, ring and clumps at the body's
+            // own scale, over the colour burst. Sized from the model that is about to fall.
+            float udDist=Vector3.Distance(Camera.main!=null?Camera.main.transform.position:t.Pos,t.Pos);
+            UnitDeathFx.Spawn(t.Pos,udDist,UnitHeightOf(t));
         } else if(t.kind=="king"){
             // THE KING HAS FALLEN — instant defeat for his side, whatever the score
             t.SetAnim(3);
             if(t.shieldBubble!=null) t.shieldBubble.SetActive(false);
             Burst(t.Pos+Vector3.up*1.6f,new Color(1f,0.85f,0.3f),60);
+            // Kesho: the king gets the dust too, on top of the gold burst and the shake
+            float kdDist=Vector3.Distance(Camera.main!=null?Camera.main.transform.position:t.Pos,t.Pos);
+            UnitDeathFx.Spawn(t.Pos,kdDist,UnitHeightOf(t));
             AudioManager.PlayId("cbt_king_falls");
             game.ShakeCamera(0.5f);
             if(t.barRoot!=null) t.barRoot.gameObject.SetActive(false);
@@ -5212,10 +5221,12 @@ public class BattleManager : MonoBehaviour
             else EndMatch(t.team==1?0:1);
             return;
         } else {
-            // structure destroyed: swap to rubble model
+            // structure destroyed: swap to rubble model. The demolition effect is sized from the
+            // building that is about to disappear, so its footprint is measured first.
+            float dmFoot=StructureFootprint(t);
             if(t.model!=null) Destroy(t.model);
             t.model=Models.Spawn("building_destroyed",t.transform,Vector3.zero,t.team==0?0:180,1.5f);
-            CollapseFx(t.Pos);
+            CollapseFx(t.Pos,dmFoot);
             AudioManager.PlayId(t.isTower?"cbt_tower_destroyed":"cbt_building_destroyed");
             game.ShakeCamera(0.35f);
             if(t.barRoot!=null) t.barRoot.gameObject.SetActive(false);
@@ -6284,8 +6295,47 @@ public class BattleManager : MonoBehaviour
         li.type=LightType.Point; li.color=new Color(1f,0.55f,0.18f); li.intensity=3.2f; li.range=9f;
         li.gameObject.AddComponent<FxFlash>().Init(0f,0.6f,false,li);
     }
-    public void CollapseFx(Vector3 pos)
-    {   // building collapse: dust cloud + debris + shockwave
+    // the destroyed structure's real footprint across, in metres: the model's own renderer bounds
+    // while it is still standing, else the measured rect this project already keeps per kind
+    float StructureFootprint(Entity t)
+    {
+        if(t==null) return 6f;
+        if(t.model!=null){
+            var rs=t.model.GetComponentsInChildren<Renderer>(true);
+            if(rs.Length>0){
+                var b=rs[0].bounds;
+                for(int i=1;i<rs.Length;i++) if(rs[i]!=null) b.Encapsulate(rs[i].bounds);
+                float f=Mathf.Max(b.size.x,b.size.z);
+                if(f>0.5f) return f;
+            }
+        }
+        var he=GameBootstrap.BuildingHalfExtents(t.kind,CivOf(t.team));
+        return Mathf.Max(2f,Mathf.Max(he.x,he.y)*2f);
+    }
+
+    // the dead body's real height, measured before anything is taken away: the death effect is
+    // sized to the soldier in front of it, not to a table of nominal heights
+    float UnitHeightOf(Entity t)
+    {
+        float h=0f;
+        if(t!=null&&t.model!=null){
+            var rs=t.model.GetComponentsInChildren<Renderer>(true);
+            for(int i=0;i<rs.Length;i++) if(rs[i]!=null) h=Mathf.Max(h,rs[i].bounds.size.y);
+        }
+        return h>0.3f?h:1.7f;
+    }
+
+    public void CollapseFx(Vector3 pos){ CollapseFx(pos,6f); }
+    public void CollapseFx(Vector3 pos,float footprintM)
+    {   // building collapse: the approved demolition asset (Echo v1) - dust cloud, falling debris
+        // and a rubble pile - sized to the footprint of the building that fell. The particle layers
+        // that stood in for it stay as the fallback if the asset does not load.
+        float dmDist=Vector3.Distance(Camera.main!=null?Camera.main.transform.position:pos,pos);
+        var dm=BuildingDemolitionFx.Spawn(pos,dmDist,footprintM);
+        if(dm!=null){
+            Burst(pos+Vector3.up*1.2f,new Color(0.95f,0.62f,0.30f),36);
+            return;
+        }
         FxLayer(pos+Vector3.up*0.6f,new Color(0.62f,0.55f,0.45f,0.7f),60,3.4f,0.8f,1.9f,-0.12f,
                 ParticleSystemShapeType.Sphere,1.4f);
         FxLayer(pos+Vector3.up*1f,new Color(0.45f,0.38f,0.30f),42,5.5f,0.22f,1.1f,0.85f,

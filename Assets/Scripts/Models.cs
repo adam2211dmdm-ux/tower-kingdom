@@ -124,7 +124,8 @@ public static class Models
         int bad=0;
         foreach(var n in names){
             if(string.IsNullOrEmpty(n)) continue;
-            if(Resources.Load<GameObject>("Models/"+n)!=null) continue;
+            // the Mixamo characters live under Resources/Characters, not Resources/Models
+            if(Resources.Load<GameObject>(n.StartsWith("Characters/")?n:"Models/"+n)!=null) continue;
             bad++;
             string fb=FallbackFor(n);
             bool ok=fb!=null&&Resources.Load<GameObject>("Models/"+fb)!=null;
@@ -344,6 +345,11 @@ public static class Models
         for(int i=1;i<rs.Length;i++) b.Encapsulate(rs[i].bounds);
         return b.size.y <= b.size.x*1.15f;
     }
+    // gate v1 is installed as its own per-team package. HasGate is the one test every call site
+    // uses, so a missing package still falls back to the plain wall instead of an invisible piece.
+    public static string GateName(int team){ return "gt_v1/gate-"+(team==0?"blue":"red")+"_LOD0"; }
+    public static bool HasGate { get { return Resources.Load<GameObject>(GateName(0))!=null
+                                          && Resources.Load<GameObject>(GateName(1))!=null; } }
     // building model name for team: 0=blue(player) 1=red(cpu)
     public static string Building(string kind, int team, int civ=0)
     {
@@ -365,7 +371,11 @@ public static class Models
             case "hunterhut": return "hunter_hut_"+c;
             case "hospital": return "hospital_blue"; // Instinct 188278#8: ONE model for both teams; team colour comes from the banner (TeamMark), not the model
             case "wall": return "stone_wall";
-            case "gate": return "gate"; // 188306: wall segment with a gate (kind stays "wall", Entity.isGate)
+            // gate v1 (2026-12-29, Muse, Kesho approved): a real gate that slots into a wall run.
+            // 10.00 m across, the same strip width as the plain wall, so the run has no break. The
+            // two door leaves and the banner are separate objects on hinge origins, which
+            // BuildingIdle's Sway drives. One package per side: the team colour is in the textures.
+            case "gate": return GateName(team);
             case "bowworkshop": return "bow_workshop_"+c;
             // sawmill v10 (2026-12-29, Muse, Kesho approved): one model for both sides, dark steel
             // blade disc with rim teeth and 15 large warm chips. The package ships per-LOD files,
@@ -502,6 +512,13 @@ public static class Models
             case "swordsman": return "soldier";
             case "knight": return "paladin";      // the README: the Paladin is the heavy knight
             case "shadowknight": return "brute";  // Warrok: the heavy melee body
+            // second batch (29 Dec), from the README's unit-kind column
+            case "archer": return "archer";
+            case "magicarcher": return "magicarcher";
+            case "firemage": return "firemage";
+            case "hero": return "hero";
+            case "spy": return "spy";
+            case "medic": return "medic";
             default: return null;
         }
     }
@@ -512,6 +529,12 @@ public static class Models
             case "soldier": return "Characters/Castle_Guard_01";
             case "paladin": return "Characters/Paladin_J_Nordstrom";
             case "brute":   return "Characters/Warrok_W_Kurniawan";
+            case "archer":      return "Characters/Erika_Archer_With_Bow";
+            case "magicarcher": return "Characters/Goblin_D_Shareyko";
+            case "firemage":    return "Characters/Nightshade_J_Friedrich";
+            case "hero":        return "Characters/Heraklios_By_A_Dizon";
+            case "spy":         return "Characters/Peasant_Girl";
+            case "medic":       return "Characters/Abe";
             default: return null;
         }
     }
@@ -523,6 +546,12 @@ public static class Models
             case "soldier": return 1.80f;
             case "paladin": return 1.95f;
             case "brute":   return 2.70f;
+            case "archer":      return 1.75f;
+            case "magicarcher": return 1.50f;   // a goblin: he should read smaller than the humans
+            case "firemage":    return 1.80f;
+            case "hero":        return 2.00f;
+            case "spy":         return 1.60f;   // the peasant girl, the smallest human
+            case "medic":       return 1.80f;
             default: return 1.80f;
         }
     }
