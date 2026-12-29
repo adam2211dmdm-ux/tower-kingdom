@@ -2592,9 +2592,15 @@ public class GameBootstrap : MonoBehaviour
                 var pc=new Vector3(pos.x,0,pos.z+fs*5.4f);
                 WorkedPlot(pc,5.6f,4.4f,BattleManager.TerrainHeightAt(pc.x,pc.z));
             }
-            // perf (a): combine after recolour + platform so the combined
-            // mesh carries the final materials and platform geometry
-            CombineStaticBuilding(go,model,kind,civ2,team,isGate);
+            // NO COMBINE (Kesho, 2026-12-29). CombineStaticBuilding merged a whole building into
+            // one mesh and disabled its own parts, and the goldmine is what that costs: 26 parts
+            // carrying 20 materials became one surface that reads as a flat brown plate, so the
+            // building stopped looking like what it produces. A static building's 26 renderers are
+            // not a phone problem, and a merge that loses the read is not worth the draw calls.
+            // If batching comes back it must preserve one submesh per material and be proved on
+            // the goldmine first. Until then every building draws its own parts with their own
+            // materials.
+            // CombineStaticBuilding(go,model,kind,civ2,team,isGate);
         }
         if(bm==null) return; // home backdrop only
         var e=go.AddComponent<Entity>();
