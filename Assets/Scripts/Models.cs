@@ -175,6 +175,23 @@ public static class Models
         int slash=modelName.LastIndexOf('/');
         if(slash<=0) return 0;                        // only models installed in their own folder
         string folder=modelName.Substring(0,slash);   // e.g. "gm_v2"
+        // Bound for the goldmine only, on purpose. The scan showed the same export fault in fg_v7
+        // and ct_v2, and binding their materials to textures I would have to guess at would change
+        // two more buildings on a guess. Muse fixes the export at the source; until then those two
+        // report their untextured materials and are left alone.
+        if(folder!="gm_v2"){
+            var rs0=go.GetComponentsInChildren<MeshRenderer>(true);
+            var miss0=new List<string>();
+            foreach(var r0 in rs0){
+                if(r0==null) continue;
+                foreach(var m0 in r0.sharedMaterials)
+                    if(m0!=null&&m0.mainTexture==null&&!miss0.Contains(m0.name)) miss0.Add(m0.name);
+            }
+            if(miss0.Count>0)
+                Debug.Log("[TKTEX] "+modelName+": "+miss0.Count+
+                          " materials with no texture, NOT bound (only gm_v2 is bound temporarily - Muse fixes the export)");
+            return 0;
+        }
         var rends=go.GetComponentsInChildren<MeshRenderer>(true);
         if(rends.Length==0) return 0;
         var missing=new List<string>();

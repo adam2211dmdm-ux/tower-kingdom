@@ -1,7 +1,13 @@
 ﻿using System.Collections.Generic;
 using UnityEngine;
 
-// Arrow hit v4 (Echo, 2026-12-28, approved 191422). Replaces the arrow impact effect only.
+// Arrow hit v5 (Echo, 2026-12-29, engine-visibility fix 191470). Replaces the arrow impact
+// effect only.
+// v4's dust produced ZERO pixels in engine: its cards used a custom Blender shader that FBX
+// cannot carry, so the exported material named no texture and there was nothing to draw. v5
+// makes the dust a standard material named exactly tex_dust_column with colour and alpha bound
+// to that texture, makes the cards double-sided, and scales the whole effect 2.2x for the ~35 m
+// gameplay camera. Shape and timing are unchanged (18 frames, 0.3 s, dust peak f8-10).
 // 18 frames at 60 fps = 0.3 s, keys from its CHANGES.md:
 //   dust column (Anim_Rise_Dust A/B/C 0.74 x 0.90 + DustCore A/B/C 0.34 x 0.52): rises fast,
 //     peak height at frames 8-10, alpha to zero by frame 17
@@ -136,6 +142,20 @@ public class ArrowHitInstance : MonoBehaviour
         }
     }
 
+    // the dust column measured on its own, so "the dust draws" and "the effect is N px" are two
+    // separate numbers instead of one that hides the other (Kesho, 2026-12-29)
+    public Bounds ClassBounds(bool dustOnly)
+    {
+        Bounds b=new Bounds(transform.position,Vector3.zero); bool any=false;
+        foreach(var p in parts){
+            if(p.r==null) continue;
+            bool isDust=p.cls==Dust||p.cls==Core;
+            if(isDust!=dustOnly) continue;
+            if(!any){ b=p.r.bounds; any=true; } else b.Encapsulate(p.r.bounds);
+        }
+        return b;
+    }
+
     public Bounds WorldBounds()
     {
         var rs=GetComponentsInChildren<Renderer>(true);
@@ -150,7 +170,7 @@ public static class ArrowHitFx
 {
     public const int SlotsPerLod=8;                  // arrows land far more often than anything else
     static readonly string[] lodPath={
-        "Models/ah_v4/arrow_hit_LOD0","Models/ah_v4/arrow_hit_LOD1","Models/ah_v4/arrow_hit_LOD2"};
+        "Models/ah_v5/arrow_hit_LOD0","Models/ah_v5/arrow_hit_LOD1","Models/ah_v5/arrow_hit_LOD2"};
     static readonly GameObject[] prefab=new GameObject[3];
     static readonly float[] lodH=new float[3];   // authored height per LOD, for the screen-scale rule
     static readonly List<ArrowHitInstance>[] pool={
@@ -162,10 +182,15 @@ public static class ArrowHitFx
 
     public static Texture2D TexFor(string matName)
     {
-        if(string.IsNullOrEmpty(matName)||matName.IndexOf("DustColumn")<0) return null;
+        // v5 (Echo, 191470): the dust material is a standard Principled BSDF named exactly
+        // tex_dust_column, so the name reaches the engine and the texture comes with it. v4's
+        // custom Blender shader exported a material name with no texture behind it, which is why
+        // the dust produced zero pixels. Match on "dust" in any case so a re-export cannot
+        // silently miss by capitalisation.
+        if(string.IsNullOrEmpty(matName)||matName.ToLowerInvariant().IndexOf("dust")<0) return null;
         if(tDust==null){
-            tDust=Resources.Load<Texture2D>("Models/ah_v4/tex_dust_column");
-            if(tDust==null) Debug.LogError("ARROW HIT TEXTURE MISSING: Models/ah_v4/tex_dust_column");
+            tDust=Resources.Load<Texture2D>("Models/ah_v5/tex_dust_column");
+            if(tDust==null) Debug.LogError("ARROW HIT TEXTURE MISSING: Models/ah_v5/tex_dust_column");
         }
         return tDust;
     }

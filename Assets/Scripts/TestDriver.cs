@@ -3578,8 +3578,12 @@ public class TestDriver : MonoBehaviour
                 game.SnapCamForTest(1.0f,p.x,p.z);
                 yield return new WaitForSeconds(0.2f);
                 inst.SetFreeze(1.5f/6f);
+                // measured from the instance as it stands at this camera, so the span is what the
+                // screen shows after the on-screen minimum was applied (Kesho, 2026-12-29)
+                var wbLive=inst.WorldBounds();
                 Debug.Log("[TKSFX] gameplay camera "+Vector3.Distance(game.Cam.transform.position,p).ToString("F1")+
-                          " m from the effect, span "+ScreenSpanPx(wb).ToString("F0")+" px");
+                          " m from the effect, span "+ScreenSpanPx(wbLive).ToString("F0")+
+                          " px (scale "+inst.transform.localScale.x.ToString("F2")+"x)");
                 yield return null; Capture("fx-swordhit-gameplay-camera");
                 inst.Stop();
             }
@@ -3630,8 +3634,10 @@ public class TestDriver : MonoBehaviour
                     game.SnapCamForTest(1.0f,p.x,p.z);
                     yield return new WaitForSeconds(0.2f);
                     hf.SetFreeze(1.5f/10f);
+                    var hbLive=hf.WorldBounds();
                     Debug.Log("[TKHFX] gameplay camera "+Vector3.Distance(game.Cam.transform.position,p).ToString("F1")+
-                              " m from the effect, span "+ScreenSpanPx(hb).ToString("F0")+" px");
+                              " m from the effect, span "+ScreenSpanPx(hbLive).ToString("F0")+
+                              " px (scale "+hf.transform.localScale.x.ToString("F2")+"x)");
                     yield return null; Capture("fx-hitflash-gameplay-camera");
                     hf.Stop();
                 }
@@ -3675,8 +3681,16 @@ public class TestDriver : MonoBehaviour
                     game.SnapCamForTest(1.0f,p.x,p.z);
                     yield return new WaitForSeconds(0.2f);
                     ah.SetFreeze(7.5f/18f);
+                    // the dust column and the dirt clumps are two separate numbers: a total that
+                    // includes cards which draw nothing is what hid the v4 fault (Kesho, 2026-12-29)
+                    var abLive=ah.WorldBounds();
+                    var abDust=ah.ClassBounds(true);
+                    var abClump=ah.ClassBounds(false);
                     Debug.Log("[TKAH] gameplay camera "+Vector3.Distance(game.Cam.transform.position,p).ToString("F1")+
-                              " m from the effect, span "+ScreenSpanPx(ab).ToString("F0")+" px");
+                              " m from the effect, span "+ScreenSpanPx(abLive).ToString("F0")+
+                              " px total, dust "+ScreenSpanPx(abDust).ToString("F0")+
+                              " px, clumps "+ScreenSpanPx(abClump).ToString("F0")+
+                              " px (scale "+ah.transform.localScale.x.ToString("F2")+"x)");
                     yield return null; Capture("fx-arrowhit-gameplay-camera");
                     ah.Stop();
                 }
@@ -3992,6 +4006,16 @@ public class TestDriver : MonoBehaviour
                                 ci.SetFreeze(0.5f/36f); yield return null; Capture("fx-catapult-impact-frame1");
                                 ci.SetFreeze(15.5f/36f); yield return null; Capture("fx-catapult-impact-frame16");
                                 ci.SetFreeze(35.5f/36f); yield return null; Capture("fx-catapult-impact-frame36");
+                                // the same frame from the real gameplay camera, nothing adjusted
+                                game.camOverride=false;
+                                game.SnapCamForTest(1.0f,tp.x,tp.z);
+                                yield return new WaitForSeconds(0.2f);
+                                ci.SetFreeze(15.5f/36f);
+                                var cibLive=ci.WorldBounds();
+                                Debug.Log("[TKCI] gameplay camera "+Vector3.Distance(game.Cam.transform.position,tp).ToString("F1")+
+                                          " m from the effect, span "+ScreenSpanPx(cibLive).ToString("F0")+
+                                          " px (scale "+ci.transform.localScale.x.ToString("F2")+"x)");
+                                yield return null; Capture("fx-catapult-impact-gameplay-camera");
                                 ci.Stop();
                             }
                             float landed=hp0-shotTgt.hp;
