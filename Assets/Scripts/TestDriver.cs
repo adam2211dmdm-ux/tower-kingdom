@@ -523,6 +523,44 @@ public class TestDriver : MonoBehaviour
         Debug.Log("[TKCREATURE] portraits done");
     }
 
+    // The dark beast beside a soldier (Kesho via main, 2026-12-29): one frame from the real
+    // gameplay camera and one close, both out of the build, and the measured heights in the log so
+    // the size difference is shown, not claimed.
+    IEnumerator BeastNextToSoldier()
+    {
+        var hud=GameObject.Find("BattleHud");
+        bool hudWas=hud!=null&&hud.activeSelf;
+        if(hud!=null) hud.SetActive(false);
+        var beast=game.battle.SpawnOcto(1);
+        if(beast==null){ Debug.LogError("[TKUNIT] the dark beast did not spawn - is there a dark roost?"); yield break; }
+        beast.hp=beast.maxHp=100000f;
+        beast.holdPosition=true; beast.hasOrder=false; beast.target=null;
+        var spot=new Vector3(beast.Pos.x+2.2f,0f,beast.Pos.z);
+        var sold=game.battle.SpawnUnit(1,UnitDef.Get("swordsman"),spot);
+        if(sold!=null){ sold.hp=sold.maxHp=100000f; sold.holdPosition=true; sold.hasOrder=false; sold.target=null; }
+        yield return new WaitForSeconds(1.0f);
+        float bSize=CreatureSize(beast.model);
+        float sSize=sold!=null?CreatureSize(sold.model):0f;
+        Debug.Log("[TKUNIT] beast model="+(beast.model!=null?beast.model.name:"-")+
+                  " height="+bSize.ToString("F2")+"m soldier="+sSize.ToString("F2")+"m difference="+
+                  (bSize-sSize).ToString("F2")+"m");
+        Vector3 mid=(beast.Pos+spot)*0.5f+Vector3.up*1.4f;
+        Vector3 look;
+        game.camOverride=true;
+        game.camOverridePos=ClearCamSpot(mid,Vector3.forward,7.5f,1.6f,out look);
+        game.camOverrideLook=look;
+        yield return new WaitForSeconds(0.4f);
+        Capture("41-beast-with-soldier-close");
+        game.camOverride=false;
+        game.SnapCamForTest(1.0f,mid.x,mid.z);
+        yield return new WaitForSeconds(0.4f);
+        Capture("41-beast-with-soldier-cam");
+        if(beast!=null&&beast.Alive) game.battle.ForceKill(beast);
+        if(sold!=null&&sold.Alive) game.battle.ForceKill(sold);
+        game.camOverride=false;
+        if(hud!=null) hud.SetActive(hudWas);
+    }
+
     // ===== every unit of both kingdoms, close and from the gameplay camera (Kesho via main, 2026-12-29) =====
     // The roster as the build stands right now: no model is touched, nothing is dressed, so each
     // frame is the honest state of that unit. One close shot framed on the unit, then the same unit
@@ -5882,6 +5920,7 @@ Capture("05-battle-mid");
             }
         }
         yield return CreaturePortraits();
+        yield return BeastNextToSoldier();
         yield return GameplayShots();
         yield return UnitSheets();
 

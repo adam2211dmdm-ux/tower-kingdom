@@ -56,6 +56,7 @@ public static class MixamoControllers
         Directory.CreateDirectory(CtrlDir);
         foreach (var r in Roles) Create(r);
         CreateHorse();
+        CreateBeast();
         AssetDatabase.SaveAssets();
         Debug.Log("[TKMX] controllers done");
     }
@@ -101,6 +102,57 @@ public static class MixamoControllers
         var names = new List<string>();
         foreach (var c in clips) names.Add(c.name);
         Debug.Log("[TKMX] " + HorseCtrl + " -> " + string.Join(", ", names.ToArray()));
+    }
+
+    // The dark beast (2026-12-29, Kesho approved): Warrok ships its six takes in one file, so it
+    // gets the horse's treatment - one controller, a state per action, the state named the way
+    // UnitAnimator asks for it. The take names arrive as "Warrok_Rig|Idle"; the importer strips the
+    // rig prefix, and the mapping here also matches on the words so a prefix that survives still
+    // lands on the right state.
+    const string BeastModel = "Assets/Resources/Models/wb_v1/Warrok_dark_beast.fbx";
+    const string BeastCtrl = "Assets/Resources/Controllers/mx_beast.controller";
+
+    static void CreateBeast()
+    {
+        if (!File.Exists(BeastModel))
+        {
+            Debug.LogWarning("[TKMX] dark beast model not found: " + BeastModel + " - no beast controller built");
+            return;
+        }
+        var clips = new List<AnimationClip>();
+        foreach (var o in AssetDatabase.LoadAllAssetsAtPath(BeastModel))
+        {
+            var c = o as AnimationClip;
+            if (c != null && !c.name.StartsWith("__preview")) clips.Add(c);
+        }
+        if (clips.Count == 0)
+        {
+            Debug.LogWarning("[TKMX] " + BeastModel + " carries no animation clip - no beast controller built");
+            return;
+        }
+        if (File.Exists(BeastCtrl)) AssetDatabase.DeleteAsset(BeastCtrl);
+        var ctrl = AnimatorController.CreateAnimatorControllerAtPath(BeastCtrl);
+        var sm = ctrl.layers[0].stateMachine;
+        AnimatorState idle = null;
+        var made = new List<string>();
+        foreach (var c in clips)
+        {
+            string n = c.name.ToLowerInvariant();
+            string state = n.Contains("idle") ? "Idle"
+                         : n.Contains("walk") ? "Walk"
+                         : n.Contains("run") ? "Run"
+                         : n.Contains("attack") ? "Attack"
+                         : n.Contains("death") ? "Die"
+                         : n.Contains("hit") ? "Hit"
+                         : c.name;
+            var st = sm.AddState(state);
+            st.motion = c;
+            made.Add(state + "<-" + c.name);
+            if (state == "Idle") idle = st;
+        }
+        if (idle != null) sm.defaultState = idle;
+        EditorUtility.SetDirty(ctrl);
+        Debug.Log("[TKMX] " + BeastCtrl + " -> " + string.Join(", ", made.ToArray()));
     }
 
     static AnimationClip Clip(string path)

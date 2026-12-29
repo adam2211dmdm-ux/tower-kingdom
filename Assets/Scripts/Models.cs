@@ -842,6 +842,7 @@ public static class Models
             case "hero":        return "Characters/Heraklios_By_A_Dizon";
             case "spy":         return "Characters/Peasant_Girl";
             case "medic":       return "Characters/Abe";
+            case "beast":       return "Models/wb_v1/Warrok_dark_beast";   // dark creature, 2026-12-29
             default: return null;
         }
     }
@@ -859,6 +860,7 @@ public static class Models
             case "hero":        return 2.00f;
             case "spy":         return 1.60f;   // the peasant girl, the smallest human
             case "medic":       return 1.80f;
+            case "beast":       return 2.66f;   // measured on the pack in Idle; the soldier is 2.13 m
             default: return 1.80f;
         }
     }

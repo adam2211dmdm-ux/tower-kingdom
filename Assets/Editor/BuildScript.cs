@@ -79,7 +79,9 @@ public static class BuildScript
     }
 
     // Models that ship recorded animation of their own and are not character files.
-    static readonly string[] AnimatedModels = { "arabian-horse-30k_LOD0" };
+    // the dark beast (2026-12-29, Kesho approved): Warrok ships six takes in one file on a
+    // mixamorig skeleton, so it imports with animation on like the horse
+    static readonly string[] AnimatedModels = { "arabian-horse-30k_LOD0", "Warrok_dark_beast" };
 
     static void ConfigureImporters()
     {
@@ -157,6 +159,11 @@ public static class BuildScript
                 {
                     for (int i = 0; i < clips.Length; i++)
                     {
+                        // a take arrives as "<Rig>|<Action>" (Warrok_Rig|Idle). The state the game
+                        // looks for is the action, so the prefix is stripped here, not in code.
+                        int bar = clips[i].name.LastIndexOf('|');
+                        if (bar >= 0 && bar + 1 < clips[i].name.Length)
+                            clips[i].name = clips[i].name.Substring(bar + 1);
                         string n = clips[i].name.ToLower();
                         clips[i].loopTime = !(n.Contains("death") || n.Contains("pose") || n.Contains("t-pose"));
                     }

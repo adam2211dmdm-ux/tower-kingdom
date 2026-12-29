@@ -791,6 +791,9 @@ public class BattleManager : MonoBehaviour
         e.anim=e.model.GetComponentInChildren<Animator>();
         if(e.anim==null){ e.uanim=null; return; }
         string role=Models.MixamoRole(kind);
+        // the dark creature fills the octo slot, so its role comes from the model and not the
+        // kind: kind is octo for both the octopus and the beast (2026-12-29)
+        if(role==null&&modelName!=null&&modelName.IndexOf("Warrok_dark_beast")>=0) role="beast";
         string ctrlName=(role!=null&&Models.MixamoReady(role))?"mx_"+role:modelName;
         var ctrl=Resources.Load<RuntimeAnimatorController>("Controllers/"+ctrlName);
         if(ctrl!=null) e.anim.runtimeAnimatorController=ctrl;
@@ -1088,7 +1091,16 @@ public class BattleManager : MonoBehaviour
         var e=SpawnUnit(team,UnitDef.Get(CivOf(team)==1?"shadowknight":"knight"),BuildingGatePos(roost,1.6f));
         bool dark=CivOf(team)==1;
         e.kind="octo"; e.hp=e.maxHp=dark?800:900; e.dmg=dark?95:90; e.rate=1.6f; e.range=2.6f; e.speed=1.55f; e.radius=0.9f; // balance owner: soul reaper pays for its lifesteal with lower raw HP
-        SwapModel(e,dark?"soul_reaper":"octo_warrior",1.05f); // Dark: حاصد الأرواح, Light: octopus warrior
+        // the dark creature is Warrok now (2026-12-29, Kesho approved), replacing the soul reaper;
+        // the light side keeps the octopus warrior
+        // The soul reaper is retired: it is kept in the repo but is on no spawn path, so it can
+        // never appear. If the beast package is missing from the build the slot shows the
+        // octopus body as a visible stand-in and says so - never the old creature (main,
+        // 2026-12-29: the fallback must be a temporary size or colour, not the reaper).
+        bool beastInBuild=Resources.Load<GameObject>("Models/wb_v1/Warrok_dark_beast")!=null;
+        if(dark&&!beastInBuild)
+            Debug.LogError("[TKBEAST] Models/wb_v1/Warrok_dark_beast is not in the build - the dark creature shows the octopus stand-in");
+        SwapModel(e,dark&&beastInBuild?"Models/wb_v1/Warrok_dark_beast":"octo_warrior",dark?1f:1.05f);
         e.MakeBar(1.6f,2.6f);
         Burst(e.Pos,new Color(0.6f,0.3f,1f),40); AudioManager.PlayId("cbt_octo_arrive");
         if(team==0) game.ShowBanner(CivOf(team)==1?Loc.T("bn.reaper"):Loc.T("bn.octo"));
