@@ -5433,6 +5433,67 @@ Capture("05-battle-mid");
                 " medicRig="+(anyMedic!=null&&anyMedic.rigReady)+")",
                 rigUnit.rigReady && rLegMax-rLegMin>20f && rArmMax-rArmMin>12f);
         }
+        // ===== octopus (Kesho, 2026-12-29): idle, walking, attacking, and the ink when it is hit,
+        // all at the gameplay camera. He asked whether the iron legs walk or slide, and whether the
+        // ink reads at that distance, so the numbers sit in the log beside the four captures.
+        {
+            var roostO=game.battle.FindBuilding(0,"dragonroost");
+            if(roostO==null){
+                roostO=game.PlaceBuilding(0,"dragonroost",new Vector3(-18f,0,-34f));
+                if(roostO!=null){ roostO.constructT=0f; roostO.hp=roostO.maxHp; }
+            }
+            var octo=game.battle.SpawnOcto(0);
+            if(octo!=null){ octo.hp=octo.maxHp=100000f; octo.holdPosition=true; octo.target=null; octo.hasOrder=false; }
+            yield return new WaitForSeconds(0.8f);
+            int oLegs=(octo!=null&&octo.rigLegs!=null)?octo.rigLegs.Length:0;
+            int oTent=(octo!=null&&octo.rigTent!=null)?octo.rigTent.Length:0;
+            bool oAnim=octo!=null&&octo.model!=null&&octo.model.GetComponentInChildren<Animator>(true)!=null;
+            Debug.Log("[TKOCTO] "+(octo!=null?"spawned":"NOT SPAWNED")+
+                      " model="+(octo!=null&&octo.model!=null?octo.model.name:"-")+
+                      " rigReady="+(octo!=null&&octo.rigReady)+" legs="+oLegs+" tentacles="+oTent+
+                      " animator="+oAnim+" roost="+(roostO!=null));
+            if(octo!=null){
+                Vector3 oStart=octo.Pos;
+                game.SnapCamForTest(0.42f,octo.Pos.x,octo.Pos.z);
+                yield return new WaitForSeconds(0.4f);
+                Capture("16-octo-idle");
+                float lmin=999f,lmax=-999f,tmin=999f,tmax=-999f;
+                game.battle.OrderUnitForTest(octo,octo.Pos+new Vector3(0f,0f,7f));
+                for(int oi=0;oi<14;oi++){
+                    yield return new WaitForSeconds(0.2f);
+                    if(octo.rigReady&&octo.vel.magnitude>0.4f){
+                        if(oLegs>0&&octo.rigLegQ!=null){
+                            float la=Quaternion.Angle(octo.rigLegQ[0],octo.rigLegs[0].localRotation)
+                                *(octo.rigLegs[0].localRotation.x>=octo.rigLegQ[0].x?1f:-1f);
+                            lmin=Mathf.Min(lmin,la); lmax=Mathf.Max(lmax,la);
+                        }
+                        if(oTent>0&&octo.rigTentQ!=null){
+                            float ta=Quaternion.Angle(octo.rigTentQ[0],octo.rigTent[0].localRotation);
+                            tmin=Mathf.Min(tmin,ta); tmax=Mathf.Max(tmax,ta);
+                        }
+                    }
+                    if(oi==4) Capture("16-octo-walk");
+                }
+                Debug.Log("[TKOCTO] walk: leg swing="+(lmax-lmin).ToString("0")+" deg, tentacle swing="+
+                          (tmax-tmin).ToString("0")+" deg, speed="+octo.vel.magnitude.ToString("0.00")+
+                          " m/s, travelled="+Vector3.Distance(octo.Pos,oStart).ToString("0.00")+" m");
+                Check("octopus legs swing while it walks ("+(lmax-lmin).ToString("0")+" deg of leg, "+
+                      (tmax-tmin).ToString("0")+" deg of tentacle)", lmax-lmin>10f);
+                // attacking, then a real hit landing on the octopus for the ink
+                var foeO=game.battle.SpawnUnit(1,UnitDef.Get("swordsman"),octo.Pos+new Vector3(0f,0f,1.7f));
+                if(foeO!=null){ foeO.hp=foeO.maxHp=100000f; foeO.holdPosition=true; }
+                octo.holdPosition=false; octo.hasOrder=false; octo.target=foeO; octo.attackOrder=true;
+                yield return new WaitForSeconds(0.6f);
+                Capture("16-octo-attack");
+                game.battle.Damage(octo,5f,1,"swordsman");
+                yield return null;
+                yield return null;
+                Capture("16-octo-ink");
+                Debug.Log("[TKOCTO] attack and ink captures taken; the ink came through the real Damage path on the octopus");
+                if(foeO!=null) game.battle.ForceKill(foeO);
+                game.camOverride=false;
+            }
+        }
         // v2.2 movement audit: ship bow-first, deer head-first, no unit jumps
         var auditShip=game.battle.SpawnShip(0);
         yield return new WaitForSeconds(1.2f);
