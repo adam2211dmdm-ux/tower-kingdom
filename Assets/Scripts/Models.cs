@@ -1355,7 +1355,7 @@ public static class Loc
 Add("bn.ship_launch","سفينة حربية أبحرت","A warship has set sail");
 Add("bn.dragon","التنين وصل","The dragon has arrived");
 Add("bn.octo","المحارب الأخطبوطي وصل","The octopus warrior has arrived");
-Add("bn.reaper","حاصد الأرواح وصل","The soul reaper has arrived");
+Add("bn.reaper","الضاري وصل","The soul reaper has arrived");
 Add("bn.spy_killed_ours","لقد قتلنا جاسوساً داخل أسوار المدينة","We killed a spy inside the city walls");
 Add("bn.spy_killed_theirs","انكشف جاسوسك وقتلوه داخل أسوار المدينة","Your spy was found and killed inside the city walls");
 Add("bn.spy_stole","الجاسوس سرق قلب الكريستال، ارجع بيه","The spy stole the crystal heart — bring it back");
