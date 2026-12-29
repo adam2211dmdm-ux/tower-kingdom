@@ -5265,9 +5265,16 @@ Capture("05-battle-mid");
         }
         Check("no land unit walking in river off-bridge", !inRiver);
         Check("fluid animation layer active", fluidOk);
-        ship.transform.position=new Vector3(62.5f,0,0); // river mouth -> sea circuit
-        yield return new WaitForSeconds(2.5f);
-        Check("ship sails out to sea", ship.atSea);
+        // the river mouth at the map this game has: atSea is |x| > MapHalfX-8 (67 m on the 150 m
+        // map), and 62.5 was the mouth when the map was 120 m wide - after the widening the ship
+        // started 4.5 m inside the river and 2.5 s was not enough to cross, so the check failed a
+        // ship that sails (run 52523000776). It now starts 12 m inside the mouth and waits for the
+        // crossing, reporting where it got to.
+        ship.transform.position=new Vector3(BattleManager.MapHalfX-12f,0,0);
+        float seaWait=0f;
+        while(!ship.atSea&&seaWait<15f){ yield return new WaitForSeconds(0.5f); seaWait+=0.5f; }
+        Check("ship sails out to sea (x="+ship.Pos.x.ToString("F1")+" after "+seaWait.ToString("F1")+
+              "s, atSea="+ship.atSea+")", ship.atSea);
         Check("cannot build in enemy land", !game.CanBuildAt(0,"hospital",new Vector3(0,0,16f)));
         // scale-fix: probe point moved - (3,-21) is now inside the measured
         // footprint of the hospital placed at (6,-14) earlier in this test
