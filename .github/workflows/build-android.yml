@@ -1,7 +1,7 @@
 name: Build Tower Kingdom Android
 
-# Manual only. Project source ships as a Release asset (TowerKingdom-project.zip)
-# in this same private repo; this repo itself only carries the workflow + CI script.
+# Builds the branch itself (main, 2026-12-29): the APK has to be the tree the checks ran on,
+# so the project is checked out into TowerKingdom/ rather than unzipped from a Release asset.
 # Activation: UNITY_EMAIL + UNITY_PASSWORD secrets only (Instinct 189738:
 # GameCI takes a Personal seat by email/password; no .ulf / UNITY_LICENSE).
 # First run log decides. NEVER cancel a running run: the Personal seat leaks.
@@ -10,16 +10,16 @@ on:
     inputs:
       version:
         description: "Bundle version (e.g. 3.1)"
-        required: true
+        required: false
         default: "3.1"
       versionCode:
         description: "Android versionCode (must exceed last installed)"
-        required: true
+        required: false
         default: "22"
-      releaseTag:
-        description: "Release tag holding TowerKingdom-project.zip"
-        required: true
-        default: "project-v1"
+      ref:
+        description: "Branch or commit to build (default: the branch that dispatched it)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -47,31 +47,21 @@ jobs:
           sudo apt-get clean || true
           df -h /
 
-      - name: Download project zip from Release asset
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download "${{ inputs.releaseTag }}" \
-            --repo "${{ github.repository }}" \
-            --pattern "TowerKingdom-project.zip" \
-            --output TowerKingdom-project.zip
-          ls -lh TowerKingdom-project.zip
-          mkdir -p TowerKingdom
-          unzip -q TowerKingdom-project.zip -d TowerKingdom
-          # zip may contain a top-level TowerKingdom/ folder; flatten if so
-          if [ -d TowerKingdom/TowerKingdom/Assets ]; then
-            shopt -s dotglob
-            mv TowerKingdom/TowerKingdom/* TowerKingdom/
-            rmdir TowerKingdom/TowerKingdom
-          fi
-          test -d TowerKingdom/Assets && test -d TowerKingdom/ProjectSettings
-          rm TowerKingdom-project.zip
-          df -h /
+      # The project is built from the branch itself, not from a Release asset: an APK cut from
+      # an old zip cannot be tied to a commit, and Kesho tests what the checks just ran on
+      # (main, 2026-12-29). The repo is checked out into TowerKingdom/ so the build step keeps
+      # pointing at the same paths it always has.
+      - name: Check out the branch under test
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref_name }}
+          path: TowerKingdom
 
       - name: Overlay CI build script
         run: |
           mkdir -p TowerKingdom/Assets/Editor
-          cp ci/CiBuild.cs TowerKingdom/Assets/Editor/CiBuild.cs
+          if [ -f ci/CiBuild.cs ]; then src=ci/CiBuild.cs; else src=TowerKingdom/ci/CiBuild.cs; fi
+          cp "$src" TowerKingdom/Assets/Editor/CiBuild.cs
           ls TowerKingdom/Assets/Editor/
 
       # Signing: keystore + password come only from GitHub Secrets, decoded
