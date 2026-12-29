@@ -3824,6 +3824,14 @@ public class TestDriver : MonoBehaviour
                 }
                 me.constructT=0f; me.constructTotal=0f; me.buildingLevel=1;
                 yield return new WaitForSeconds(0.6f);
+                // A building placed in the harness starts under construction, and the construction
+                // scaffold (BuildSite_<kind>: a flat pad and a rail fence, sized from the model's own
+                // bounds) is created on the first frame. Setting constructT=0 afterwards does not
+                // remove it, so every model capture in this run and every run before it has been a
+                // photograph of a scaffold with the model underneath it. Close it explicitly, the
+                // same way a finished build does (Kesho, 2026-12-29).
+                if(me.buildSite!=null){ me.buildSite.Close(); me.buildSite=null; }
+                yield return new WaitForSeconds(0.35f);
                 Bounds? mb=null; int rends=0; var mats=new List<string>();
                 // the MODEL only: the entity also carries its info label and health bar, which
                 // float above the building and are not part of the asset. Run 26 measured them
