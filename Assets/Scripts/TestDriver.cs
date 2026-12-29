@@ -3948,11 +3948,29 @@ public class TestDriver : MonoBehaviour
                     var hudC=GameObject.Find("BattleHud");
                     bool hudCWas=hudC!=null&&hudC.activeSelf;
                     if(hudC!=null) hudC.SetActive(false);
-                    Vector3 cLook;
+                    // run 32's catapult closeup was shot from under the bridge with no catapult in
+                    // it: ClearCamSpot's single direction was blocked and nothing checked that the
+                    // subject was actually in frame. Try twelve directions, take the first with a
+                    // clear sight line, and then prove the unit is on screen before capturing.
+                    Vector3 cLook=cp+Vector3.up*1.1f;
+                    Vector3 cPos=cp+Vector3.up*9f;
+                    bool cClear=false;
+                    for(int a=0;a<12;a++){
+                        float ang=a*30f*Mathf.Deg2Rad;
+                        Vector3 cand=cp+new Vector3(Mathf.Cos(ang),0f,Mathf.Sin(ang))*6.5f+Vector3.up*3.4f;
+                        if(SightBlockedByGeometry(cand,cLook)) continue;
+                        cPos=cand; cClear=true; break;
+                    }
                     game.camOverride=true;
-                    game.camOverridePos=ClearCamSpot(cp,new Vector3(0.5f,0f,-0.87f),7f,3.2f,out cLook);
+                    game.camOverridePos=cPos;
                     game.camOverrideLook=cLook;
                     yield return new WaitForSeconds(0.4f);
+                    var csp=game.Cam.WorldToScreenPoint(cLook);
+                    bool cIn=csp.z>0f&&csp.x>0f&&csp.y>0f&&csp.x<Screen.width&&csp.y<Screen.height;
+                    Debug.Log("[TKMODEL] catapult closeup from "+(cClear?"a clear direction":"above, no clear direction")+
+                              " at "+Vector3.Distance(cPos,cp).ToString("F1")+" m, unit at screen "+
+                              csp.x.ToString("F0")+","+csp.y.ToString("F0")+" inFrame="+cIn);
+                    if(!cIn) Debug.Log("[TKMODEL] FAIL catapult closeup does not contain the catapult");
                     Capture("tk32-catapult-v2-closeup");
                     if(hudC!=null) hudC.SetActive(hudCWas);
                     game.camOverride=false;
