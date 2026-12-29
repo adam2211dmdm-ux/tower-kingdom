@@ -355,6 +355,7 @@ public static class AudioManager
 
         AudioSource s = sfx[slot];
         s.Stop();
+        cutT[slot] = 0f;          // a reused slot never inherits an unfinished fade
         s.clip = c;
         s.loop = false;
         s.pitch = 1f + Jitter(d.pitchVar);
@@ -525,6 +526,28 @@ public static class AudioManager
             }
     }
 
+    // A one-shot can be cut too, not only a loop. The chest opening runs longer than the reveal
+    // panel (the legendary clip is 2.5 s against a 1.6 s reveal), so leaving the screen mid-reveal
+    // has to silence it. The ramp is applied in Tick, so the cut never clicks.
+    static float[] cutT = new float[SfxVoices];
+    static float[] cutDur = new float[SfxVoices];
+    static float[] cutV0 = new float[SfxVoices];
+
+    public static void StopId(string id, float fade = 0.12f)
+    {
+        if (id == null || id.Length == 0) return;
+        StopLoop(id);
+        if (!ready) return;
+        for (int i = 0; i < SfxVoices; i++)
+        {
+            if (sfxId[i] != id || sfx[i] == null || !sfx[i].isPlaying) continue;
+            if (fade <= 0f) { sfx[i].Stop(); Release(i); continue; }
+            cutV0[i] = sfx[i].volume;
+            cutDur[i] = fade;
+            cutT[i] = fade;
+        }
+    }
+
     public static void StopAllLoops()
     {
         for (int i = 0; i < LoopVoices; i++)
@@ -655,6 +678,14 @@ public static class AudioManager
         if (engagedNow && !wasEngaged) { PlayId("cbt_war_horn"); PlayId("cbt_attack_shout"); PlayId("wld_war_drums"); }
         if (!engagedNow && wasEngaged) StopLoop("wld_war_drums");
         wasEngaged = engagedNow;
+
+        for (int i = 0; i < SfxVoices; i++)
+        {
+            if (cutT[i] <= 0f) continue;
+            cutT[i] -= dt;
+            if (cutT[i] <= 0f) { cutT[i] = 0f; sfx[i].Stop(); Release(i); cutV0[i] = 0f; }
+            else sfx[i].volume = cutV0[i] * (cutT[i] / Mathf.Max(0.001f, cutDur[i]));
+        }
 
         for (int i = 0; i < SfxVoices; i++)
             if (sfxId[i] != null && !sfx[i].isPlaying) Release(i);

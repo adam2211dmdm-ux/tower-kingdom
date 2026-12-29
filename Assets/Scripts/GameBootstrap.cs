@@ -5928,7 +5928,6 @@ public class GameBootstrap : MonoBehaviour
         var kindLine=UiFactory.Label(holder,"",24,new Color(0.82f,0.89f,1f),new Vector2(.5f,.5f),new Vector2(0,-272),new Vector2(460,44));
         UiFactory.SetText(kindLine,p>0?Loc.T("chest.piece",p,pn):"");
         bool gone=false;
-        if(!gone) AudioManager.PlayId("fb_chest");
         // the effect runs 60 frames at 60 fps = 1.0 s; the counters run beside it
         float fxLen=0.35f;
         var fxAnim=chestFx!=null?chestFx.GetComponentInChildren<Animation>():null;
@@ -5939,6 +5938,13 @@ public class GameBootstrap : MonoBehaviour
             Debug.Log("[TKCHEST] fx playing clip="+(fxAnim.clip!=null?fxAnim.clip.name:"none")+
                       " length="+fxLen.ToString("F2")+"s");
         } else Debug.LogError("[TKCHEST] the opening effect has no Animation component - the build did not import its clip, the chest opens without it");
+        // the tier's own opening sound, once, starting with the lid burst (Kesho, 2026-12-29)
+        string chestSnd="chest_open_"+TKChest.Tier;
+        var sndClip=Resources.Load<AudioClip>("Audio/sfx_chest_open_"+TKChest.Tier);
+        bool chestSndOk=!gone&&AudioManager.PlayId(chestSnd);
+        Debug.Log("[TKCHEST] opening sound "+chestSnd+" clip="+
+                  (sndClip!=null?sndClip.name+" "+sndClip.length.ToString("F2")+"s":"MISSING")+
+                  " played="+chestSndOk);
         for(float t=0f;t<0.9f&&!gone;t+=Time.unscaledDeltaTime){
             if(currentScreen!="home"){ gone=true; break; }
             float k=Mathf.Clamp01(t/0.9f);
@@ -5954,6 +5960,7 @@ public class GameBootstrap : MonoBehaviour
                 yield return null;
             }
         }
+        if(gone) AudioManager.StopId(chestSnd,0.15f);   // left the screen early: cut the sound cleanly
         ChestStageDestroy();
         Object.Destroy(dim.gameObject);
         chestRevealBusy=false;
