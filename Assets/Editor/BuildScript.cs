@@ -78,6 +78,9 @@ public static class BuildScript
         Debug.Log("[TK] Prepare done");
     }
 
+    // Models that ship recorded animation of their own and are not character files.
+    static readonly string[] AnimatedModels = { "arabian-horse-30k_LOD0" };
+
     static void ConfigureImporters()
     {
         foreach (var guid in AssetDatabase.FindAssets("t:Model", new[]{"Assets/Resources/Models"}))
@@ -88,6 +91,13 @@ public static class BuildScript
             bool isChar = false;
             foreach (var c in Characters) if (path.EndsWith("/"+c+".fbx")) isChar = true;
             foreach (var c in KingModels) if (path.EndsWith("/"+c+".fbx")) isChar = true;
+            // Animated pack models (Kesho via main, 2026-12-29). The Arabian horse ships its own
+            // takes - idle, walk, run, canter, jump - on a 54-bone skeleton, but it lives under
+            // Models/hr_v1, which this rule imported with animation OFF: no clips reached the
+            // build, no controller could be made, and the game logged "clips idle=NONE move=NONE"
+            // while the horse slid with stiff legs. Any future creature model that carries its
+            // own takes belongs on this list too, or the same thing happens to it.
+            foreach (var c in AnimatedModels) if (path.EndsWith("/"+c+".fbx")) isChar = true;
             bool isPivot = IsPivot(path);
             if (isPivot) isChar = true;
             // VFX packs (Kesho, 2026-12-29): the approved chest opening is a 60-frame object
@@ -139,12 +149,18 @@ public static class BuildScript
             {
                 // loop locomotion/idle/attack; death and poses play once and hold
                 var clips = imp.defaultClipAnimations;
-                for (int i = 0; i < clips.Length; i++)
+                // An empty list here means the previous import had animation off (a restored
+                // Library cache does that), and writing it back would strip every take. Only
+                // rewrite the clip list when there is one to rewrite.
+                if (clips != null && clips.Length > 0)
                 {
-                    string n = clips[i].name.ToLower();
-                    clips[i].loopTime = !(n.Contains("death") || n.Contains("pose") || n.Contains("t-pose"));
+                    for (int i = 0; i < clips.Length; i++)
+                    {
+                        string n = clips[i].name.ToLower();
+                        clips[i].loopTime = !(n.Contains("death") || n.Contains("pose") || n.Contains("t-pose"));
+                    }
+                    imp.clipAnimations = clips;
                 }
-                imp.clipAnimations = clips;
             }
             imp.SaveAndReimport();
         }
