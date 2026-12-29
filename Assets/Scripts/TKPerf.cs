@@ -17,7 +17,7 @@ public class TKPerf : MonoBehaviour
     string peakLine = "", heavyLine = "";
 
     // mesh -> (vertices, triangles). Counting a mesh is not free, so each mesh is counted once.
-    static readonly Dictionary<int, Vector2Int> meshCache = new Dictionary<int, Vector2Int>();
+    static readonly Dictionary<EntityId, Vector2Int> meshCache = new Dictionary<EntityId, Vector2Int>();
 
     void Awake() { I = this; }
 
@@ -168,7 +168,7 @@ public class TKPerf : MonoBehaviour
         // share the list), and the rest as one world group
         var groups = new Dictionary<string, Count>();
         int units = 0, buildings = 0;
-        var seen = new HashSet<int>();
+        var seen = new HashSet<EntityId>();
         foreach (var e in g.battle.entities)
         {
             if (e == null || !e.Alive || e.model == null) continue;
