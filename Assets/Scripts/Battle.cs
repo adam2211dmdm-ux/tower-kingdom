@@ -1632,9 +1632,12 @@ public class BattleManager : MonoBehaviour
         if(b.isUnit||b.kind=="king"||b.kind=="wall") return false; // castle keeps castleTier, walls do not upgrade
         if(b.constructT>0||b.pendingLevel>0||b.buildingLevel>=3) return false;
         int cost=EconUpgradeCost(b.kind,b.buildingLevel);
-        float gold=b.team==0?elixirP:elixirC;
-        if(gold<cost) return false;
-        if(b.team==0) elixirP-=cost; else elixirC-=cost;
+        // Kesho via main, 2026-12-30 20:30 EET: an upgrade costs wood and iron too, on the same
+        // 1.5x / 2.7x ladder as the build. This is the one entry point the player and the CPU
+        // both come through, so neither side can pay a different price.
+        int uw=UpgradeWoodCost(b.kind,b.buildingLevel), ui=UpgradeIronCost(b.kind,b.buildingLevel);
+        if(!CanAfford(b.team,cost,uw,ui)) return false;
+        Charge(b.team,cost,uw,ui);
         b.pendingLevel=b.buildingLevel+1;
         b.constructTotal=b.constructT=EconUpgradeTime(b.kind,b.buildingLevel);
         b.buildSite=null;
@@ -2058,11 +2061,16 @@ public class BattleManager : MonoBehaviour
                 // mine hold and the permanent reserve are both holds, not additive:
                 // the plan must clear the larger one.
                 int hold=i>0?Mathf.Max(econReserve,CpuReserveGold()):econReserve;
-                if(elixirC<cost+hold){
+                // Kesho via main, 2026-12-30 20:30 EET: the CPU pays wood and iron on the same table
+                // the player does. One test on all three resources, no allowance, no special case.
+                int bw=BuildWoodCost(kind), bi=BuildIronCost(kind);
+                if(!CanAfford(1,cost+hold,bw,bi)){
                     // v3.9.14 (Instinct, 25 Dec): the one line that turns the stall into a number. Log only:
                     // it prints what the plan asked for and what the account had, every 14 s tick it is blocked.
+                    // 2026-12-30: wood and iron are in the line, so a stall on them is not read as a gold stall.
                     Debug.Log("[TKPLAN] t="+matchElapsed.ToString("F1")+" step="+kind+
                               " gold="+Mathf.RoundToInt(elixirC)+" need="+(cost+hold)+
+                              " wood="+wood[1]+" needW="+bw+" iron="+iron[1]+" needI="+bi+
                               " reserve="+hold);
                     break;
                 }
@@ -2076,7 +2084,7 @@ public class BattleManager : MonoBehaviour
                     continue;
                 }
                 aiBlockedIdx=-1; aiBlockedCount=0;
-                elixirC-=cost;
+                Charge(1,cost,bw,bi);
                 game.PlaceBuilding(1,kind,bp);
                 break;
             }
@@ -2091,9 +2099,10 @@ public class BattleManager : MonoBehaviour
                     foreach(var e in entities) if(e.team==1&&e.Alive&&!e.isUnit&&Vector3.Distance(e.Pos,bp)<3.6f) occupied=true;
                     if(occupied) continue;
                     int cost=BuildCost(kind);
-                    if(elixirC<cost+CpuReserveGold()) break; // 187074/187077: surplus spends only above the reserve (0 once released)
+                    int sw=BuildWoodCost(kind), si=BuildIronCost(kind);
+                    if(!CanAfford(1,cost+CpuReserveGold(),sw,si)) break; // 187074/187077: surplus spends only above the reserve (0 once released)
                     if(!game.CanBuildAt(1,kind,bp)) continue;
-                    elixirC-=cost;
+                    Charge(1,cost,sw,si);
                     game.PlaceBuilding(1,kind,bp);
                     break;
                 }
@@ -2204,6 +2213,61 @@ public class BattleManager : MonoBehaviour
             +" | knight "+SecondsToBreak("knight",1)
             +" | archer "+SecondsToBreak("archer",1)
             +" | catapult "+SecondsToBreak("catapult",1)+" (x2 "+SecondsToBreak("catapult",2)+")";
+    }
+    // ---------- wood and iron on every building (Kesho via main, 2026-12-30 20:30 EET) ----------
+    // Wood and iron had one-time sinks only - 80 and 160 wood for castle tiers, 60 for bows, 50 and
+    // 100 iron for armour, 30 for a forge - so both piled up with nothing left to buy. They are now
+    // a second and third cost on every building and every upgrade. Elixir stays primary: each of
+    // these is priced at about half a minute of gathering, so a whole base costs roughly eleven
+    // minutes of wood ON TOP of its elixir rather than instead of it.
+    public static int BuildWoodCost(string kind){
+        switch(kind){
+            case "farm": return 20;
+            case "dragonroost": return 80;
+            case "port": return 50;
+            case "princess": return 45;
+            case "elixirmine": case "elixirstore": case "cookhouse": case "hospital": return 35;
+            case "wall": case "gate": return 10;  // per piece: Kesho's 10, so a 10-piece run is 100
+            default: return 30;                    // the rest of the economy and army tier
+        }
+    }
+    // Only the buildings that are plausibly metal. A 10-piece wall run is 50 iron.
+    public static int BuildIronCost(string kind){
+        switch(kind){
+            case "wall": case "gate": return 5;
+            case "forge": return 20;
+            case "princess": return 25;
+            case "port": return 30;
+            default: return 0;
+        }
+    }
+    // Every upgrade costs more than the build did: 1.5x at level 2, 2.7x at level 3. The elixir
+    // ladder is untouched (the base price, then 1.8x), so the wood share grows with each level.
+    public static int UpgradeWoodCost(string kind,int lvl)
+    {
+        return Mathf.RoundToInt(BuildWoodCost(kind)*(lvl>=2?2.7f:1.5f));
+    }
+    public static int UpgradeIronCost(string kind,int lvl)
+    {
+        return Mathf.RoundToInt(BuildIronCost(kind)*(lvl>=2?2.7f:1.5f));
+    }
+    // One affordability test and one charge, used by the player's tap, the wall drag and the CPU's
+    // plan and surplus alike, so the two sides can never be playing a different rule.
+    public bool CanAfford(int team,int elixir,int wood,int iron)
+    {
+        return (team==0?elixirP:elixirC)>=elixir && this.wood[team]>=wood && this.iron[team]>=iron;
+    }
+    // The single place a build or an upgrade is paid for. The log line is the proof that wood and
+    // iron are actually spent and not merely charged on paper: one line per purchase, both sides,
+    // with what was paid and what is left.
+    public void Charge(int team,int elixir,int wood,int iron)
+    {
+        if(team==0) elixirP-=elixir; else elixirC-=elixir;
+        this.wood[team]-=wood;
+        this.iron[team]-=iron;
+        Debug.Log("[TKREC] team="+team+" t="+matchElapsed.ToString("F1")+" paid e="+elixir+
+                  " w="+wood+" i="+iron+" left e="+Mathf.RoundToInt(team==0?elixirP:elixirC)+
+                  " w="+this.wood[team]+" i="+this.iron[team]);
     }
     public static int BuildCost(string kind){
         switch(kind){
@@ -2974,7 +3038,11 @@ public class BattleManager : MonoBehaviour
         hutLevel=new int[]{1,1}; phaseT=0f; armorLvl=new int[2]; weaponLvl=new int[2]; shieldLvl=new int[2]; bowLvl=new int[2]; aiPlanNext=null; aiPlanTarget=null; cpuReserveState=-1; cpuRecallActive=false;
         cpuRecallEpisode=0; cpuRecallAwaitAttack=false; cpuRecallReleaseT=-1f; cpuRecallReleaseEpisode=0;
         // Adam: nothing carries between matches - every resource starts clean
-        wood=new int[2]; iron=new int[2]; fish=new int[2]; meat=new int[2]; crystalHearts=new int[2];
+        // Kesho via main, 2026-12-30 20:30 EET: both sides start with 100 wood and 50 iron. A
+        // stock, not an exemption list - the sawmill and the forge stay payable like anything else,
+        // and the CPU's plan order is untouched. Per match by construction: these are match fields,
+        // never PlayerPrefs, so a player cannot farm a fresh stock out of the save.
+        wood=new int[]{100,100}; iron=new int[]{50,50}; fish=new int[2]; meat=new int[2]; crystalHearts=new int[2];
         kills=new int[2]; losses=new int[2]; razed=new int[2]; // v3.9.5: a counter that is not reset here shows a career total on a match screen
         bowTier=new int[2]; armorTier=new int[2];
         meals=new float[]{120f,120f}; cookBank=new float[2]; water=new float[2]; mana=new float[]{50f,50f};

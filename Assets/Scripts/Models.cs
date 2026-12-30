@@ -2288,6 +2288,10 @@ Add("bn.bldg_attacked","مبنى تحت الهجوم","A building is under attac
         Add("civ.upg_busy","{0} قيد التطوير بالفعل","{0} is already upgrading");
         Add("civ.upg_done","{0} وصل {1}","{0} reached {1}");
         Add("unit.king.name","الملك","King");
+        // Kesho via main, 2026-12-30 20:30 EET: wood and iron are a cost on every building.
+        Add("res.wood","خشب","wood");
+        Add("res.iron","حديد","iron");
+        Add("up.nomat","محتاج {0} كمان لتطوير {1}","Need more {0} to upgrade {1}");
         Add("set.on","مفعل","On");
         Add("set.off","مقفول","Off");
     }

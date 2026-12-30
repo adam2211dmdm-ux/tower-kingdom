@@ -6894,7 +6894,16 @@ public class GameBootstrap : MonoBehaviour
             if(selBuilding.buildingLevel>=3){ ShowBanner(Loc.T("up.max",BuildingNameAr(selBuilding.kind))); return; }
             int ecost=BattleManager.EconUpgradeCost(selBuilding.kind,selBuilding.buildingLevel);
             float egold=selBuilding.team==0?battle.elixirP:battle.elixirC;
-            if(egold<ecost){ ShowBanner(Loc.T("up.nogold",ecost,BuildingNameAr(selBuilding.kind))); AudioManager.PlayId("ui_error"); CantAfford("gold"); return; }
+            int ewood=BattleManager.UpgradeWoodCost(selBuilding.kind,selBuilding.buildingLevel);
+            int eiron=BattleManager.UpgradeIronCost(selBuilding.kind,selBuilding.buildingLevel);
+            if(egold<ecost){
+                ShowBanner(Loc.T("up.nogold",ecost,BuildingNameAr(selBuilding.kind))); AudioManager.PlayId("ui_error"); CantAfford("gold"); return; }
+            // Kesho via main, 2026-12-30 20:30 EET: the same upgrade now wants wood and iron, and the
+            // refusal says which one is short instead of turning the gold pill red for a wood bill.
+            if(!battle.CanAfford(selBuilding.team,ecost,ewood,eiron)){
+                string shortRes=ewood>battle.wood[selBuilding.team]?Loc.T("res.wood"):Loc.T("res.iron");
+                ShowBanner(Loc.T("up.nomat",shortRes,BuildingNameAr(selBuilding.kind)));
+                AudioManager.PlayId("ui_error"); CantAfford("gold"); return; }
             if(battle.StartEconUpgrade(selBuilding)){
                 ShowBanner(Loc.T("up.start",BuildingNameAr(selBuilding.kind),selBuilding.buildingLevel+1,
                     Loc.Seconds(Mathf.RoundToInt(BattleManager.EconUpgradeTime(selBuilding.kind,selBuilding.buildingLevel)))));
@@ -6916,7 +6925,7 @@ public class GameBootstrap : MonoBehaviour
         if(battle.castleTier[0]>=BattleManager.CastleMaxTier){ ShowBanner(Loc.T("castle.max")); return; }
         int cost=battle.castleTier[0]==1?BattleManager.CastleT2Gold:BattleManager.CastleT3Gold;
         int woodCost=battle.castleTier[0]==1?BattleManager.CastleT2Wood:BattleManager.CastleT3Wood;
-        if(battle.elixirP<cost||battle.wood[0]<woodCost){
+        if(!battle.CanAfford(0,cost,woodCost,0)){
             ShowBanner(Loc.T("castle.cost",cost,woodCost)); return;
         }
         var king=battle.FindBuilding(0,"king");
@@ -6925,7 +6934,7 @@ public class GameBootstrap : MonoBehaviour
         // v3.1 Adam: cost unchanged, the tier now takes time and the stages play
         // on the castle. The tier applies when the timer ends, not when it is paid.
         int secs=battle.castleTier[0]==1?90:144;
-        battle.elixirP-=cost; battle.wood[0]-=woodCost;
+        battle.Charge(0,cost,woodCost,0);
         king.pendingCastle=true;
         king.constructTotal=king.constructT=secs;
         king.buildSite=null;
@@ -7919,7 +7928,9 @@ public class GameBootstrap : MonoBehaviour
         // cap and returns null. So the money is checked here, the building is placed, and the
         // charge happens only when an entity came back.
         int placeCost=BattleManager.BuildCost(placingKind);
-        if(battle.elixirP<placeCost){
+        // Kesho via main, 2026-12-30 20:30 EET: a building costs wood and iron as well as elixir.
+        int placeWood=BattleManager.BuildWoodCost(placingKind), placeIron=BattleManager.BuildIronCost(placingKind);
+        if(!battle.CanAfford(0,placeCost,placeWood,placeIron)){
             ShowBanner(Loc.T("bld.noelixir")); AudioManager.PlayId("bld_place_invalid"); CantAfford("gold");
             placingKind=null; placingGate=false;
             if(ghost!=null) Destroy(ghost);
@@ -7928,7 +7939,7 @@ public class GameBootstrap : MonoBehaviour
         var built=PlaceBuilding(0,placingKind,new Vector3(worldPos.x,0,worldPos.z),float.NaN,placingGate);
         if(built==null){ // refused: nothing placed, nothing charged, the ghost stays up for another tap
             ShowBanner(Loc.T("bld.cap",BattleManager.BuildCapPerSide)); AudioManager.PlayId("bld_place_invalid"); return; }
-        battle.elixirP-=placeCost;
+        battle.Charge(0,placeCost,placeWood,placeIron);
         placingKind=null; placingGate=false;
         if(ghost!=null) Destroy(ghost);
         AudioManager.PlayId("bld_place");
@@ -8103,12 +8114,14 @@ public class GameBootstrap : MonoBehaviour
         // The old line took build.Count x cost up front, so a piece PlaceBuilding refused
         // (the 40-piece wall cap, the 24-building cap) was paid for and never built.
         int unitCost=BattleManager.BuildCost("wall");
-        int total=0, placed=0;
+        int unitWood=BattleManager.BuildWoodCost("wall"), unitIron=BattleManager.BuildIronCost("wall");
+        int total=0, placed=0, wtotal=0, itotal=0;
         foreach(var p in build){
-            if(battle.elixirP-total<unitCost) break; // the row never overdraws the pool
-            if(PlaceBuilding(0,"wall",p,rot,gate)!=null){ placed++; total+=unitCost; } // 188310: isGate caller
+            // the row never overdraws any of the three pools
+            if(battle.elixirP-total<unitCost||battle.wood[0]-wtotal<unitWood||battle.iron[0]-itotal<unitIron) break;
+            if(PlaceBuilding(0,"wall",p,rot,gate)!=null){ placed++; total+=unitCost; wtotal+=unitWood; itotal+=unitIron; } // 188310: isGate caller
         }
-        battle.elixirP-=total; // one deduction for what was built
+        battle.Charge(0,total,wtotal,itotal); // one deduction for what was built
         EndWallDrag();
         AudioManager.PlayId(placed>0?"bld_place":"bld_place_invalid");
         RefreshBattleHud();
