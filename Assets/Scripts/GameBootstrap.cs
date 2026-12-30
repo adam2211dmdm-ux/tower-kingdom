@@ -984,6 +984,50 @@ public class GameBootstrap : MonoBehaviour
         System.Tuple.Create("waterworks",24f,87f),
         System.Tuple.Create("wall",36f,18f),
     };
+    // ===== the scatter rule (Kesho via main, 2026-12-30 10:54 EET) =====
+    // Nothing is placed on a water surface or in the shore transition, inside a building footprint,
+    // on a path, or on top of another prop. A candidate that fails is skipped, never lowered: a
+    // lowered tree is still a tree in the river. Every rejection is counted by reason, and one line
+    // at the end of the scenery pass prints the numbers, so "no prop in the water" is a figure in
+    // the log and not a claim.
+    public static int ScatterPlaced, ScatterWater, ScatterTerrain, ScatterBuild, ScatterPath, ScatterProp;
+    static readonly List<Vector4> ScatterTaken = new List<Vector4>();   // x, z, radius, 0
+    static readonly List<Vector4> PathRects = new List<Vector4>();      // x, z, radius, 0
+    public static void ScatterReset()
+    {
+        ScatterPlaced = ScatterWater = ScatterTerrain = ScatterBuild = ScatterPath = ScatterProp = 0;
+        ScatterTaken.Clear(); PathRects.Clear();
+    }
+    public static void ScatterLog(string where)
+    {
+        Debug.Log("[TKSCATTER] " + where + " placed=" + ScatterPlaced + " rejectedWater=" + ScatterWater +
+                  " rejectedTerrainBelowWater=" + ScatterTerrain + " rejectedBuilding=" + ScatterBuild +
+                  " rejectedPath=" + ScatterPath + " rejectedProp=" + ScatterProp +
+                  " trackedProps=" + ScatterTaken.Count + " pathSegments=" + PathRects.Count);
+    }
+    public static bool ScatterBlocked(float x, float z, float radius, bool tenBase)
+    {
+        // the river channel and its shore transition: RiverHalf is the bank edge, and a prop has to
+        // stand clear of the transition, not just the water
+        if (!tenBase && Mathf.Abs(z) < BattleManager.RiverHalf + 1.6f) { ScatterWater++; return true; }
+        // anything whose ground sits at or below the water plane is in the water, wherever it is
+        float th = BattleManager.TerrainHeightAt(x, z);
+        if (th < BattleManager.RiverWaterY + 0.12f) { ScatterTerrain++; return true; }
+        if (DecorBlocked(x, z, false)) { ScatterBuild++; return true; }
+        for (int i = 0; i < PathRects.Count; i++)
+        {
+            float dx = x - PathRects[i].x, dz = z - PathRects[i].y, rr = PathRects[i].z + radius;
+            if (dx * dx + dz * dz < rr * rr) { ScatterPath++; return true; }
+        }
+        for (int i = 0; i < ScatterTaken.Count; i++)
+        {
+            float dx = x - ScatterTaken[i].x, dz = z - ScatterTaken[i].y, rr = ScatterTaken[i].z + radius;
+            if (dx * dx + dz * dz < rr * rr) { ScatterProp++; return true; }
+        }
+        ScatterTaken.Add(new Vector4(x, z, radius, 0f));
+        ScatterPlaced++;
+        return false;
+    }
     public static bool DecorBlocked(float x,float z,bool count=true){
         foreach(float s in new[]{-1f,1f}){
             if(Mathf.Abs(x)<=17.5f&&Mathf.Abs(z-s*(46f+BattleManager.BaseShift))<=15.5f){ if(count)DecorBlockedCount++; return true; } // castle 34x30
@@ -1049,6 +1093,10 @@ public class GameBootstrap : MonoBehaviour
             seg.GetComponent<MeshRenderer>().material=m;
             seg.GetComponent<MeshRenderer>().shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             BasePathSegments++;
+            // the scatter pass rejects anything standing on a path (main, 2026-12-30 10:54 EET); the
+            // segments are registered here, at the moment they are drawn, so the test uses what is
+            // actually on the ground and not a second copy of the layout.
+            PathRects.Add(new Vector4(c.x, c.z, width * 0.5f + 0.35f, 0f));
         }
     }
 
@@ -1615,6 +1663,8 @@ public class GameBootstrap : MonoBehaviour
     // ---------- forest, grass, secrets ----------
     void BuildForest(ArenaDef theme)
     {
+        ScatterReset();
+        bool tenBase=battle!=null&&battle.IsTenBase;
         swayTrees.Clear();
         sceneryRocks.Clear(); sceneryRockBase.Clear(); sceneryRockR.Clear();
         fadeTrees.Clear(); fadeTreeCentre.Clear(); fadeTreeR.Clear(); fadeTreeBase.Clear();
@@ -1638,6 +1688,7 @@ public class GameBootstrap : MonoBehaviour
             float trot=(float)rng.NextDouble()*360f;
             float tscale=0.78f+(float)rng.NextDouble()*0.42f;
             if(DecorBlocked(x,z)) continue; // measured footprint, not old 1.7
+            if(ScatterBlocked(x,z,1.6f,tenBase)) continue; // water, shore, footprint, path or another prop
             var t=Models.Spawn(treeName,world,new Vector3(x,0,z),trot,tscale);
             DarkenVegetation(t,z);
             if(t!=null) t.name="ForestTree";
@@ -1660,13 +1711,13 @@ public class GameBootstrap : MonoBehaviour
                 // the map keeps its rocks. The x below is the loop's own draw remapped, so the
                 // random sequence and every bush position stay exactly where they were.
                 float rx=side*(BattleManager.MapHalfX-14f+Mathf.Abs(x-BattleManager.MapHalfX*0.30f)/(BattleManager.MapHalfX*0.40f)*9f);
-                if(DecorBlocked(rx,z)) continue;
+                if(ScatterBlocked(rx,z,1.15f*rs3,tenBase)) continue;
                 RegisterRock(Models.Spawn(rockName,world,new Vector3(rx,0,z),rockRot,rs3),rs3);
                 if(battle!=null) battle.AddObstacle(new Vector3(rx,0,z),1.15f*rs3); // v2.6 solid rock
             } else {
                 float bushRot=(float)rng.NextDouble()*360f;
                 float bushScale=0.8f+(float)rng.NextDouble()*0.6f;
-                if(DecorBlocked(x,z)) continue;
+                if(ScatterBlocked(x,z,0.9f*bushScale,tenBase)) continue;
                 DarkenVegetation(Models.Spawn("bush_detailed",world,new Vector3(x,0,z),bushRot,bushScale),z);
             }
         }
@@ -1720,6 +1771,7 @@ public class GameBootstrap : MonoBehaviour
     {
         // instanced grass tufts with wind sway shader (density by quality)
         int density = qualityTier>=2?420:qualityTier==1?220:0; // v2.4 grass by tier
+        bool tenBase=battle!=null&&battle.IsTenBase;
         grassMatrices=new Matrix4x4[density];
         var rng=new System.Random(99);
         int placed=0, guard=0;
@@ -1727,12 +1779,15 @@ public class GameBootstrap : MonoBehaviour
             float x=(float)rng.NextDouble()*(BattleManager.MapHalfX-4f)*2f-(BattleManager.MapHalfX-4f);
             float z=(float)rng.NextDouble()*(BattleManager.MapHalfZ-5f)*2f-(BattleManager.MapHalfZ-5f);
             if(Mathf.Abs(z)<BattleManager.RiverHalf+0.4f) continue; // river (188979: was 6.6, tufts in the water)
-            if(DecorBlocked(x,z,false)) continue; // no tufts inside measured footprints
+            if(ScatterBlocked(x,z,0.18f,tenBase)) continue; // water, shore, footprint, path or another prop
             float sc=0.34f+(float)rng.NextDouble()*0.42f;
             grassMatrices[placed++]=Matrix4x4.TRS(new Vector3(x,0,z),
                 Quaternion.Euler(0,(float)rng.NextDouble()*360f,0),new Vector3(sc,sc,sc));
         }
         if(placed<density) System.Array.Resize(ref grassMatrices,placed);
+        // one line for the whole scenery pass: how many props went down and how many were refused,
+        // by reason (Kesho via main, 2026-12-30 10:54 EET).
+        ScatterLog("forest+bushes+rocks+grass");
         if(grassMesh==null){
             grassMesh=new Mesh();
             var verts=new System.Collections.Generic.List<Vector3>();

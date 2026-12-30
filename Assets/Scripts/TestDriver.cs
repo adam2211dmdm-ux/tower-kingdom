@@ -502,6 +502,116 @@ public class TestDriver : MonoBehaviour
                         (vh * 100f).ToString("0") + "% of frame, coverage " + cover.ToString("1") + "%, centre " + owner + ")", pass);
     }
 
+    // ===== who the two white units are, and what the pink blob is (Kesho via main, 2026-12-30
+    // 10:54 EET). A picture cannot name an object, and a guess costs a window. These three print
+    // names, materials, textures and positions for the objects in the frame that is about to be
+    // taken, so the log and the image describe the same moment.
+    void UnitMaterialAudit(string where)
+    {
+        int units = 0, suspect = 0;
+        foreach (var e in game.battle.entities) {
+            if (e == null || !e.isUnit || e.model == null) continue;
+            units++;
+            var rs = e.model.GetComponentsInChildren<Renderer>(true);
+            var m = (rs.Length > 0 && rs[0] != null) ? rs[0].sharedMaterial : null;
+            string mname = m != null ? m.name : "NULL";
+            string tex = (m != null && m.mainTexture != null) ? m.mainTexture.name : "none";
+            string sh = (m != null && m.shader != null) ? m.shader.name : "NULL";
+            bool nothing = rs.Length == 0;
+            bool noMat = m == null || string.IsNullOrEmpty(m.name) || m.name.Contains("Default-Material");
+            bool white = m != null && m.mainTexture == null && m.color.r > 0.85f && m.color.g > 0.85f && m.color.b > 0.85f;
+            bool broken = m == null || m.shader == null || sh.Contains("InternalError");
+            if (nothing || noMat || white || broken) {
+                suspect++;
+                Debug.Log("[TKUNITMAT] SUSPECT kind=" + e.kind + " model=" + Models.SourceOf(e.model) +
+                          " renderers=" + rs.Length + " material=" + mname + " texture=" + tex +
+                          " shader=" + sh + " colour=" + (m != null ? m.color.ToString() : "-") +
+                          " at " + e.Pos.x.ToString("F0") + "," + e.Pos.z.ToString("F0") +
+                          " flags=" + (nothing ? "NO-RENDERER " : "") + (noMat ? "NO-MATERIAL " : "") +
+                          (white ? "WHITE-NO-TEXTURE " : "") + (broken ? "BROKEN-SHADER" : ""));
+            }
+        }
+        Debug.Log("[TKUNITMAT] " + where + " units=" + units + " suspect=" + suspect);
+    }
+    void PropAudit(string where, Vector3 centre)
+    {
+        var all = UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None);
+        int total = 0, flagged = 0; string names = "";
+        var near = new List<System.Tuple<float, string, string, string, string>>();
+        Vector3 c0 = new Vector3(centre.x, 0f, centre.z);
+        for (int i = 0; i < all.Length; i++) {
+            var r = all[i];
+            if (r == null || !r.enabled) continue;
+            var b = r.bounds;
+            float d = Vector3.Distance(new Vector3(b.center.x, 0f, b.center.z), c0);
+            if (d > 26f) continue;
+            total++;
+            var m = r.sharedMaterial;
+            string sh = (m != null && m.shader != null) ? m.shader.name : "NULL";
+            string tx = (m != null && m.mainTexture != null) ? m.mainTexture.name : "none";
+            near.Add(System.Tuple.Create(d, r.gameObject.name, m != null ? m.name : "NULL", sh, tx));
+            bool magenta = sh.Contains("InternalError");
+            bool pink = m != null && m.mainTexture == null && m.color.r > 0.55f && m.color.b > 0.55f && m.color.g < 0.55f;
+            bool white = m != null && m.mainTexture == null && m.color.r > 0.9f && m.color.g > 0.9f && m.color.b > 0.9f;
+            if (!magenta && !pink && !white) continue;
+            flagged++;
+            if (flagged <= 10)
+                names += " [" + r.gameObject.name + " mat=" + (m != null ? m.name : "NULL") +
+                         " shader=" + sh + " texture=" + tx +
+                         " colour=" + (m != null ? m.color.ToString() : "-") +
+                         " at " + b.center.x.ToString("F1") + "," + b.center.y.ToString("F1") + "," + b.center.z.ToString("F1") +
+                         (magenta ? " MISSING-SHADER" : "") + (pink ? " PINK" : "") + (white ? " WHITE" : "") + "]";
+        }
+        // the nearest objects by name, whatever their material: a pink blob that carries a texture
+        // would not be flagged above, and its name is the thing that identifies it
+        near.Sort((x, y) => x.Item1.CompareTo(y.Item1));
+        for (int i = 0; i < Mathf.Min(8, near.Count); i++)
+            Debug.Log("[TKPROP] " + where + " nearest " + (i + 1) + " " + near[i].Item2 +
+                      " mat=" + near[i].Item3 + " shader=" + near[i].Item4 + " texture=" + near[i].Item5 +
+                      " at " + near[i].Item1.ToString("F1") + "m");
+        Debug.Log("[TKPROP] " + where + " renderersWithin26m=" + total + " flaggedMaterials=" + flagged +
+                  (names.Length > 0 ? names : ""));
+    }
+    // A rule in the placer is not evidence. This looks at what is in the scene: a renderer whose
+    // footprint sits in the channel band and whose lowest point is at or under the water line is a
+    // prop standing in the water, whoever placed it.
+    void WaterPropAudit(string where)
+    {
+        var all = UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None);
+        int inWater = 0; string names = "";
+        for (int i = 0; i < all.Length; i++) {
+            var r = all[i];
+            if (r == null || !r.enabled) continue;
+            string n = r.gameObject.name;
+            if (n.Contains("Water") || n.Contains("Sea") || n.Contains("Terrain") || n.Contains("River")) continue;
+            var b = r.bounds;
+            if (b.size.x > 40f || b.size.z > 40f) continue;
+            if (Mathf.Abs(b.center.z) > BattleManager.RiverHalf + 0.4f) continue;
+            if (b.min.y > BattleManager.RiverWaterY + 0.06f) continue;
+            inWater++;
+            if (inWater <= 6) names += " [" + n + " y=" + b.min.y.ToString("F2") + " z=" + b.center.z.ToString("F1") + "]";
+        }
+        Debug.Log("[TKPROP] " + where + " propsInTheWater=" + inWater + (names.Length > 0 ? names : ""));
+        Check("no scenery prop stands in the river (" + inWater + " found" + names + ")", inWater == 0);
+        // The crystals and the specks beside the rock cluster (Kesho via main, 2026-12-30 10:54
+        // EET, item 4): are they on the ground, and are they separate objects or part of the rock?
+        string cry = ""; int cryN = 0;
+        for (int i = 0; i < all.Length; i++) {
+            var r = all[i];
+            if (r == null || !r.enabled) continue;
+            string n = r.gameObject.name;
+            if (!n.Contains("Crystal") && !n.Contains("Sparkle")) continue;
+            cryN++;
+            if (cryN <= 10) {
+                var b = r.bounds;
+                float g = BattleManager.GroundHeightAt(b.center.x, b.center.z);
+                cry += " [" + n + " aboveGround=" + (b.min.y - g).ToString("F2") + "m at " +
+                       b.center.x.ToString("F0") + "," + b.center.z.ToString("F0") + "]";
+            }
+        }
+        Debug.Log("[TKPROP] " + where + " crystalAndSparkleObjects=" + cryN + (cry.Length > 0 ? cry : ""));
+    }
+
     // ===== creature portraits (Instinct 2026-12-29, for the art handoff) =====
     // One frame per creature model, framed close enough to judge the model, with the building it
     // came out of standing behind it: the camera stands on the far side of the creature from its
@@ -5124,6 +5234,13 @@ public class TestDriver : MonoBehaviour
                 game.SnapCamForTest(1.0f,mp.x,mp.z);
                 yield return new WaitForSeconds(0.4f);
                 Capture("tk32-"+mk[mi]+"-gameplay-zoom1");
+                // What is actually in that frame, by name (Kesho via main, 2026-12-30 10:54 EET:
+                // two units came out pure white in T-pose and a pale pink blob sat on the grass, and
+                // neither could be named from the picture). One line for the units, one for the
+                // props, one for anything standing in the water.
+                UnitMaterialAudit("at "+mk[mi]+" gameplay capture");
+                PropAudit(mk[mi],mp);
+                WaterPropAudit(mk[mi]);
                 // The proof must not leave its own buildings on the map. Run 26 left three of
                 // them standing and two later checks failed on ground they occupied: "can build
                 // in own land" probed (30,-21) under the knighthall just placed there, and the
