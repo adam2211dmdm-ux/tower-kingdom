@@ -5913,6 +5913,19 @@ Capture("05-battle-mid");
             }
             Check("every unit model has a renderer (empty=" + auditEmpty + " of " +
                 auditRoles.Length + ")", auditEmpty == 0);
+            // Which kinds still wear one body on both sides (main, 2026-12-30 08:24 EET): the team
+            // tint is the only thing separating those two sides, so a shared body whose team
+            // material were ever exempted would make the kingdoms identical. This line is the
+            // early warning, printed once per proof run.
+            string[] sharedKinds = { "swordsman","archer","knight","cavalry","catapult","worker",
+                                     "spy","medic","hero","shadowknight","brute","octo" };
+            foreach (var sk in sharedKinds) {
+                string r0 = Models.MixamoRole(sk, 0), r1 = Models.MixamoRole(sk, 1);
+                string m0 = r0 != null ? Models.MixamoCharacter(r0) : Models.UnitModel(sk, 0);
+                string m1 = r1 != null ? Models.MixamoCharacter(r1) : Models.UnitModel(sk, 1);
+                Debug.Log("[TKSHARED] " + sk + " light=" + m0 + " dark=" + m1
+                    + (m0 == m1 ? " SHARED" : " split"));
+            }
             game.camOverride = true;
             game.camOverridePos = new Vector3(0f, 2.6f, auditZ - 11.5f);
             game.camOverrideLook = new Vector3(0f, 1.1f, auditZ);

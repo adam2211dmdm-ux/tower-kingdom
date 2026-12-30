@@ -3774,8 +3774,31 @@ public class BattleManager : MonoBehaviour
         Color.RGBToHSV(c,out h,out s,out v);
         return Color.HSVToRGB(h,s,Mathf.Clamp01(v*f));
     }
+    // A material that carries a team or identity colour keeps its own colour (Kesho via main,
+    // 2026-12-30 08:24 EET). The naming convention is fixed and shared with Echo and Muse:
+    // Mat_Team*, *tabard*, *banner*, *cloth*. Everything else is neutral and still takes the 25%
+    // team tint, and that tint is what makes one body read as two sides - so a neutral material
+    // must never be exempted by accident. Every exempted material is named once in the log, so a
+    // run shows what was left alone instead of leaving it to be discovered in a capture.
+    static readonly HashSet<string> exemptLogged = new HashSet<string>();
+    static string NormName(string s)
+    {
+        if (string.IsNullOrEmpty(s)) return "";
+        return System.Text.RegularExpressions.Regex.Replace(s.ToLowerInvariant(), "[^a-z0-9]", "");
+    }
+    static bool KeepsOwnColour(Material src)
+    {
+        string n = NormName(src.name);
+        string t = src.mainTexture != null ? NormName(src.mainTexture.name) : "";
+        bool named = n.Contains("team") || n.Contains("tabard") || n.Contains("banner") || n.Contains("cloth")
+                  || t.Contains("tabard") || t.Contains("banner") || t.Contains("cloth");
+        if (named && exemptLogged.Add(src.name))
+            Debug.Log("[TKTINT] material keeps its own colour: " + src.name);
+        return named;
+    }
     static Material TeamTintedShared(Material src,int team,string kind)
     {
+        if (src != null && KeepsOwnColour(src)) return src;
         // one material per source material per team per class: the class factor makes two
         // classes that share a source material need different tints, so the class is in the key
         string key=src.GetEntityId()+"|"+team+"|"+(kind==null?"":kind);
