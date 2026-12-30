@@ -42,6 +42,7 @@ public class CavalryHorse : MonoBehaviour
     Transform armR;              // rider's right arm, the one that swings
     Quaternion armRBase;
     string idleClip, moveClip, playing;
+    float clipOffset;            // the ground compensation currently applied, in metres
     bool reported;
 
     // one rider carrier per civilisation, built once: the old cavalry model with the old
@@ -279,17 +280,50 @@ public class CavalryHorse : MonoBehaviour
         t.localRotation = Quaternion.AngleAxis(deg, axisParent) * baseQ;
     }
 
+    // ===== per-clip ground compensation (main, 2026-12-30 13:21 EET; Echo's measurements) =====
+    // The five takes were authored in place, so each one sits at a different height once it is
+    // played: idle -3.7 cm, walk +3.6, canter -7.9, run +14.8, jump -7.9. A negative number means
+    // the clip sits that far BELOW the ground - the horse is buried - so it is raised by the same
+    // amount; a positive one means it floats and is lowered. One table, one place to flip every
+    // sign if Echo's convention turns out to be the other way round.
+    static float ClipGroundOffset(string clip)
+    {
+        if (string.IsNullOrEmpty(clip)) return 0f;
+        string n = clip.ToLowerInvariant();
+        if (n.Contains("idle")) return 0.037f;
+        if (n.Contains("walk")) return -0.036f;
+        if (n.Contains("canter")) return 0.079f;
+        if (n.Contains("run")) return -0.148f;
+        if (n.Contains("jump")) return 0.079f;
+        return 0f;
+    }
+    // Applied to the transform that carries the animation, not to the entity: the unit's own
+    // position is the game's business and the rider hangs off the chest bone, so moving the animated
+    // root moves the whole horse and rider together and touches nothing else.
+    void ApplyClipGroundOffset(string clip)
+    {
+        Transform t = anim != null ? anim.transform : (player != null ? player.transform : null);
+        if (t == null) return;
+        float want = ClipGroundOffset(clip);
+        if (Mathf.Abs(want - clipOffset) < 0.0001f) return;
+        Vector3 p = t.localPosition;
+        t.localPosition = new Vector3(p.x, p.y - clipOffset + want, p.z);
+        clipOffset = want;
+    }
+
     void Play(string clip, float fade)
     {
         if (clip == null || clip == playing) return;
         if (anim != null && anim.runtimeAnimatorController != null)
         {
             playing = clip;
+            ApplyClipGroundOffset(clip);
             anim.CrossFade(clip, fade);
             return;
         }
         if (player == null) return;
         playing = clip;
+        ApplyClipGroundOffset(clip);
         player.CrossFade(clip, fade);
     }
 
