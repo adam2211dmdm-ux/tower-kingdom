@@ -2940,6 +2940,14 @@ public class GameBootstrap : MonoBehaviour
             }
         }
         e.model=model;
+        // The idle driver was only ever reached through BuildingArt.Build, and DressTick calls
+        // that for six kinds - elixirmine, elixirstore, waterworks, fishery, forge, sawmill - and
+        // returns for every other kind before it gets there. So the archery range carried nine
+        // Anim_ parts, all named, and stood dead: "[TKIDLE] archery has no driver" in every run,
+        // with moved=0 of 9 (run 52844285331, main 2026-12-31 00:07 EET, the idle bug first).
+        // Attach itself refuses walls, gates and towers, and keeps nothing when a model has no
+        // Anim_ part, so this is one call for every building and no kind list to keep in step.
+        if(kind!="king" && kind!="centralcastle") BuildingIdle.Attach(e);
         if(kind=="princess") e.platformY=PrincessPlatformY(e.civ);
         if(kind!="king"&&kind!="centralcastle") e.baseScale=model!=null?model.transform.localScale.x:scale;
         if(model!=null) Models.EnableInstancing(model); // batch identical buildings
