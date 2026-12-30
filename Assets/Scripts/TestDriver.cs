@@ -170,6 +170,12 @@ public class TestDriver : MonoBehaviour
         Debug.Log("[TKSUMMARY] " + phase + " pass=" + pass + " fail=" + fail +
                   " subjectAbsent=" + absentCount + " harnessFaults=" + harnessFaults +
                   " total=" + (pass + fail + absentCount));
+        // The numbers the next reader would otherwise re-derive (main, 2026-12-30 14:02 EET):
+        // horse LOD swaps at 6% of screen height; 52 degree FOV puts a 2.14 m horse at 3.2% of the
+        // frame at the default 67.9 m camera, about 24 px of a 750 px frame - not the 15 px that came
+        // from eyeballing a render.
+        Debug.Log("[TKSUMMARY] horseLOD swapAt=6% screenHeight fov=52deg at67.9m=3.2%(~24px of 750) " +
+                  "at15.7m=14.0% twoLevels=LOD0/LOD2 oneAnimator");
     }
 
     // Instinct 189762 note 1: FindObjectsOfType sees active objects only,
@@ -980,6 +986,42 @@ public class TestDriver : MonoBehaviour
             Capture(prefix+"-"+e.kind+"-cam");
             HudForEntityShot(false);
             FrameCheck(prefix+"-"+e.kind+"-cam",e,"presence");
+        }
+        // ===== the horse's two-level mesh swap, proved at both ends of the zoom =====
+        // main, 2026-12-30 14:02 EET: a mesh swap that is wrong turns the horse inside-out or drops
+        // the tack, and that is visible in a frame and invisible in a log line. So the same horse is
+        // photographed at the closest zoom and the furthest, in the same pose, and each frame names
+        // the mesh it is drawing. 52 degree field of view, a 2.14 m horse spans 2.194/distance of the
+        // frame height: 14.0% at 15.7 m (camZoom 0.45), 3.2% at 67.9 m (camZoom 1.95), 3.0% at 73.1 m
+        // (camZoom 2.1). The swap fires at 6%, the midpoint of the range.
+        {
+            Entity cav=null;
+            foreach(var e in game.battle.entities) if(e!=null&&e.Alive&&e.isUnit&&(e.kind=="cavalry"||e.kind=="darkcavalry")){ cav=e; break; }
+            if(cav==null||cav.model==null) CheckAbsent("horse LOD swap","no cavalry unit alive for the horse capture");
+            else {
+                var ch=cav.model.GetComponent<CavalryHorse>();
+                if(ch==null) CheckAbsentBlocked("horse LOD swap","the cavalry model carries no CavalryHorse component");
+                else {
+                    game.camOverride=false;
+                    game.SnapCamForTest(0.45f,cav.Pos.x,cav.Pos.z);
+                    yield return new WaitForSeconds(0.45f);
+                    HudForEntityShot(true);
+                    Capture("tk-horse-lod-near-zoom045");
+                    HudForEntityShot(false);
+                    string nearLine=ch.LodLine();
+                    Debug.Log("[TKHORSE] near zoom 0.45 -> "+nearLine);
+                    game.SnapCamForTest(2.1f,cav.Pos.x,cav.Pos.z);
+                    yield return new WaitForSeconds(0.45f);
+                    HudForEntityShot(true);
+                    Capture("tk-horse-lod-far-zoom21");
+                    HudForEntityShot(false);
+                    string farLine=ch.LodLine();
+                    Debug.Log("[TKHORSE] far zoom 2.1 -> "+farLine);
+                    Check("horse draws LOD0 pinched in and LOD2 zoomed out ("+nearLine+" | "+farLine+")",
+                          nearLine.Contains("lod=LOD0")&&farLine.Contains("lod=LOD2"));
+                }
+            }
+            game.camOverride=false;
         }
         for(int j=0;j<made.Count;j++) if(made[j]!=null&&made[j].Alive) game.battle.ForceKill(made[j]);
         game.camOverride=false;

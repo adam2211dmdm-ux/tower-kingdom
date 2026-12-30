@@ -22,6 +22,7 @@
 //                already applies); it is extended there to roll a horse onto its side
 
 using UnityEngine;
+using System.Collections.Generic;
 
 [DisallowMultipleComponent]
 public class CavalryHorse : MonoBehaviour
@@ -42,6 +43,14 @@ public class CavalryHorse : MonoBehaviour
     Transform armR;              // rider's right arm, the one that swings
     Quaternion armRBase;
     string idleClip, moveClip, playing;
+    // ===== two-level LOD by mesh swap (main, 2026-12-30 14:02 EET) =====
+    // One Animator, one skeleton, one draw: the LOD0 and LOD2 meshes are bound to the same 53-bone
+    // rig, so the far level is the same SkinnedMeshRenderers wearing the cheaper mesh rather than a
+    // second rig with a second Animator. Two levels, not three: LOD1 at 7,999 tris sits between two
+    // things that are both cheap and only buys a threshold to argue about.
+    class LodPart { public SkinnedMeshRenderer smr; public Mesh near; public Mesh far; }
+    readonly List<LodPart> lodParts = new List<LodPart>();
+    bool lodFar; string lodDrawn = "none";
     float clipOffset;            // the ground compensation currently applied, in metres
     bool reported;
 
@@ -75,6 +84,7 @@ public class CavalryHorse : MonoBehaviour
         BindTextures();
         FindBones();
         FindClips();
+        BuildLodMeshes(e);
         MountRider(e);
         if (!reported)
         {
@@ -280,6 +290,94 @@ public class CavalryHorse : MonoBehaviour
         t.localRotation = Quaternion.AngleAxis(deg, axisParent) * baseQ;
     }
 
+    // ===== the two-level mesh swap =====
+    // Screen height, not metres: this game's LOD system works in screen height and the camera zooms
+    // from 15.7 m to 73.1 m (camZoom 0.45 to 2.1), so a fixed distance would be wrong at one end.
+    // 52 degree field of view, a 2.14 m horse spans 2.194/distance of the frame height: 14.0% at
+    // 15.7 m, 6.3% at 34.8 m, 3.2% at 67.9 m. The swap fires at 6%, the midpoint of the zoom range,
+    // so the player gets LOD0 when pinched in and LOD2 at or near the default framing.
+    const float HorseLodSwap = 0.06f;   // main, 2026-12-30 14:02 EET
+    static string CleanName(string n)
+    {
+        if (string.IsNullOrEmpty(n)) return n;
+        int i = n.LastIndexOf(".00");
+        return (i > 0 && i == n.Length - 4) ? n.Substring(0, i) : n;
+    }
+    void BuildLodMeshes(Entity e)
+    {
+        lodParts.Clear();
+        if (e == null || e.model == null) return;
+        string path = Models.SourceOf(e.model);
+        if (string.IsNullOrEmpty(path) || path == "-" || !path.EndsWith("_LOD0")) return;
+        string stem = path.Substring(0, path.Length - 5);
+        var farPrefab = Resources.Load<GameObject>("Models/" + stem + "_LOD2");
+        if (farPrefab == null)
+        {
+            Debug.Log("[TKHORSE] no LOD2 at Models/" + stem + "_LOD2 - the horse stays on LOD0 at every distance");
+            return;
+        }
+        var tmp = Instantiate(farPrefab);
+        var farBy = new Dictionary<string, Mesh>();
+        foreach (var r in tmp.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+        {
+            if (r == null || r.sharedMesh == null) continue;
+            string k = CleanName(r.gameObject.name);
+            if (!farBy.ContainsKey(k)) farBy[k] = r.sharedMesh;
+        }
+        var own = GetComponentsInChildren<SkinnedMeshRenderer>(true);
+        int matched = 0;
+        foreach (var r in own)
+        {
+            if (r == null || r.sharedMesh == null) continue;
+            Mesh far;
+            if (!farBy.TryGetValue(CleanName(r.gameObject.name), out far)) continue;
+            var part = new LodPart(); part.smr = r; part.near = r.sharedMesh; part.far = far;
+            lodParts.Add(part); matched++;
+        }
+        Destroy(tmp);
+        Debug.Log("[TKHORSE] LOD meshes: " + matched + " of " + own.Length +
+                  " skinned renderers have a far mesh; swap at " + (HorseLodSwap * 100f).ToString("0") +
+                  "% of screen height (PLACEHOLDER until main confirms)");
+    }
+    // What the horse is drawing right now, and why - the line the proof quotes.
+    public string LodLine()
+    {
+        if (lodParts.Count == 0) return "lod=single mesh (" + (lodDrawn == "none" ? "no far mesh" : lodDrawn) + ")";
+        return "lod=" + (lodFar ? "LOD2" : "LOD0") + " screenHeight=" + (lastLodPct * 100f).ToString("2") +
+               "% threshold=" + (HorseLodSwap * 100f).ToString("0") + "% mesh=" + lodDrawn +
+               " parts=" + lodParts.Count;
+    }
+    float lastLodPct;
+    void UpdateLod()
+    {
+        if (lodParts.Count == 0 || game == null || game.Cam == null) return;
+        var cam = game.Cam;
+        var b = new Bounds(transform.position, Vector3.one);
+        bool first = true;
+        foreach (var r in GetComponentsInChildren<Renderer>(true))
+        {
+            if (r == null || !r.enabled) continue;
+            if (first) { b = r.bounds; first = false; } else b.Encapsulate(r.bounds);
+        }
+        Vector3 a = cam.WorldToViewportPoint(new Vector3(b.center.x, b.min.y, b.center.z));
+        Vector3 c = cam.WorldToViewportPoint(new Vector3(b.center.x, b.max.y, b.center.z));
+        if (a.z <= 0f || c.z <= 0f) return;
+        lastLodPct = Mathf.Abs(c.y - a.y);
+        bool wantFar = lastLodPct < HorseLodSwap;
+        if (wantFar == lodFar && lodDrawn != "none") return;
+        lodFar = wantFar;
+        for (int i = 0; i < lodParts.Count; i++)
+        {
+            var p = lodParts[i];
+            if (p.smr == null) continue;
+            p.smr.sharedMesh = wantFar ? p.far : p.near;
+        }
+        lodDrawn = lodParts.Count > 0 && lodParts[0].smr != null && lodParts[0].smr.sharedMesh != null
+                 ? lodParts[0].smr.sharedMesh.name : "none";
+        Debug.Log("[TKHORSE] lod -> " + (wantFar ? "LOD2" : "LOD0") + " at " + (lastLodPct * 100f).ToString("2") +
+                  "% of screen height (swap at " + (HorseLodSwap * 100f).ToString("0") + "%) body mesh=" + lodDrawn);
+    }
+
     // ===== per-clip ground compensation (main, 2026-12-30 13:21 EET; Echo's measurements) =====
     // The five takes were authored in place, so each one sits at a different height once it is
     // played: idle -3.7 cm, walk +3.6, canter -7.9, run +14.8, jump -7.9. A negative number means
@@ -330,6 +428,7 @@ public class CavalryHorse : MonoBehaviour
     void Update()
     {
         if (owner == null) return;
+        UpdateLod();
         if (owner.dead)
         {
             if (playing != null) { if (player != null) player.Stop(); playing = null; }   // the fall is Battle.cs' job
