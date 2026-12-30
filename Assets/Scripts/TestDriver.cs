@@ -5922,6 +5922,56 @@ Capture("05-battle-mid");
             foreach (var ag in auditGos) if (ag != null) Object.Destroy(ag);
             yield return new WaitForSeconds(0.3f);
         }
+        // ===== building idle motion, measured and captured (Kesho via main, 2026-12-30 07:28 EET):
+        // item 3 of the delivery list is "the buildings move, at least the forge and the sawmill".
+        // The driver is name-driven (BuildingIdle), so this samples every Anim_* transform of the
+        // placed building, waits, and reports how many actually changed, beside two frames of the
+        // same building. A building that is not on the base is placed in the open field.
+        foreach (var idleKind in new string[]{ "forge", "sawmill" }) {
+            var ib = game.battle.FindBuilding(0, idleKind);
+            if (ib == null)
+                ib = game.PlaceBuilding(0, idleKind,
+                    new Vector3(idleKind == "forge" ? -34f : 34f, 0f, -52f));
+            if (ib == null) {
+                Debug.Log("[TKIDLE] " + idleKind + " not on the base and could not be placed - skipped");
+                continue;
+            }
+            ib.constructT = 0f; ib.hp = ib.maxHp;
+            yield return new WaitForSeconds(0.6f);
+            var idleComp = ib.model != null ? ib.model.GetComponentInChildren<BuildingIdle>(true) : null;
+            var animParts = new List<Transform>();
+            if (ib.model != null)
+                foreach (var t in ib.model.GetComponentsInChildren<Transform>(true))
+                    if (t != null && t.name.ToLowerInvariant().StartsWith("anim_")) animParts.Add(t);
+            var q0 = new Quaternion[animParts.Count];
+            var p0 = new Vector3[animParts.Count];
+            for (int i = 0; i < animParts.Count; i++) {
+                q0[i] = animParts[i].localRotation; p0[i] = animParts[i].localPosition;
+            }
+            Vector3 ibPos = ib.Pos;
+            game.camOverride = true;
+            game.camOverridePos = new Vector3(ibPos.x + 8.5f, ibPos.y + 4.6f, ibPos.z - 7.5f);
+            game.camOverrideLook = new Vector3(ibPos.x, ibPos.y + 2.2f, ibPos.z);
+            yield return new WaitForSeconds(0.5f);
+            Capture("32-" + idleKind + "-idle-a");
+            yield return new WaitForSeconds(1.2f);
+            Capture("32-" + idleKind + "-idle-b");
+            game.camOverride = false;
+            int imoved = 0; float imaxRot = 0f, imaxPos = 0f;
+            for (int i = 0; i < animParts.Count; i++) {
+                float dr = Quaternion.Angle(q0[i], animParts[i].localRotation);
+                float dp = Vector3.Distance(p0[i], animParts[i].localPosition);
+                if (dr > 0.5f || dp > 0.002f) imoved++;
+                if (dr > imaxRot) imaxRot = dr;
+                if (dp > imaxPos) imaxPos = dp;
+            }
+            Debug.Log("[TKIDLE] " + idleKind + " animParts=" + animParts.Count
+                + " driverParts=" + (idleComp != null ? idleComp.PartCount : -1)
+                + " moved=" + imoved + " maxRot=" + imaxRot.ToString("F2") + "deg"
+                + " maxPos=" + imaxPos.ToString("F3") + "m");
+            Check("building idle " + idleKind + " moves (moved=" + imoved + " of "
+                + animParts.Count + ")", imoved > 0);
+        }
         // ===== octopus (Kesho, 2026-12-29): idle, walking, attacking, and the ink when it is hit,
         // all at the gameplay camera. He asked whether the iron legs walk or slide, and whether the
         // ink reads at that distance, so the numbers sit in the log beside the four captures.
