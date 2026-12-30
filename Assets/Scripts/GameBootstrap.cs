@@ -3048,7 +3048,10 @@ public class GameBootstrap : MonoBehaviour
     }
     // ---------- levels / evolution ----------
     public int LevelOfKind(int civ,string kind){ return Mathf.Clamp(PlayerPrefs.GetInt("lvl_"+civ+"_"+kind,1),1,5); }
-    public int UpgradeCost(int lvl){ return lvl>=5?0:100*(1<<(lvl-1)); } // 100,200,400,800
+    // 150,350,800,1800 (Kesho via main, 2026-12-30 20:12 EET: the upgrades get hard, cost only,
+    // no waiting timer). Total 3,100 for one unit from level 1 to 5, up from 1,500. Was
+    // 100*(1<<(lvl-1)) - 100,200,400,800.
+    public int UpgradeCost(int lvl){ return lvl==1?150:lvl==2?350:lvl==3?800:lvl==4?1800:0; }
     // v3.9.8 Kesho, the shop's first item and the first coin sink that is not the upgrade.
     public const int ScrollPrice=300;    // 300 from Kesho; the label and the purchase read this
     public const int FreeScrollsPerDay=2; // two free a day, and unused ones are lost
@@ -3096,7 +3099,9 @@ public class GameBootstrap : MonoBehaviour
     // ---- pieces (Instinct 1897xx, Kesho's ruling) ----
     // Per unit kind, per civ, stored beside coins. The king is exempt: gold only. A unit upgrade
     // costs UpgradeCost(lvl) gold PLUS PiecesForLevel(lvl) pieces of that unit's own kind.
-    public static int PiecesForLevel(int lvl){ return lvl>=5?0:Mathf.Clamp(lvl,1,4); } // 1,2,3,4 to reach levels 2..5
+    // 1,2,4,8 to reach levels 2..5 (Kesho via main, 2026-12-30 20:12 EET). Total 15 for one unit
+    // from 1 to 5, up from 10. Was Mathf.Clamp(lvl,1,4) - 1,2,3,4.
+    public static int PiecesForLevel(int lvl){ return lvl<=1?1:lvl==2?2:lvl==3?4:lvl==4?8:0; }
     public int PiecesOf(int civ,string kind){ return PlayerPrefs.GetInt("pieces_"+civ+"_"+kind,0); }
     // The unit a piece reward pays. It is the third entry of the player's OWN roster: knight on the
     // light side, shadowknight on the dark. Three reward paths hardcoded "knight", which wrote
