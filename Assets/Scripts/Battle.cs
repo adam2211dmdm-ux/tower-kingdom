@@ -14,16 +14,16 @@ public class UnitDef {
     // civilization 0 = physical (حضارة الجسد), 1 = magic (حضارة السحر)
     public static readonly UnitDef[] All = {
         new UnitDef{kind="swordsman",nameAr="unit.swordsman.name",buildingKind="barracks",buildingAr="unit.swordsman.bldg",
-            cost=120,trainTime=3f,hp=220,dmg=65,rate=2.1f,speed=1.45f,range=1.15f,ranged=false,count=4,
+            cost=150,trainTime=3f,hp=220,dmg=65,rate=2.1f,speed=1.45f,range=1.15f,ranged=false,count=4,
             roleAr="unit.swordsman.role",strongAr="unit.swordsman.strong",weakAr="unit.swordsman.weak"},
         new UnitDef{kind="archer",nameAr="unit.archer.name",buildingKind="archery",buildingAr="unit.archer.bldg",
             cost=120,trainTime=3.5f,hp=200,dmg=42,rate=2.3f,speed=1.35f,range=5.8f,ranged=true,count=3,
             roleAr="unit.archer.role",strongAr="unit.archer.strong",weakAr="unit.archer.weak"},
         new UnitDef{kind="knight",nameAr="unit.knight.name",buildingKind="knighthall",buildingAr="unit.knight.bldg",
-            cost=260,trainTime=5f,hp=420,dmg=105,rate=2.1f,speed=1.12f,range=1.25f,ranged=false,count=2,
+            cost=240,trainTime=5f,hp=420,dmg=105,rate=2.1f,speed=1.12f,range=1.25f,ranged=false,count=2,
             roleAr="unit.knight.role",strongAr="unit.knight.strong",weakAr="unit.knight.weak"},
         new UnitDef{kind="cavalry",nameAr="unit.cavalry.name",buildingKind="knighthall",buildingAr="unit.cavalry.bldg",
-            cost=340,trainTime=6f,hp=380,dmg=95,rate=2.0f,speed=2.05f,range=1.45f,ranged=false,count=2,
+            cost=300,trainTime=6f,hp=380,dmg=95,rate=2.0f,speed=2.05f,range=1.45f,ranged=false,count=2,
             roleAr="unit.cavalry.role",strongAr="unit.cavalry.strong",weakAr="unit.cavalry.weak"},
         new UnitDef{kind="catapult",nameAr="unit.catapult.name",buildingKind="forge",buildingAr="unit.catapult.bldg",
             cost=420,trainTime=8f,hp=300,dmg=54,rate=4.2f,speed=0.85f,range=11.5f,ranged=true,count=1,
@@ -2132,7 +2132,7 @@ public class BattleManager : MonoBehaviour
             case "port": return 40f;
             case "princess": case "hospital": return 20f;
             case "barracks": case "archery": case "knighthall": case "forge": return 16f;
-            case "goldmine": return 60f; // approved earlier, unchanged
+            case "goldmine": return 20f; // main, 2026-12-30 18:35 EET: 60 -> 20, the four balance numbers
             default: return 10f;         // economy tier
         }
     }
