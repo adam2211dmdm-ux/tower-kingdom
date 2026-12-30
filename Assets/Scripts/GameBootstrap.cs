@@ -7595,6 +7595,10 @@ public class GameBootstrap : MonoBehaviour
             // y 0.000..8.000, z -3.450..3.450). Target height for archery is 8.00, so the scale is
             // 1.000 and the dark range stands at the size Muse built it.
             if(kind=="archery") return 8.000f;
+            // knighthall dark v3 is authored in metres: 8.000 m from the ground to the top, measured
+            // from all three LODs (x -4.01..4.01, y 0.000..8.000, z -3.56..3.56). Target height for
+            // knighthall is 8.00, so the scale is 1.000 and the hall stands at its drawn size.
+            if(kind=="knighthall") return 8.000f;
         }
         switch(kind){
             case "king": return 28.300f;
@@ -7660,6 +7664,11 @@ public class GameBootstrap : MonoBehaviour
             if(kind=="king") return new Vector2(17f,15f);
             if(kind=="princess") return new Vector2(3.073f,3.216f);
             if(kind=="barracks") return new Vector2(5.645f,3.682f);
+            // knighthall dark v3 measures 8.020 x 7.110 at authored size, so the dark side's rect is
+            // the model's own half-extents. The light v5 hall keeps the rect measured off it in
+            // game; the two halls are different models now and no longer share a footprint
+            // (main, 2026-12-30 23:19 EET: the rect must match the model).
+            if(kind=="knighthall") return new Vector2(4.010f,3.555f);
         }
         switch(kind){
             case "king": return new Vector2(17f,15f);

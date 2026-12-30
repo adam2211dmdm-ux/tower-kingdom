@@ -3886,6 +3886,55 @@ public class TestDriver : MonoBehaviour
                 yield return new WaitForSeconds(0.15f);
             }
         }
+        // ===== knighthall dark v3 (Muse, main 2026-12-30 23:19 EET) =====
+        // Muse's proof renders are lit by his own setup: the stone reads light grey there while the
+        // texture averages #5B586A. That question can only be answered in the game's own lighting,
+        // so this is a play-camera frame at the standard zoom with no override, the dark hall
+        // standing beside a light building for comparison. Nothing is recoloured.
+        {
+            string kdName=Models.Building("knighthall",1,1);
+            string klName=Models.Building("knighthall",1,0);
+            float kdScale=GameBootstrap.BuildingScale("knighthall",1);
+            Vector3 kdAt=ClearFxSpot("knighthall dark v3");
+            var kdGo=Models.Spawn(kdName,game.battle.world,kdAt,Models.ModelYawOffset("knighthall",kdName),kdScale);
+            if(kdGo==null) CheckAbsent("knighthall dark v3 install","the model did not load: "+kdName);
+            else {
+                yield return new WaitForSeconds(0.4f);
+                var krends=kdGo.GetComponentsInChildren<Renderer>(true);
+                Bounds kb=new Bounds(kdGo.transform.position,Vector3.one); bool kfirst=true;
+                foreach(var kr in krends){
+                    if(kr==null) continue;
+                    if(kfirst){ kb=kr.bounds; kfirst=false; } else kb.Encapsulate(kr.bounds);
+                }
+                Vector2 krect=GameBootstrap.BuildingHalfExtents("knighthall",1);
+                int kparts=0, kdriven=0;
+                foreach(var ktr in kdGo.GetComponentsInChildren<Transform>(true)){
+                    if(!ktr.name.ToLowerInvariant().StartsWith("anim_")) continue;
+                    kparts++;
+                    if(BuildingIdle.IsAnimatedName(ktr.name)) kdriven++;
+                }
+                Debug.Log("[TKKD3] dark knighthall loaded="+kdGo.name+" asked="+kdName+" light="+klName+
+                          " scale="+kdScale.ToString("F3")+" yaw="+Models.ModelYawOffset("knighthall",kdName).ToString("F0")+
+                          " height="+kb.size.y.ToString("F2")+"m footprint="+kb.size.x.ToString("F2")+"x"+kb.size.z.ToString("F2")+
+                          " rect="+(krect.x*2f).ToString("F2")+"x"+(krect.y*2f).ToString("F2")+
+                          " parts="+kparts+"/"+kdriven+" renderers="+krends.Length);
+                Check("dark knighthall stands 8.00 m ("+kb.size.y.ToString("F2")+"m)", Mathf.Abs(kb.size.y-8f)<=0.4f);
+                Check("dark knighthall footprint is its rect ("+kb.size.x.ToString("F2")+"x"+kb.size.z.ToString("F2")+
+                      " vs "+(krect.x*2f).ToString("F2")+"x"+(krect.y*2f).ToString("F2")+")",
+                      Mathf.Abs(kb.size.x-krect.x*2f)<=0.2f&&Mathf.Abs(kb.size.z-krect.y*2f)<=0.2f);
+                Check("dark knighthall carries its 17 idle parts ("+kdriven+" of "+kparts+" driven)",
+                      kparts>=17&&kdriven==kparts);
+                var klight=game.PlaceBuilding(0,"farm",new Vector3(kdAt.x+9.5f,0f,kdAt.z));
+                if(klight!=null) klight.constructT=0f;
+                game.camOverride=false;
+                game.SnapCamForTest(1.0f,kdAt.x+3.5f,kdAt.z);   // the standard play distance
+                yield return new WaitForSeconds(0.7f);
+                Capture("48-knighthall-dark-gameplay");
+                if(klight!=null) game.battle.RemoveEntityForTest(klight);
+                Object.Destroy(kdGo);
+                yield return new WaitForSeconds(0.15f);
+            }
+        }
         // ===== the port, eight yaws (Kesho, 2026-12-29) =====
         // The port cannot simply be turned half round: its jetty crosses the shore into the water,
         // and a port whose pier stands on land is wrong. So every yaw is photographed from the same

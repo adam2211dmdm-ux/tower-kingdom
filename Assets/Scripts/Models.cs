@@ -215,6 +215,8 @@ public static class Models
         // dark archery v4: if its import fails the light v4 range stands on the site, which is a
         // building Kesho approved rather than an empty plot, and the fallback is logged
         if(name.StartsWith("da_v4/archery-dark")) return "ar_v4/archery-v4-red_LOD0";
+        // knighthall dark v3: the light v5 hall stands on the site if the dark pack fails to import
+        if(name.StartsWith("khd_v3/")) return "kh_v5/kh_v5";
         if(name.StartsWith("es_v4/elixir-store-v4")) return "elixir_store_blue";
         if(name.StartsWith("elixir_store")) return "gold_store_"+(name.EndsWith("red")?"red":"blue");
         if(name=="pine_tree") return "tree_pine";
@@ -903,6 +905,12 @@ public static class Models
             // answers with the light v4 range rather than leaving the site empty.
             if(kind=="archery" && Resources.Load<GameObject>("Models/da_v4/archery-dark_LOD0")!=null)
                 return "da_v4/archery-dark_LOD0";
+            // knighthall dark v3 (Muse, approved through main 2026-12-30 23:19 EET): its own hall
+            // instead of the light v5 shared by both sides. Per-LOD files in khd_v3, 8.020 x 7.110 x
+            // 8.000 measured from all three, facade on +z like every other Muse package. If the pack
+            // is missing the switch below still answers with the light hall rather than nothing.
+            if(kind=="knighthall" && Resources.Load<GameObject>("Models/khd_v3/knighthall-dark_LOD0")!=null)
+                return "khd_v3/knighthall-dark_LOD0";
         }
         switch(kind){
             // dragon roost v7 (Kesho approved, 2026-12-29) replaces v6: the flat light strip across
