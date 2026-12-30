@@ -76,6 +76,10 @@ public class Entity : MonoBehaviour
     public int lane; // -1 left bridge, +1 right bridge
     public int hunterState; // 0 exit,1 hunt,2 carry home,3 respawn wait
     public Entity deerTarget; public GameObject carriedDeer; public float stateT;
+    // Kesho via main, 2026-12-30 20:39 EET: whether this worker is standing down because his store
+    // is at its ceiling. Held only so the transition can be logged - the gate itself is recomputed
+    // from the live cap every frame, so nothing has to be cleared when the ceiling rises.
+    public bool storeStoodDown;
     public bool carriedGolden;
     public float constructT, constructTotal, baseScale=1f;
     public float builderWaitT; // seconds a builder has spent walking to a spot he cannot reach
@@ -1599,6 +1603,13 @@ public class BattleManager : MonoBehaviour
             // Kesho via main, 2026-12-30 20:35 EET: at the cap he stands down at his own building
             // instead of walking out for a load he cannot deposit.
             bool storeFull=e.kind=="lumberjack"?wood[e.team]>=WoodCap(e.team):iron[e.team]>=IronCap(e.team);
+            if(storeFull!=e.storeStoodDown){
+                e.storeStoodDown=storeFull;
+                Debug.Log("[TKRES] "+(storeFull?"standdown":"resume")+" kind="+e.kind+" team="+e.team+
+                          " stored="+(e.kind=="lumberjack"?wood[e.team]:iron[e.team])+
+                          " cap="+(e.kind=="lumberjack"?WoodCap(e.team):IronCap(e.team))+
+                          " t="+matchElapsed.ToString("F1"));
+            }
             if(storeFull && e.hunterState==0){ MoveToward(e,homeB.Pos,dt); e.SetAnim(0); continue; }
             if(e.hunterState==0){ MoveToward(e,workSpot,dt);
                 if(Vector3.Distance(e.Pos,workSpot)<1.2f){ e.hunterState=1;
@@ -6662,7 +6673,14 @@ public class BattleManager : MonoBehaviour
                 // Kesho via main, 2026-12-30 20:35 EET: a full fish store stops him setting out.
                 // He finishes the trip he is on; the deposit below is clamped so a full store can
                 // never be overrun by the one load in flight.
-                if(fish[e.team]>=FishCap(e.team)){ MoveToward(e,home.Pos,dt); e.SetAnim(0); continue; }
+                if(fish[e.team]>=FishCap(e.team)){
+                    if(!e.storeStoodDown){ e.storeStoodDown=true;
+                        Debug.Log("[TKRES] standdown kind=fisherman team="+e.team+" stored="+fish[e.team]+
+                                  " cap="+FishCap(e.team)+" t="+matchElapsed.ToString("F1")); }
+                    MoveToward(e,home.Pos,dt); e.SetAnim(0); continue; }
+                if(e.storeStoodDown){ e.storeStoodDown=false;
+                    Debug.Log("[TKRES] resume kind=fisherman team="+e.team+" stored="+fish[e.team]+
+                              " cap="+FishCap(e.team)+" t="+matchElapsed.ToString("F1")); }
                 MoveToward(e,spot,dt);
                 if(Vector3.Distance(e.Pos,spot)<1.0f){ e.hunterState=1; e.stateT=5f; } }
             else if(e.hunterState==1){ e.SetAnim(2); e.stateT-=dt; // cast net / rod
