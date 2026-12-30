@@ -1307,6 +1307,28 @@ public class GameBootstrap : MonoBehaviour
             // paths/plazas exactly where they were authored.
             foreach(var mf in terrain.GetComponentsInChildren<MeshFilter>(true)){
                 string mn=mf.gameObject.name.ToLower();
+                // 2026-12-30 (main, 19:15 EET: Kesho circled flat brown ground in the dark base):
+                // every mesh inside terrain.fbx is named here with the material it actually draws,
+                // the shader and the texture on it. The ground-fix below only adopts meshes whose
+                // name contains terrain/floor/ground, so anything else in this file - there is an
+                // object in it called "Plane" - keeps its imported material, and the FBX's only
+                // texture reference is a path that does not exist in this project. That is a
+                // candidate for a large flat surface with no albedo, and this line is what settles
+                // it instead of a guess.
+                {
+                    var mr = mf.GetComponent<MeshRenderer>();
+                    string mmat = "none", msh = "none", mtex = "none";
+                    if (mr != null && mr.sharedMaterial != null) {
+                        mmat = mr.sharedMaterial.name;
+                        msh = mr.sharedMaterial.shader != null ? mr.sharedMaterial.shader.name : "none";
+                        mtex = mr.sharedMaterial.mainTexture != null ? mr.sharedMaterial.mainTexture.name : "NULL";
+                    }
+                    Vector3 ms = mr != null ? mr.bounds.size : Vector3.zero;
+                    Debug.Log("[TKMESH] terrain child "+mf.gameObject.name+" mesh="+(mf.sharedMesh!=null?mf.sharedMesh.name:"null")+
+                              " mat="+mmat+" shader="+msh+" tex="+mtex+
+                              " size="+ms.x.ToString("F0")+"x"+ms.y.ToString("F0")+"x"+ms.z.ToString("F0")+
+                              " adopted="+(mn.Contains("terrain")||mn.Contains("floor")||mn.Contains("ground")));
+                }
                 if(!(mn.Contains("terrain")||mn.Contains("floor")||mn.Contains("ground"))) continue;
                 if(mf.sharedMesh==null) continue;
                 // Instinct 189074 (Adam v3.0 phone shots): terrain.fbx.meta
