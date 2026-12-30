@@ -133,9 +133,9 @@ public class GameBootstrap : MonoBehaviour
             // Kesho via main, 2026-12-30 20:35 EET: wood, iron and fish now have ceilings, so their
             // cells take the full mark at the top exactly as elixir does. Three lines, no new UI:
             // the row already draws a cap colour for any kind whose cap is above zero.
-            case "wood":  return BattleManager.WoodCap;
-            case "iron":  return BattleManager.IronCap;
-            case "fish":  return BattleManager.FishCap;
+            case "wood":  return battle.WoodCap(0);
+            case "iron":  return battle.IronCap(0);
+            case "fish":  return battle.FishCap(0);
             case "mana":  return Mathf.RoundToInt(BattleManager.ManaCap);
             case "water": return Mathf.FloorToInt(battle.WaterCap(0));
             case "meat":  return battle.MeatCap(0);
@@ -9080,6 +9080,11 @@ public class GameBootstrap : MonoBehaviour
         TickUpgrade();
         TKSettings.TickNotifications();
         if(currentScreen=="battle") RefreshBattalionCards(); // self-throttled; cards appear as battalions form
+        // Kesho via main, 2026-12-30 20:39 EET: the top bar's full mark is read from the live cap
+        // every time the row redraws, but the row only redrew on an event - and a ceiling that rises
+        // while the store is full has no event behind it, because the workers are stood down and
+        // nothing is arriving. This keeps the row current at its own 7 Hz throttle.
+        if(currentScreen=="battle") RefreshBattleHud();
         if(currentScreen=="battle" && Time.frameCount%3==0){ // 189518/189775: cant-red expiry, every 3rd frame
             for(int i=0;i<cantRedUntil.Length;i++)
                 if(cantRedUntil[i]>0f && Time.time<cantRedUntil[i]+0.2f){ RefreshBattleHud(); break; }

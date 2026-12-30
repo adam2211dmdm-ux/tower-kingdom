@@ -538,14 +538,37 @@ public class BattleManager : MonoBehaviour
     public const float ChestGold = 350f;  public const int ChestWood = 60;
     public const int LumberTick = 12;     public const int IronTick = 10;  public const int IronGoldTick = 25;
     public const int FishTick = 14;       public const float MealTick = 24f;
-    // Kesho via main, 2026-12-30 20:35 EET: every resource has a ceiling, so nothing climbs all
-    // match. These are a few minutes of production, not a match's worth: wood 400 is about seven
-    // minutes of one sawmill, iron 250 about twelve of one forge, fish 400 about two of a fishery.
+    // Kesho via main, 2026-12-30 20:39 EET: every resource has a ceiling, so nothing climbs all
+    // match. Wood, iron and fish have no store building, so their ceiling comes from the building
+    // that produces them and scales with its level: 400 / 800 / 1,200 of wood by sawmill level,
+    // 250 / 500 / 750 of iron by forge level, 400 / 800 / 1,200 of fish by fishery level. Upgrading
+    // the producer therefore does two things - the crew works faster and there is more room to hold
+    // what they bring - and a player stuck at a ceiling has an obvious move already in the game.
     // At the cap the worker finishes the trip he is on and does not set out again, and the fishery
-    // stops casting. Nothing is deleted and nothing is sold - the counter is full and the man
-    // stands down, which is a thing the player can see rather than a number that quietly vanishes.
-    public const int WoodCap = 400;       public const int IronCap = 250;
-    public const int FishCap = 400;
+    // stops casting. Nothing is deleted and nothing is sold: the counter is full and the man stands
+    // down, which is a thing the player can see rather than a number that quietly vanishes.
+    public const int WoodPerLevel = 400;   // 400 / 800 / 1200
+    public const int IronPerLevel = 250;   // 250 / 500 / 750
+    public const int FishPerLevel = 400;   // 400 / 800 / 1200
+    // The base term is not decoration: a match starts with 100 wood and 50 iron and no sawmill, so
+    // the stock has to have somewhere to sit before the first building goes up. A building that is
+    // mid-upgrade keeps counting at its CURRENT level, so the ceiling never dips while a level is
+    // going up - a ceiling that drops would show the store as over-full for the length of the build.
+    public int WoodCap(int team){
+        int n=0;
+        foreach(var e in entities) if(e.team==team&&e.kind=="sawmill"&&e.Alive) n+=WoodPerLevel*Mathf.Clamp(e.buildingLevel,1,3);
+        return Mathf.Max(WoodPerLevel,n);
+    }
+    public int IronCap(int team){
+        int n=0;
+        foreach(var e in entities) if(e.team==team&&e.kind=="forge"&&e.Alive) n+=IronPerLevel*Mathf.Clamp(e.buildingLevel,1,3);
+        return Mathf.Max(IronPerLevel,n);
+    }
+    public int FishCap(int team){
+        int n=0;
+        foreach(var e in entities) if(e.team==team&&e.kind=="fishery"&&e.Alive) n+=FishPerLevel*Mathf.Clamp(e.buildingLevel,1,3);
+        return Mathf.Max(FishPerLevel,n);
+    }
     // Kesho via main, 2026-12-30 20:34 EET: meals are a stock that fills and stops, not a number
     // that climbs all match. Nothing consumes them above this.
     public const float MealCap = 500f;
@@ -1575,7 +1598,7 @@ public class BattleManager : MonoBehaviour
             if(e.kind=="miner" && e.hunterState==0 && (e.team==0?elixirP:elixirC)>=GoldCap(e.team)){ e.SetAnim(0); continue; } // gold store full
             // Kesho via main, 2026-12-30 20:35 EET: at the cap he stands down at his own building
             // instead of walking out for a load he cannot deposit.
-            bool storeFull=e.kind=="lumberjack"?wood[e.team]>=WoodCap:iron[e.team]>=IronCap;
+            bool storeFull=e.kind=="lumberjack"?wood[e.team]>=WoodCap(e.team):iron[e.team]>=IronCap(e.team);
             if(storeFull && e.hunterState==0){ MoveToward(e,homeB.Pos,dt); e.SetAnim(0); continue; }
             if(e.hunterState==0){ MoveToward(e,workSpot,dt);
                 if(Vector3.Distance(e.Pos,workSpot)<1.2f){ e.hunterState=1;
@@ -1605,8 +1628,10 @@ public class BattleManager : MonoBehaviour
                 Vector3 homePos=homeB.Pos;
                 MoveToward(e,homePos,dt); // carry log / iron back to his building (188480)
                 if(Vector3.Distance(e.Pos,homePos)<2.6f){
-                    if(e.kind=="lumberjack") wood[e.team]=Mathf.Min(WoodCap,wood[e.team]+LumberTick);
-                    else { iron[e.team]=Mathf.Min(IronCap,iron[e.team]+IronTick);
+                    // the ceiling can never lower what is already stored: a cap that fell - a
+                    // sawmill destroyed - must not delete a stock on the next delivery
+                    if(e.kind=="lumberjack"){ int wc=WoodCap(e.team); if(wood[e.team]<wc) wood[e.team]=Mathf.Min(wc,wood[e.team]+LumberTick); }
+                    else { int ic=IronCap(e.team); if(iron[e.team]<ic) iron[e.team]=Mathf.Min(ic,iron[e.team]+IronTick);
                         if(e.team==0) elixirP=Mathf.Min(GoldCap(0),elixirP+IronGoldTick); else elixirC=Mathf.Min(GoldCap(1),elixirC+IronGoldTick); } // visible gold mining
                     game.ShowCoinPopup(homeB.Pos+Vector3.up*3f,
                         e.kind=="lumberjack"?Loc.T("bn.wood_tick",LumberTick):Loc.T("bn.iron_tick",IronTick,IronGoldTick),e.team,false); // 189760: wood/iron say their word, no coin beside them
@@ -6637,7 +6662,7 @@ public class BattleManager : MonoBehaviour
                 // Kesho via main, 2026-12-30 20:35 EET: a full fish store stops him setting out.
                 // He finishes the trip he is on; the deposit below is clamped so a full store can
                 // never be overrun by the one load in flight.
-                if(fish[e.team]>=FishCap){ MoveToward(e,home.Pos,dt); e.SetAnim(0); continue; }
+                if(fish[e.team]>=FishCap(e.team)){ MoveToward(e,home.Pos,dt); e.SetAnim(0); continue; }
                 MoveToward(e,spot,dt);
                 if(Vector3.Distance(e.Pos,spot)<1.0f){ e.hunterState=1; e.stateT=5f; } }
             else if(e.hunterState==1){ e.SetAnim(2); e.stateT-=dt; // cast net / rod
@@ -6645,7 +6670,8 @@ public class BattleManager : MonoBehaviour
                 if(e.stateT<=0) e.hunterState=2; }
             else { MoveToward(e,home.Pos,dt);
                 if(Vector3.Distance(e.Pos,home.Pos)<2.6f){
-                    fish[e.team]=Mathf.Min(FishCap,fish[e.team]+FishTick);
+                    int fc=FishCap(e.team);
+                    if(fish[e.team]<fc) fish[e.team]=Mathf.Min(fc,fish[e.team]+FishTick);
                     game.ShowCoinPopup(home.Pos+Vector3.up*3f,Loc.T("bn.fish_tick",FishTick),e.team,false); // 189760: fish is not coin
                     e.hunterState=0; game.RefreshBattleHud(); } }
         }
