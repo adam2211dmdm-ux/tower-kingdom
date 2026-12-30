@@ -817,8 +817,19 @@ public class TestDriver : MonoBehaviour
                                              e.model!=null?e.model.transform:null);
             game.camOverrideLook=look;
             yield return new WaitForSeconds(0.35f);
+            string ctrlName = (e.anim != null && e.anim.runtimeAnimatorController != null)
+                ? e.anim.runtimeAnimatorController.name : "NONE";
+            bool humanoid = e.anim != null && e.anim.avatar != null && e.anim.avatar.isHuman;
             Debug.Log("[TKUNIT] team="+team+" kind="+e.kind+" name="+Loc.T("unit."+e.kind+".name")+
-                      " model="+Models.SourceOf(e.model)+" size="+size.ToString("F2")+"m");
+                      " model="+Models.SourceOf(e.model)+" size="+size.ToString("F2")+"m"+
+                      " controller="+ctrlName+" humanoid="+humanoid+
+                      " transforms="+(e.model!=null?e.model.GetComponentsInChildren<Transform>(true).Length:0));
+            // The dark hero is the one body Kesho has not seen in game before (main, 2026-12-30
+            // 11:01 EET): the picture and the log have to agree about what he is wearing and what
+            // is driving him, so this line is not folded into the row above.
+            if(team==1&&e.kind=="hero")
+                Debug.Log("[TKHERO] dark hero model="+Models.SourceOf(e.model)+" controller="+ctrlName+
+                          " humanoid="+humanoid+" size="+size.ToString("F2")+"m");
             Capture(prefix+"-"+e.kind+"-close");
             FrameCheck(prefix+"-"+e.kind+"-close",e);
             game.camOverride=false;
