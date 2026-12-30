@@ -3935,6 +3935,39 @@ public class TestDriver : MonoBehaviour
                 yield return new WaitForSeconds(0.15f);
             }
         }
+        // ===== light knighthall v5, same distance and same light (main, 2026-12-30 23:21 EET) =====
+        // Two material meshes in the light hall reach past the building - AtlasWood to x -8.66 and
+        // AtlasCloth to z -5.07, y -2.25. Whether they are visible in the game is a question only a
+        // frame can answer, so this is the same play-camera shot as the dark hall, and the line
+        // prints the bounds the game itself sees.
+        {
+            string klName=Models.Building("knighthall",1,0);
+            float klScale=GameBootstrap.BuildingScale("knighthall",0);
+            Vector3 klAt=ClearFxSpot("knighthall light v5");
+            var klGo=Models.Spawn(klName,game.battle.world,klAt,Models.ModelYawOffset("knighthall",klName),klScale);
+            if(klGo==null) CheckAbsent("knighthall light v5 frame","the model did not load: "+klName);
+            else {
+                yield return new WaitForSeconds(0.4f);
+                var klRends=klGo.GetComponentsInChildren<Renderer>(true);
+                Bounds klb=new Bounds(klGo.transform.position,Vector3.one); bool klFirst=true;
+                foreach(var klr in klRends){
+                    if(klr==null) continue;
+                    if(klFirst){ klb=klr.bounds; klFirst=false; } else klb.Encapsulate(klr.bounds);
+                }
+                Vector2 klRect=GameBootstrap.BuildingHalfExtents("knighthall",0);
+                Debug.Log("[TKKL5] light knighthall loaded="+klGo.name+" scale="+klScale.ToString("F3")+
+                          " yaw="+Models.ModelYawOffset("knighthall",klName).ToString("F0")+
+                          " height="+klb.size.y.ToString("F2")+"m footprint="+klb.size.x.ToString("F2")+"x"+klb.size.z.ToString("F2")+
+                          " rect="+(klRect.x*2f).ToString("F2")+"x"+(klRect.y*2f).ToString("F2")+
+                          " renderers="+klRends.Length);
+                game.camOverride=false;
+                game.SnapCamForTest(1.0f,klAt.x+3.5f,klAt.z);   // the same play distance as the dark hall
+                yield return new WaitForSeconds(0.7f);
+                Capture("49-knighthall-light-gameplay");
+                Object.Destroy(klGo);
+                yield return new WaitForSeconds(0.15f);
+            }
+        }
         // ===== the port, eight yaws (Kesho, 2026-12-29) =====
         // The port cannot simply be turned half round: its jetty crosses the shore into the water,
         // and a port whose pier stands on land is wrong. So every yaw is photographed from the same
