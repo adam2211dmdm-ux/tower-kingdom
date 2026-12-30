@@ -36,3 +36,11 @@ rejection → then a dedicated Unity build account, not a .ulf hunt).
    next build fails activation.
 4. APK appears as a run artifact. Proof gate unchanged: Instinct reviews
    proof, Adam approves, only then is an APK delivered to Adam.
+
+## Voice alerts
+
+The in-game voice lines (`vo_*` in `Assets/Resources/Audio`) are generated, not
+recorded: Gemini TTS, voice Alnilam, used under the Gemini API Additional Terms
+of Service ("Use of Generated Content"). They carry a SynthID watermark, so they
+must never be presented to anyone as a human announcer. Credit line if one is
+wanted: "Voice alerts generated with Gemini TTS (voice Alnilam)".
