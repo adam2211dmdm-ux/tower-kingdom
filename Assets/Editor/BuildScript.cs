@@ -196,7 +196,7 @@ public static class BuildScript
         foreach (var guid in AssetDatabase.FindAssets("t:Model", new[]{"Assets/Resources/Characters"}))
         {
             string cpath = AssetDatabase.GUIDToAssetPath(guid);
-            bool body = cpath.EndsWith("_Tpose.fbx");
+            bool body = cpath.EndsWith("_Tpose.fbx") || cpath.EndsWith("_raw.fbx");
             bool clip = cpath.Contains("/Anim9/");
             if (!body && !clip) continue;
             var cimp = AssetImporter.GetAtPath(cpath) as ModelImporter;
@@ -237,7 +237,7 @@ public static class BuildScript
         foreach (var guid in AssetDatabase.FindAssets("t:Model", new[]{"Assets/Resources/Characters"}))
         {
             string p = AssetDatabase.GUIDToAssetPath(guid);
-            if (p.EndsWith("_Tpose.fbx")) files.Add(p);
+            if (p.EndsWith("_Tpose.fbx") || p.EndsWith("_raw.fbx")) files.Add(p);
         }
         files.Sort();
         foreach (var p in files)

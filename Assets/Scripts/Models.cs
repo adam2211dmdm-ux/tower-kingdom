@@ -862,7 +862,10 @@ public static class Models
             case "worker":  return "Characters/Peasant_Man_Tpose";
             case "knight":  return "Characters/Knight_D_Pelegrini_Tpose";
             case "demon":   return "Characters/Demon_T_Wiezzorek_Tpose";
-            case "soldier": return "Characters/Castle_Guard_01_Tpose";
+            // the soldier is the raw Mixamo file (main, 2026-12-30 07:56 EET): the _Tpose copy in the
+            // tree had its embedded textures stripped and rewritten, and Unity rejects it as
+            // corrupted, so the soldier reached the field with no renderer at all.
+            case "soldier": return "Characters/Castle_Guard_01_raw";
             case "paladin": return "Characters/Paladin_J_Nordstrom";
             case "brute":   return "Characters/Heraklios_Tpose";
             case "archer":      return "Characters/Erika_Archer_Tpose";
