@@ -3754,6 +3754,73 @@ public class TestDriver : MonoBehaviour
             }
             game.camOverride=false;
         }
+        // ===== dark archery v4 (Muse, approved through main 2026-12-30 21:40 EET) =====
+        // The pack was measured from its own file before it went in. This is the game's answer:
+        // which name the dispatch returns for a dark kingdom against a light one, what loaded, how
+        // tall it stands, whether its base sits on the ground, whether the three Anim_ parts are
+        // names BuildingIdle will actually drive, and whether the four tinted materials arrived as
+        // tints rather than full-bright white.
+        {
+            string daLight=Models.Building("archery",1,0);
+            string daDark=Models.Building("archery",1,1);
+            Debug.Log("[TKDA4] dispatch light="+daLight+" dark="+daDark);
+            Check("dark kingdom gets its own archery range ("+daDark+" | light "+daLight+")",
+                  daDark!=null&&daDark.StartsWith("da_v4/")&&daLight!=null&&daLight.StartsWith("ar_v4/"));
+            Vector3 daAt=ClearFxSpot("dark archery v4");
+            float daScale=GameBootstrap.BuildingScale("archery",1);
+            float daYaw=Models.ModelYawOffset("archery",daDark);
+            var daGo=Models.Spawn(daDark,game.battle.world,daAt,daYaw,daScale);
+            if(daGo==null) CheckAbsent("dark archery v4 install","the model did not load: "+daDark);
+            else {
+                yield return new WaitForSeconds(0.5f);
+                var drends=daGo.GetComponentsInChildren<Renderer>(true);
+                Bounds db=new Bounds(daGo.transform.position,Vector3.one); bool dfirst=true;
+                foreach(var dr in drends){
+                    if(dr==null) continue;
+                    if(dfirst){ db=dr.bounds; dfirst=false; } else db.Encapsulate(dr.bounds);
+                }
+                float dground=BattleManager.GroundHeightAt(daAt.x,daAt.z);
+                var dparts=new List<string>(); int ddriven=0;
+                foreach(var dtr in daGo.GetComponentsInChildren<Transform>(true)){
+                    if(!dtr.name.ToLowerInvariant().StartsWith("anim_")) continue;
+                    dparts.Add(dtr.name);
+                    if(BuildingIdle.IsAnimatedName(dtr.name)) ddriven++;
+                }
+                string dtint="";
+                foreach(var dr in drends){
+                    if(dr==null) continue;
+                    foreach(var dm in dr.sharedMaterials){
+                        if(dm==null) continue;
+                        string dn=dm.name;
+                        if(dn.StartsWith("Bone")||dn.StartsWith("ToothBone")||dn.StartsWith("HideMembrane")||dn.StartsWith("HideFacade"))
+                            dtint+=dn+"="+dm.color.r.ToString("F2")+"/"+dm.color.g.ToString("F2")+"/"+
+                                   dm.color.b.ToString("F2")+" tex="+(dm.mainTexture!=null?dm.mainTexture.name:"NONE")+" | ";
+                    }
+                }
+                float dheight=db.size.y, dbase=db.min.y-dground;
+                Debug.Log("[TKDA4] loaded="+daGo.name+" asked="+daDark+" scale="+daScale.ToString("F3")+
+                          " yaw="+daYaw.ToString("F0")+" renderers="+drends.Length+
+                          " height="+dheight.ToString("F2")+"m footprint="+db.size.x.ToString("F2")+"x"+db.size.z.ToString("F2")+
+                          " base="+dbase.ToString("F2")+"m above ground ground="+dground.ToString("F2")+
+                          " parts="+dparts.Count+"/"+ddriven+" ["+string.Join(",",dparts.ToArray())+"]"+
+                          " tints=["+dtint+"]");
+                game.camOverride=false;
+                game.SnapCamForTest(0.9f,daAt.x,daAt.z);
+                yield return new WaitForSeconds(0.45f);
+                Capture("46-dark-archery-v4");
+                Check("dark archery v4 stands 8.00 m tall ("+dheight.ToString("F2")+"m)", Mathf.Abs(dheight-8f)<=0.4f);
+                Check("dark archery v4 base sits on the ground ("+dbase.ToString("0.00")+"m)",
+                      Mathf.Abs(dbase)<=0.25f);
+                Check("dark archery v4 carries its three idle parts ("+ddriven+" of "+dparts.Count+" driven)",
+                      dparts.Count>=3&&ddriven==dparts.Count);
+                Check("dark archery v4 tinted materials survived the import ("+dtint+")",
+                      dtint.Contains("Bone=0.75")&&dtint.Contains("HideMembrane=0.94")&&
+                      dtint.Contains("HideFacade=0.52")&&dtint.Contains("ToothBone=1.00")&&
+                      !dtint.Contains("tex=NONE"));
+                Object.Destroy(daGo);
+                yield return new WaitForSeconds(0.15f);
+            }
+        }
         // ===== the port, eight yaws (Kesho, 2026-12-29) =====
         // The port cannot simply be turned half round: its jetty crosses the shore into the water,
         // and a port whose pier stands on land is wrong. So every yaw is photographed from the same

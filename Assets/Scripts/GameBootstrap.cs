@@ -2781,7 +2781,7 @@ public class GameBootstrap : MonoBehaviour
             // it at camPan + (-19,25,-15)), so a model whose front faces +z shows the player its
             // back. Models that are authored that way carry a yaw offset here; it is a visual
             // turn of the mesh only - the entity's forward, footprint and pathing are untouched.
-            model=Models.Spawn(modelName,go.transform,Vector3.zero,rot+Models.ModelYawOffset(kind),modelScale);
+            model=Models.Spawn(modelName,go.transform,Vector3.zero,rot+Models.ModelYawOffset(kind,modelName),modelScale);
             // Muse authors at real size (main, 2026-12-30 20:16 EET). BuildingScale divides a
             // CONSTANT raw height into the target, so a model delivered at the size it was asked
             // for would still be multiplied by 8/2.0005 and stand 32 m tall - a wrong size that
@@ -7590,6 +7590,11 @@ public class GameBootstrap : MonoBehaviour
             if(kind=="king") return 28.588f;      // dark_castle
             if(kind=="princess") return 9.2250f;  // dark_tower
             if(kind=="barracks") return 5.7000f; // dark_barracks
+            // archery dark v4 is authored in metres: 8.000 m from the ground plane to the front
+            // finial spike, measured from the file's own vertices in all three LODs (x -3.665..3.665,
+            // y 0.000..8.000, z -3.450..3.450). Target height for archery is 8.00, so the scale is
+            // 1.000 and the dark range stands at the size Muse built it.
+            if(kind=="archery") return 8.000f;
         }
         switch(kind){
             case "king": return 28.300f;

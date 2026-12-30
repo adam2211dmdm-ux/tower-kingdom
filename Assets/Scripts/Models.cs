@@ -94,6 +94,17 @@ public static class Models
     // -x/-z both showed plain wall, so the fire is on +x and a half turn puts it on -x, the side
     // the camera is on. This is a visual yaw only: the entity's forward, footprint and pathing
     // are unchanged, and everything that aims at the building keeps aiming at the same place.
+    // The yaw of the model that actually loaded. The kind table above was written for the light
+    // packages; a side that gets its own model can be authored the other way round. Measured from
+    // its own geometry, not from the render: the dark archery's two hanging targets (z 2.83..3.02),
+    // its jaw teeth (1.92..2.74), banners (2.04..3.33), brazier flames (2.78..3.14) and throat glow
+    // (1.66..1.76) all sit at +z while the hide vault runs back to z -2.73, so its front faces +z
+    // and the player's camera stands on the -z side (main, 2026-12-30 21:40 EET install).
+    public static float ModelYawOffset(string kind,string modelName)
+    {
+        if(!string.IsNullOrEmpty(modelName)&&modelName.StartsWith("da_v4/")) return 180f;
+        return ModelYawOffset(kind);
+    }
     public static float ModelYawOffset(string kind)
     {
         // Kesho, 2026-12-29: every building shows the camera its back. The Muse packages are all
@@ -202,6 +213,9 @@ public static class Models
         // map instead of an invisible building, and the fallback is logged, never silent.
         // v4 store first: if its import fails, the v3 pair is still installed and keeps a store on
         // the map; if that is gone too, the v2 pair below is the last resort.
+        // dark archery v4: if its import fails the light v4 range stands on the site, which is a
+        // building Kesho approved rather than an empty plot, and the fallback is logged
+        if(name.StartsWith("da_v4/archery-dark")) return "ar_v4/archery-v4-red_LOD0";
         if(name.StartsWith("es_v4/elixir-store-v4")) return "elixir_store_blue";
         if(name.StartsWith("elixir_store")) return "gold_store_"+(name.EndsWith("red")?"red":"blue");
         if(name=="pine_tree") return "tree_pine";
@@ -882,6 +896,14 @@ public static class Models
             if(kind=="king") return "ca2/dark_castle_LOD0";
             if(kind=="princess") return "dark_tower";
             if(kind=="barracks") return "dark_barracks";
+            // archery dark v4 (Muse, approved through main 2026-12-30, delivered as
+            // archery-dark-v4-20261230.zip): bone ribcage over a hide vault, skull-jaw entrance,
+            // black stone and purple flame - the dark faction language, so the dark kingdom gets
+            // its own range and the light one keeps archery v4 untouched. Per-LOD files in da_v4,
+            // so the name carries the _LOD0 suffix; if the pack is missing the switch below still
+            // answers with the light v4 range rather than leaving the site empty.
+            if(kind=="archery" && Resources.Load<GameObject>("Models/da_v4/archery-dark_LOD0")!=null)
+                return "da_v4/archery-dark_LOD0";
         }
         switch(kind){
             // dragon roost v7 (Kesho approved, 2026-12-29) replaces v6: the flat light strip across
