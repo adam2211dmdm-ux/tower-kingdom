@@ -216,7 +216,7 @@ public static class Models
         // building Kesho approved rather than an empty plot, and the fallback is logged
         if(name.StartsWith("da_v4/archery-dark")) return "ar_v4/archery-v4-red_LOD0";
         // knighthall dark v3: the light v5 hall stands on the site if the dark pack fails to import
-        if(name.StartsWith("khd_v3/")) return "kh_v5/kh_v5";
+        if(name.StartsWith("khd_v3/")) return "kh_v5/kh_v5_LOD0";
         if(name.StartsWith("es_v4/elixir-store-v4")) return "elixir_store_blue";
         if(name.StartsWith("elixir_store")) return "gold_store_"+(name.EndsWith("red")?"red":"blue");
         if(name=="pine_tree") return "tree_pine";
@@ -937,7 +937,11 @@ public static class Models
                 return "ar_v3/"+c+"/archery-v3-"+c+"_LOD0";
             // knighthall v5 (2026-12-28, Muse, Kesho approved): one model for both sides, authored
             // in metres (8.00 x 7.06 x 8.05), team colour on the TeamBanner material only.
-            case "knighthall": return "kh_v5/kh_v5";
+            // knighthall v5, cleaned (Muse 2026-12-31, main 00:07 EET): the same approved geometry
+            // with the inherited origins baked out, so local now equals world and the hall measures
+            // 8.015 x 7.111 instead of 13.24 across. Per-LOD files now, so the name carries the
+            // _LOD0 suffix and AttachLods finds the other two beside it.
+            case "knighthall": return "kh_v5/kh_v5_LOD0";
             case "princess": return "building_tower_A_"+c;
             // castle v2 (2026-12-29, Muse, Kesho approved): per-LOD files, 34.01 x 30.08 x 28.30 m,
             // roof, brick variation and moss come from the pack textures in ca2/textures.
