@@ -109,9 +109,9 @@ public class CavalryHorse : MonoBehaviour
     // map the pack ships for the Standard shader (R = metallic, A = smoothness) ----
     void BindTextures()
     {
-        var baseTex = Resources.Load<Texture2D>("Models/hr_v1/textures/rig_basecolor");
-        var normTex = Resources.Load<Texture2D>("Models/hr_v1/textures/rig_normal");
-        var metalTex = Resources.Load<Texture2D>("Models/hr_v1/textures/grab_metallic_smoothness");
+        var baseTex = Resources.Load<Texture2D>("Models/hr_v2/textures/rig_basecolor");
+        var normTex = Resources.Load<Texture2D>("Models/hr_v2/textures/rig_normal");
+        var metalTex = Resources.Load<Texture2D>("Models/hr_v2/textures/grab_metallic_smoothness");
         foreach (var r in GetComponentsInChildren<Renderer>(true))
         {
             if (r == null) continue;

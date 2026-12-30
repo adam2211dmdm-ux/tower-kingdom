@@ -219,7 +219,7 @@ public class TestDriver : MonoBehaviour
     }
 
     // the horse packs name the head differently: the old cavalry_* files carry HorseHead, the
-    // Arabian horse (hr_v1) carries a bone called head. One lookup, so the head-first checks
+    // Arabian horse (hr_v2) carries a bone called head. One lookup, so the head-first checks
     // measure the model that is actually installed instead of finding nothing (run 52523000776:
     // sampled=False and dot=1.00 by default on both sides, which is a check that measured nothing).
     static Transform HorseHead(Entity e)
@@ -834,7 +834,7 @@ public class TestDriver : MonoBehaviour
         yield return new WaitForSeconds(0.3f);
         var creatureExpect=new string[]{"peasant_man","warrok","octo","reaper"};
         var dragonExpect=new string[]{"dragon"};
-        var horseExpect=new string[]{"hr_v1","cavalry","horse"};
+        var horseExpect=new string[]{"hr_v2","cavalry","horse"};
         var octoL=game.battle.SpawnOcto(0);
         if(octoL!=null) octoL.hp=octoL.maxHp=100000f;
         var octoD=game.battle.SpawnOcto(1);

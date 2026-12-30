@@ -270,11 +270,11 @@ public static class Models
         // along z. Every other model keeps the old behaviour untouched.
         bool tip = true;
         if(name.StartsWith("cavalry_")) tip = LooksTipped(go);
-        // The Arabian horse (hr_v1) is a Z-up pack like the old cavalry files: without the same
+        // The Arabian horse (hr_v2) may be a Z-up pack like the old cavalry files: without the same
         // tip it lies on its back, which reads as a thin sliver head-on and made the Horseman card
         // and the in-match cavalry run tail-first (Kesho, 2026-12-29). Measured, not assumed:
         // LooksTipped decides from the bounds, so a Y-up delivery is left alone.
-        bool horse=name.StartsWith("hr_v1/");
+        bool horse=name.StartsWith("hr_v2/");
         if(horse) tip = LooksTipped(go);
         // Adam 34x30 castle: dark_castle is now authored upright in metres like
         // building_castle_blue/red; the old dark pivot tip would lay it on its back.
@@ -1050,6 +1050,11 @@ public static class Models
     // Catapult v4 first, v2 second. The v4 package names its files per LOD, so the name carries
     // the _LOD0 suffix and AttachLods finds LOD1/LOD2 beside it; a build without cp_v4 falls back
     // to the two v2 folders rather than to a bare folder name that loads nothing.
+    // The horse is two sets now (Echo, 2026-12-30): light in hr_v2/light, dark in hr_v2/dark.
+    static string HorseModel(int civ)
+    {
+        return civ==1 ? "hr_v2/dark/arabian-horse-dark_LOD0" : "hr_v2/light/arabian-horse-light_LOD0";
+    }
     public static string CatapultModel(int team)
     {
         if(Resources.Load<GameObject>("Models/cp_v4/catapult-v4_LOD0")!=null) return "cp_v4/catapult-v4_LOD0";
@@ -1075,11 +1080,15 @@ public static class Models
                 return civ==1 ? "dark_worker" : "worker"; // v1.9 goblin worker
             case "octo": return "octo_warrior";
             case "spy": return "spy";
+            // Arabian horse v2 with tack (Echo, 2026-12-30, delivered through main). Replaces v1
+            // completely: the v1 single mesh is deleted, not left beside it, so the build cannot
+            // ship two horses. Per-team sets, three LODs each, 26 skinned tack objects on the same
+            // 53-bone skeleton, and Mat_Team_cloth is the one material that takes the team colour.
             // Arabian horse v1 (2026-12-29, Grab3D, CC0, Kesho approved). One horse for both
             // sides: the pack ships a horse only, so the game's own rider parts ride it
             // (CavalryHorse.cs), and the team tint is what makes the two sides read apart.
             // The old cavalry_blue/cavalry_dark files stay in Resources as the rider donors.
-            case "cavalry": return "hr_v1/arabian-horse-30k_LOD0";
+            case "cavalry": return HorseModel(0);
             case "medic": return civ==1?"medic_team_dark":"medic_team";
             // catapult v4 (2026-12-29, Muse, Kesho approved): one model with three LODs in the
             // package, shipped in BLUE team cloth with the Red pair beside it for the dark side
@@ -1087,7 +1096,7 @@ public static class Models
             // packages stay as the fallback, so a build that loses cp_v4 still has a catapult.
             case "catapult": return CatapultModel(0);
             case "darkcatapult": return CatapultModel(1);
-            case "darkcavalry": return "hr_v1/arabian-horse-30k_LOD0";
+            case "darkcavalry": return HorseModel(1);
             // dragon v4 (2026-12-29, Muse, Kesho approved): blue for the light civ, red for the
             // dark one, per-LOD files, front on the camera side like every other package
             // dragon v7 (Kesho approved, 2026-12-29): the light belly is the one change, and the
