@@ -344,6 +344,7 @@ public class Entity : MonoBehaviour
 public class Projectile : MonoBehaviour
 {
     public Entity target; public float dmg; public string fromKind; public int team; public Vector3 from; public float t, dur;
+    public bool wizardFx;   // a mage's shot: play the wizard impact where it lands
     public System.Action<Entity,float,int> onHit;
     void Update()
     {
@@ -355,7 +356,11 @@ public class Projectile : MonoBehaviour
         Vector3 prev = transform.position;
         transform.position = p;
         if((p-prev).sqrMagnitude>0.0001f) transform.rotation = Quaternion.LookRotation(p-prev);
-        if(t>=1f){ if(onHit!=null) onHit(target,dmg,team); Destroy(gameObject); }
+        if(t>=1f){
+            if(wizardFx) WizardFx.Spawn(WizardFxInstance.Kind.Impact, target.Pos+Vector3.up*1.0f, Quaternion.identity, null);
+            if(onHit!=null) onHit(target,dmg,team);
+            Destroy(gameObject);
+        }
     }
 }
 
@@ -5627,6 +5632,18 @@ public class BattleManager : MonoBehaviour
         Color tc=fire?new Color(1f,0.5f,0.12f,0.85f):magic?new Color(0.75f,0.4f,1f,0.8f):new Color(1f,0.9f,0.6f,0.55f);
         trail.startColor=tc; trail.endColor=new Color(tc.r,tc.g,tc.b,0f);
         trail.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+        // Wizard effects v1 (Echo, approved via main 2026-12-30 10:51 EET) were installed but nothing
+        // in the game ever spawned them - only the proof harness did. Kesho asked why the mage casts
+        // and nothing plays (main, 2026-12-30 17:32 EET), so the three states are wired to the real
+        // attack path here: the cast in the hand as the shot leaves, the projectile riding the shot
+        // in flight, and the impact where it lands (in Projectile.Update).
+        bool wizard = from.kind=="firemage" || from.kind=="magicarcher";
+        if(wizard){
+            Vector3 hand = start + (to.Pos-start).normalized*0.35f;
+            WizardFx.Spawn(WizardFxInstance.Kind.Cast, hand, Quaternion.LookRotation((to.Pos-start).normalized), null);
+            // the flying model rides the projectile object, so it turns and lands with the shot
+            WizardFx.Spawn(WizardFxInstance.Kind.Projectile, start, go.transform.rotation, go.transform);
+        }
         if(from.kind=="dragon") FireCone(start,to.Pos+Vector3.up*1f);
         else if(from.kind=="ship"){ Burst(start,new Color(1f,0.72f,0.32f),16);
             FxLayer(start+Vector3.up*0.2f,new Color(0.85f,0.85f,0.88f,0.6f),12,1.6f,0.4f,1.2f,-0.3f,
@@ -5637,6 +5654,7 @@ public class BattleManager : MonoBehaviour
         var p=go.AddComponent<Projectile>();
         p.target=to; p.dmg=dmg; p.team=from.team; p.fromKind=from.kind; p.from=start;
         p.dur=Mathf.Clamp(Vector3.Distance(start,to.Pos)/11f,0.22f,0.7f);
+        p.wizardFx=wizard;
         if(fire){
             // exploding fireball: splash damage around the impact
             string fk2=from.kind;
