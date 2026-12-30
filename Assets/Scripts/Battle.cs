@@ -1660,7 +1660,12 @@ public class BattleManager : MonoBehaviour
         // drying rack) are driven by the same name-driven idle system, so it is dressed here
         // too. Nothing else about DressTick applies to it: BuildingArt.Build only builds the
         // procedural econ art for the three kinds above.
-        if(e.kind!="goldmine"&&e.kind!="goldstore"&&e.kind!="waterworks"&&e.kind!="fishery") return;
+        // forge v11 and sawmill v10 joined on 2026-12-30: their parts are already named
+        // Anim_Spin_SawBlade, Anim_Bob_Bellows, Anim_Rise_Sparks and so on, but this filter kept
+        // the idle driver from ever reaching them, so both stood still (Kesho). BuildingArt.Build
+        // only draws procedural econ art for the kinds that ask for it, so the two are safe here.
+        if(e.kind!="goldmine"&&e.kind!="goldstore"&&e.kind!="waterworks"&&e.kind!="fishery"
+           &&e.kind!="forge"&&e.kind!="sawmill") return;
         bool fresh=e.econArt==null;
         if(e.econArt!=null&&e.dressLevel==e.buildingLevel) return;
         // Adam: the mine takes 60s to build (the store keeps the standard 8s).
