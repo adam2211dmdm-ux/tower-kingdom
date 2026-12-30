@@ -475,7 +475,14 @@ public static class Models
     // a body wears. If a material is not here, the body is left flat and the reason is logged as an
     // error at spawn - it never guesses, because a guess is how a body ends up wearing another
     // body's skin. Every sheet named here is in Assets/Resources/Characters/Textures/ today.
-    static readonly Dictionary<string,string> BodySheets=new Dictionary<string,string>{
+    // 2026-12-30 (Instinct): this table is keyed by the material name the RUNTIME reports, and both
+    // the row and the lookup now go through one normaliser that keeps digits. The first version
+    // keyed the table with these raw literals while the lookup ran NormName, which drops every
+    // character outside a-z - so "Guard_02" became "guard" and could never match the row
+    // "guard_02". Every body in run 52787370438 logged bound=0 because of that one mismatch, not
+    // because the sheets were missing. The rows below the original block are the exact strings that
+    // run's log reported, each mapped to the sheet of its own kit in Characters/Textures.
+    static readonly Dictionary<string,string> BodySheetRows=new Dictionary<string,string>{
         // Pete_raw (light worker) - Mixamo Ch17, two sheets, materials named after the sheets
         {"ch17_body",              "Ch17_1001_Diffuse"},
         {"ch17_1001",              "Ch17_1001_Diffuse"},
@@ -497,7 +504,52 @@ public static class Models
         {"demon",                  "Demon__diffuse"},
         {"battalion-leader-heraklios-body", "battalion-leader-heraklios-body_diffuse"},
         {"battalion-leader-heraklios",      "battalion-leader-heraklios_diffuse"},
+        // ---- rows for the exact material names run 52787370438 reported with no row ----
+        // Each one is the model's own kit: the sheet name is the source kit's name, so a body can
+        // only ever wear its own skin. Eye and arrow parts are given their own rows, and a part
+        // with no sheet in the tree is named in BodyNoSheet below instead of being guessed at.
+        {"Guard_02",              "Guard_02__diffuse"},          // Castle_Guard_01_raw (swordsman)
+        {"Nightshade_MAT",        "Nightshade_diffuse"},          // Nightshade_J_Friedrich
+        {"Knight_MAT2",           "Knight_diffuse"},              // Knight_D_Pelegrini_raw
+        {"Paladin_MAT",           "Paladin_diffuse"},             // Paladin_J_Nordstrom_raw
+        {"Demon_MAT",             "Demon__diffuse"},              // Demon_raw
+        {"Peasant_Man_02",        "Peasant_Man_diffuse"},         // Peasant_Man
+        {"phong4",                "MaleBruteA_Body_diffuse"},     // Brute_raw (dark worker / cook)
+        {"Akai_MAT1",             "Erika_Archer_Clothes_diffuse"},// Erika_Archer_raw
+        {"Body_MAT1",             "Erika_Archer_Clothes_diffuse"},// Erika_Archer_raw
+        {"phong1",                "Erika_Archer_Clothes_diffuse"},// Erika_Archer_raw
+        {"Arrow_MAT",             "Arrow_DIFF"},                  // Erika_Archer_raw, its own arrow sheet
     };
+    // A material the runtime reports that has no sheet anywhere in Characters/Textures. These get
+    // their own answer in the log ("NO SHEET") so a missing sheet is never read as a missing row.
+    static readonly string[] BodyNoSheetNames={
+        "EyeSpec_MAT1",                                              // Erika_Archer_raw eyes
+        "Mat_Steel","Mat_SteelDark","Mat_VoidFace","Mat_EmberEyes",  // spy, both teams
+        "Mat_BlackEye","Mat_BoneTrim","Mat_CageGlow","Mat_CageThing","Mat_CorkDark",
+        "Mat_DarkVial0","Mat_IronDark","Mat_TeamRed",                // doctor dark
+        "Mat_Brass","Mat_Cork","Mat_DarkLeather","Mat_LanternGlow",
+        "Mat_TeamBlue","Mat_Vial0",                                  // doctor light
+    };
+    // One normaliser for the rows and for the lookup: lower case, digits kept, everything else
+    // dropped. NormName below strips digits too, which would fold MaleBruteA_Body_diffuse and
+    // MaleBruteA_Body_diffuse1 into one key and hand a body the wrong sheet.
+    static string BodyKey(string s){
+        var sb=new System.Text.StringBuilder();
+        foreach(char c in s.ToLowerInvariant()) if((c>='a'&&c<='z')||(c>='0'&&c<='9')) sb.Append(c);
+        return sb.ToString();
+    }
+    static readonly Dictionary<string,string> BodySheets=BuildBodySheets();
+    static Dictionary<string,string> BuildBodySheets(){
+        var d=new Dictionary<string,string>();
+        foreach(var kv in BodySheetRows) d[BodyKey(kv.Key)]=kv.Value;
+        return d;
+    }
+    static readonly HashSet<string> BodyNoSheet=BuildBodyNoSheet();
+    static HashSet<string> BuildBodyNoSheet(){
+        var set=new HashSet<string>();
+        foreach(var n in BodyNoSheetNames) set.Add(BodyKey(n));
+        return set;
+    }
     // Materials that are NOT a body skin and must stay as they are: the axe a worker carries, eyes,
     // eyelashes, earrings and the rig's own normal sheet. Listed so "no row" and "not a body" are
     // two different answers in the log instead of one.
@@ -507,15 +559,16 @@ public static class Models
     };
     static readonly HashSet<string> bodyRowsWarned=new HashSet<string>();
     static bool HasBodyRow(string matName){
-        string m=NormName(matName);
+        string m=BodyKey(matName);
         if(BodySheets.ContainsKey(m)) return true;
-        foreach(var n in NotABody) if(m==NormName(n)) return true;
+        if(BodyNoSheet.Contains(m)) return true;
+        foreach(var n in NotABody) if(m==BodyKey(n)) return true;
         return false;
     }
     static Texture2D SheetByName(string sheet){
         var set=CharacterTextures();
-        string want=NormName(sheet);
-        foreach(var t in set) if(t!=null && NormName(t.name)==want) return t;
+        string want=BodyKey(sheet);
+        foreach(var t in set) if(t!=null && BodyKey(t.name)==want) return t;
         return null;
     }
     public static int BindCharacterTextures(GameObject go,string modelName){
@@ -528,9 +581,17 @@ public static class Models
             var mats=r.sharedMaterials; bool ch=false;
             for(int i=0;i<mats.Length;i++){
                 var m=mats[i]; if(m==null||m.mainTexture!=null) continue;
-                string key=NormName(m.name);
+                string key=BodyKey(m.name);
                 string sheet;
                 if(!BodySheets.TryGetValue(key,out sheet)){
+                    if(BodyNoSheet.Contains(key)){
+                        noSheet++;
+                        if(bodyRowsWarned.Add(key))
+                            Debug.LogError("[TKTEXC] NO SHEET for "+modelName+"/"+m.name+
+                                           " - no sheet for it in Characters/Textures, so it stays flat");
+                        if(detail.Length<200) detail+=" NOSHEET:"+m.name;
+                        continue;
+                    }
                     if(!HasBodyRow(m.name)){
                         noRow++;
                         if(bodyRowsWarned.Add(key))
