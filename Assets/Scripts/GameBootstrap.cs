@@ -411,7 +411,7 @@ public class GameBootstrap : MonoBehaviour
             // Instinct 1897xx: knightCards folds into pieces - no fourth currency. The stored count
             // moves into the knight's own piece pool once, then the old key is cleared for good.
             if(knightCards>0 && PlayerPrefs.GetInt("piecesMigrated",0)==0){
-                AddPieces(playerCiv,"knight",knightCards);
+                AddPieces(playerCiv,RewardPieceKind(),knightCards);
                 PlayerPrefs.SetInt("knightCards",0); PlayerPrefs.SetInt("piecesMigrated",1); PlayerPrefs.Save();
                 knightCards=0;
             }
@@ -3067,6 +3067,15 @@ public class GameBootstrap : MonoBehaviour
     // costs UpgradeCost(lvl) gold PLUS PiecesForLevel(lvl) pieces of that unit's own kind.
     public static int PiecesForLevel(int lvl){ return lvl>=5?0:Mathf.Clamp(lvl,1,4); } // 1,2,3,4 to reach levels 2..5
     public int PiecesOf(int civ,string kind){ return PlayerPrefs.GetInt("pieces_"+civ+"_"+kind,0); }
+    // The unit a piece reward pays. It is the third entry of the player's OWN roster: knight on the
+    // light side, shadowknight on the dark. Three reward paths hardcoded "knight", which wrote
+    // pieces_1_knight for a dark player - a slot IsUpgradableKind says he can never open, because
+    // AllMagic has no knight in it (main, 2026-12-30 19:31 EET). Light behaviour is unchanged: the
+    // third light entry IS knight.
+    public string RewardPieceKind(){
+        var defs=UnitDef.DefsFor(playerCiv);
+        return defs!=null&&defs.Length>2?defs[2].kind:"knight";
+    }
     public void AddPieces(int civ,string kind,int n){
         PlayerPrefs.SetInt("pieces_"+civ+"_"+kind,Mathf.Max(0,PiecesOf(civ,kind)+n));
         PlayerPrefs.Save();
@@ -4430,7 +4439,7 @@ public class GameBootstrap : MonoBehaviour
         if(levelText!=null) UiFactory.SetText(levelText,accountLevel.ToString());
         // 1897xx: knightCards is retired - the knight's pieces are the count that matters, so the
         // XP line reports those instead of a currency that no longer exists.
-        int kp=PiecesOf(playerCiv,"knight");
+        int kp=PiecesOf(playerCiv,RewardPieceKind()); // the roster's third unit, not always knight
         if(xpText!=null) UiFactory.SetText(xpText, kp>0
             ? Loc.T("civ.xp_pieces",xp,XpPerLevel*accountLevel,kp)
             : Loc.T("civ.xp",xp,XpPerLevel*accountLevel));
@@ -9107,7 +9116,7 @@ public class GameBootstrap : MonoBehaviour
     {
         // 1897xx: the level-up reward that used to hand out a knight card now hands out knight
         // pieces - same reward, in the currency that still exists.
-        if(pendingLevelReward==2){ AddPieces(playerCiv,"knight",1); }
+        if(pendingLevelReward==2){ AddPieces(playerCiv,RewardPieceKind(),1); }
         else if(pendingLevelReward==1){ coins+=200*accountLevel; PlayerPrefs.SetInt("coins",coins); PlayerPrefs.SetInt("gems",gems); }
         pendingLevelReward=0;
         PlayerPrefs.Save();
@@ -9268,7 +9277,7 @@ public class GameBootstrap : MonoBehaviour
         if(PlayerPrefs.GetInt("ev_"+ev.key,0)<ev.target) return;
         if(PlayerPrefs.GetInt("ev_"+ev.key+"_claimed",0)==1) return;
         PlayerPrefs.SetInt("ev_"+ev.key+"_claimed",1);
-        if(ev.rewardCard){ AddPieces(playerCiv,"knight",1); } // 1897xx: event card reward is knight pieces now
+        if(ev.rewardCard){ AddPieces(playerCiv,RewardPieceKind(),1); } // 1897xx: the event card pays the roster's third unit, not a hardcoded knight
         else { coins+=ev.rewardCoins; PlayerPrefs.SetInt("coins",coins); PlayerPrefs.SetInt("gems",gems); }
         PlayerPrefs.Save();
         AudioManager.PlayId("ui_claim_reward");
