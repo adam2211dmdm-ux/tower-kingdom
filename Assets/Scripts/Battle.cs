@@ -893,6 +893,11 @@ public class BattleManager : MonoBehaviour
             if(mxRole!=null) MixamoWeapons.Dress(e.model,e.kind);
             TintTeam(e.model,e.team,e.kind);
             if(e.kind=="darkcatapult") RedSheetsForDark(e.model);
+            // A swapped model is a new GameObject with no CavalryHorse on it, and Attach is only
+            // called at spawn (Battle.cs, the IsCavalry branch). Re-attach here so a cavalry unit
+            // that ever swaps keeps its rider and its LOD driver instead of becoming a bare horse
+            // (main, 2026-12-30 17:17 EET - the asymmetry is a trap even if nothing swaps today).
+            if(IsCavalry(e.kind)) CavalryHorse.Attach(e);
         }
         e.fluid=null; e.animState=-1; WrapFluid(e); CacheRig(e);
         e.uanim=UnitAnimator.Attach(e); // the old model is gone: rebuild or drop the driver

@@ -535,6 +535,18 @@ public class GameBootstrap : MonoBehaviour
             _terrainMat.SetColor("_Color",Color.white); // ground fix 2026-12-27: albedo as painted, no green tint multiply
             _terrainMat.SetFloat("_RiverHalf",BattleManager.RiverHalf);
             _terrainMat.SetFloat("_DarkScale",0.80f); // 188989: was shader-default 0.62, dark half read flat grey
+            // The dark half's own albedo, if the artist has delivered one. Flag off means the old
+            // luminance path runs, so this changes nothing until the sheet exists (main, 2026-12-30
+            // 17:17 EET: do not regenerate the mesh or touch UVs).
+            var darkTex=Resources.Load<Texture2D>("Textures/terrain_albedo_dark");
+            if(darkTex!=null){
+                _terrainMat.SetTexture("_DarkTex",darkTex);
+                _terrainMat.SetFloat("_DarkOn",1f);
+                Debug.Log("[TKTERRAIN] dark-half albedo bound: "+darkTex.name+" "+darkTex.width+"x"+darkTex.height);
+            } else {
+                _terrainMat.SetFloat("_DarkOn",0f);
+                Debug.Log("[TKTERRAIN] no Textures/terrain_albedo_dark - dark half stays the luminance path");
+            }
             return _terrainMat;
         }
         Debug.LogError("TK terrain: Shaders/TKTerrain missing, dark half stays olive");

@@ -470,57 +470,101 @@ public static class Models
         charTexSet=list.ToArray();
         return charTexSet;
     }
-    static bool IsSecondaryMap(string n){
-        n=n.ToLowerInvariant();
-        return n.Contains("normal")||n.Contains("_nm")||n.Contains("specular")||n.Contains("_spec")
-            || n.Contains("glow")||n.Contains("mask")||n.Contains("rough")||n.Contains("metal");
-    }
-    static Texture2D CharacterTextureFor(string matName){
-        var set=CharacterTextures();
-        if(set.Length==0) return null;
+    // ===== the body table (main, 2026-12-30 17:17 EET: explicit, no fuzzy matching) =====
+    // One row per body material -> the sheet that belongs to it. Read it and you know exactly what
+    // a body wears. If a material is not here, the body is left flat and the reason is logged as an
+    // error at spawn - it never guesses, because a guess is how a body ends up wearing another
+    // body's skin. Every sheet named here is in Assets/Resources/Characters/Textures/ today.
+    static readonly Dictionary<string,string> BodySheets=new Dictionary<string,string>{
+        // Pete_raw (light worker) - Mixamo Ch17, two sheets, materials named after the sheets
+        {"ch17_body",              "Ch17_1001_Diffuse"},
+        {"ch17_1001",              "Ch17_1001_Diffuse"},
+        {"ch17_1002",              "Ch17_1002_Diffuse"},
+        // Brute_raw (dark worker / cook) - Mixamo MaleBruteA, per-part sheets
+        {"malebrutea_body",        "MaleBruteA_Body_diffuse"},
+        {"malebrutea_bottom",      "MaleBruteA_Bottom_diffuse1"},
+        {"malebrutea_hair",        "MaleBruteA_Hair_diffuse"},
+        {"malebrutea_moustache",   "MaleBruteA_Moustache_diffuse"},
+        {"malebrutea_shoes",       "MaleBruteA_Shoes_diffuse1"},
+        // the bodies whose sheets were already in the tree
+        {"guard_02",               "Guard_02__diffuse"},
+        {"knight",                 "Knight_diffuse"},
+        {"nightshade",             "Nightshade_diffuse"},
+        {"paladin",                "Paladin_diffuse"},
+        {"erika_archer_clothes",   "Erika_Archer_Clothes_diffuse"},
+        {"femalefita_body",        "FemaleFitA_Body_diffuse"},
+        {"peasant_man",            "Peasant_Man_diffuse"},
+        {"demon",                  "Demon__diffuse"},
+        {"battalion-leader-heraklios-body", "battalion-leader-heraklios-body_diffuse"},
+        {"battalion-leader-heraklios",      "battalion-leader-heraklios_diffuse"},
+    };
+    // Materials that are NOT a body skin and must stay as they are: the axe a worker carries, eyes,
+    // eyelashes, earrings and the rig's own normal sheet. Listed so "no row" and "not a body" are
+    // two different answers in the log instead of one.
+    static readonly string[] NotABody={
+        "blinn7","malebrutea_eyes","malebrutea_eyelashes","malebrutea_earrings",
+        "malebrutea_meshes","malebrutea_moustaches","malebrutea_bottoms","malebrutea_stdnm",
+    };
+    static readonly HashSet<string> bodyRowsWarned=new HashSet<string>();
+    static bool HasBodyRow(string matName){
         string m=NormName(matName);
-        // the sheet is named after the body, not after the material: Guard_02's material is
-        // "Guard_02" but the file is Guard_02__diffuse.jpg, so the match is on the leading token
-        string token=m;
-        int us=m.IndexOf('_');
-        if(us>2) token=m.Substring(0,us);
-        if(token.Length<3) return null;
-        foreach(var t in set){
-            if(t==null||IsSecondaryMap(t.name)) continue;
-            string tn=NormName(t.name);
-            if(tn.StartsWith(token)||tn.Contains(token)) return t;
-        }
+        if(BodySheets.ContainsKey(m)) return true;
+        foreach(var n in NotABody) if(m==NormName(n)) return true;
+        return false;
+    }
+    static Texture2D SheetByName(string sheet){
+        var set=CharacterTextures();
+        string want=NormName(sheet);
+        foreach(var t in set) if(t!=null && NormName(t.name)==want) return t;
         return null;
     }
     public static int BindCharacterTextures(GameObject go,string modelName){
         if(go==null) return 0;
         var rends=go.GetComponentsInChildren<Renderer>(true);
         if(rends.Length==0) return 0;
-        int bound=0; var missing=new List<string>();
+        int bound=0, noRow=0, noSheet=0; string detail="";
         foreach(var r in rends){
             if(r==null) continue;
             var mats=r.sharedMaterials; bool ch=false;
             for(int i=0;i<mats.Length;i++){
                 var m=mats[i]; if(m==null||m.mainTexture!=null) continue;
-                var tex=CharacterTextureFor(m.name);
-                if(tex==null){ if(!missing.Contains(m.name)) missing.Add(m.name); continue; }
-                string key=m.name+"|"+tex.name;
+                string key=NormName(m.name);
+                string sheet;
+                if(!BodySheets.TryGetValue(key,out sheet)){
+                    if(!HasBodyRow(m.name)){
+                        noRow++;
+                        if(bodyRowsWarned.Add(key))
+                            Debug.LogError("[TKTEXC] NO ROW in BodySheets for "+modelName+"/"+m.name+
+                                           " - the body stays flat until someone adds the row and the sheet");
+                        if(detail.Length<200) detail+=" NOROW:"+m.name;
+                    }
+                    continue;   // listed as not-a-body: deliberately left alone
+                }
+                var tex=SheetByName(sheet);
+                if(tex==null){
+                    noSheet++;
+                    if(bodyRowsWarned.Add(key+"|"+sheet))
+                        Debug.LogError("[TKTEXC] row for "+m.name+" names "+sheet+".png but that file is not in Characters/Textures");
+                    if(detail.Length<200) detail+=" NOSHEET:"+sheet;
+                    continue;
+                }
+                string mk=key+"|"+tex.name;
                 Material nm;
-                if(!charTexMats.TryGetValue(key,out nm)||nm==null){
+                if(!charTexMats.TryGetValue(mk,out nm)||nm==null){
                     nm=new Material(m);
                     nm.mainTexture=tex;
                     nm.mainTextureScale=new Vector2(1f,1f);
-                    charTexMats[key]=nm;
+                    charTexMats[mk]=nm;
                 }
                 mats[i]=nm; ch=true; bound++;
             }
             if(ch) r.sharedMaterials=mats;
         }
-        Debug.Log("[TKTEXC] "+modelName+": bound="+bound+
-                  (missing.Count==0?" every material textured":
-                   " NO SHEET IN THE TREE for: "+string.Join(", ",missing.ToArray())));
+        Debug.Log("[TKTEXC] "+modelName+": bound="+bound+" noRow="+noRow+" missingSheet="+noSheet+
+                  (detail.Length>0?" |"+detail:""));
         return bound;
     }
+
     public static int TemporaryTextureBinding(GameObject go,string modelName)
     {
         if(go==null||string.IsNullOrEmpty(modelName)) return 0;

@@ -119,9 +119,17 @@ public class CavalryHorse : MonoBehaviour
     // map the pack ships for the Standard shader (R = metallic, A = smoothness) ----
     void BindTextures()
     {
-        var baseTex = Resources.Load<Texture2D>("Models/hr_v2/textures/rig_basecolor");
+        // The pack ships one base colour per side and the dark one was never loaded: both civs wore
+        // the light horse's albedo (main, 2026-12-30 17:17 EET, from the review).
+        bool dark = owner != null && owner.civ == 1;
+        var baseTex = Resources.Load<Texture2D>(dark ? "Models/hr_v2/textures/rig_basecolor_dark"
+                                                     : "Models/hr_v2/textures/rig_basecolor");
         var normTex = Resources.Load<Texture2D>("Models/hr_v2/textures/rig_normal");
-        var metalTex = Resources.Load<Texture2D>("Models/hr_v2/textures/grab_metallic_smoothness");
+        // There is no grab_metallic_smoothness in the package - the line that asked for it resolved
+        // to null on every horse and said nothing. Removed rather than left as a silent miss; if the
+        // pack ever ships one, bind it here and log it.
+        if (baseTex == null)
+            Debug.LogError("[TKHORSE] " + name + ": no base colour sheet for " + (dark ? "the dark side" : "the light side"));
         foreach (var r in GetComponentsInChildren<Renderer>(true))
         {
             if (r == null) continue;
@@ -131,18 +139,18 @@ public class CavalryHorse : MonoBehaviour
             {
                 var m = mats[i];
                 if (m == null) continue;
+                // Mat_Team_cloth is the one material the pack provides for the team colour. The old
+                // loop painted the basecolour over every material including that one, which threw
+                // the team colour away (main, 2026-12-30 17:17 EET). Anything named for the team
+                // keeps its own map and its own colour.
+                string mn = m.name == null ? "" : m.name.ToLowerInvariant();
+                bool teamMat = mn.Contains("team") || mn.Contains("cloth") || mn.Contains("tabard") || mn.Contains("banner");
+                if (teamMat) continue;
                 if (baseTex != null) m.mainTexture = baseTex;
                 if (normTex != null && m.HasProperty("_BumpMap"))
                 {
                     m.SetTexture("_BumpMap", normTex);
                     m.EnableKeyword("_NORMALMAP");
-                }
-                if (metalTex != null && m.HasProperty("_MetallicGlossMap"))
-                {
-                    m.SetTexture("_MetallicGlossMap", metalTex);
-                    m.EnableKeyword("_METALLICGLOSSMAP");
-                    if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 1f);
-                    if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", 1f);
                 }
                 mats[i] = m;
                 changed = true;

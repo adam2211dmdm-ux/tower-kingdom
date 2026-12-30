@@ -10,6 +10,11 @@ Shader "TK/Terrain"
     Properties
     {
         _MainTex ("Albedo", 2D) = "white" {}
+        // The dark half keeps ONLY luminance from _MainTex (see surf), so a repaint of the shared
+        // albedo can never give the north half a colour of its own. This second sheet does, when it
+        // exists; with _DarkOn 0 the shader behaves exactly as before (main, 2026-12-30 17:17 EET).
+        _DarkTex ("Dark-half albedo (optional)", 2D) = "white" {}
+        _DarkOn ("Use dark-half albedo", Range(0, 1)) = 0
         _Color ("Light-half tint", Color) = (0.70, 0.88, 0.64, 1)
         _DarkScale ("Dark-half luminance scale", Range(0, 2)) = 0.80
         _DarkTint ("Dark-half ash tint", Color) = (0.90, 0.94, 1.06, 1)
@@ -25,6 +30,8 @@ Shader "TK/Terrain"
         #pragma surface surf Standard fullforwardshadows
         #pragma target 3.0
         sampler2D _MainTex;
+        sampler2D _DarkTex;
+        float _DarkOn;
         fixed4 _Color;
         fixed4 _DarkTint;
         float _DarkScale;
@@ -53,6 +60,9 @@ Shader "TK/Terrain"
             float3 lightCol = tex.rgb * _Color.rgb;
             float lum = dot(tex.rgb, float3(0.299, 0.587, 0.114));
             float3 darkCol = lum * _DarkScale * _DarkTint.rgb;
+            // The artist's own dark-half sheet, when the flag is on. Colour survives; the scorch,
+            // ash and crack detail below still multiplies on top, so the half keeps its texture.
+            if (_DarkOn > 0.5) darkCol = tex2D(_DarkTex, IN.uv_MainTex).rgb * _DarkScale;
             float2 wp = IN.worldPos.xz;
             float k = smoothstep(_RiverHalf - 3.2, _RiverHalf + 0.6, IN.worldPos.z);
             // ---- light half: the machinery the dark half already has, at GRASS scale ----
