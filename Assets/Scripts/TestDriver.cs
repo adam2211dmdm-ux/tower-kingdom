@@ -602,7 +602,12 @@ public class TestDriver : MonoBehaviour
             for (int i = 0; i < rs.Length; i++) {
                 var r = rs[i];
                 if (r == null) continue;
-                var mm = r.sharedMaterial;
+                // Read the INSTANCE material, not sharedMaterial: Models.TemporaryTextureBinding
+                // binds the map on the instance at spawn, so a unit that is textured in the frame has
+                // a null mainTexture on its sharedMaterial. Run 52744569693 flagged all 18 units at a
+                // capture for exactly that reason. A renderer is a suspect when neither the instance
+                // nor the shared material carries a map.
+                var mm = r.material != null ? r.material : r.sharedMaterial;
                 bool texNull = mm == null || mm.mainTexture == null;
                 if (!texNull) continue;
                 noTex++;
