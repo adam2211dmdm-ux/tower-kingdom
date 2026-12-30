@@ -2318,6 +2318,27 @@ public class TestDriver : MonoBehaviour
                 Capture("tk31-builder-midhammer");
                 FrameCheck("tk31-builder-midhammer", tkB, "frame");
                 game.camOverride = false;
+                // main, 19:25 EET: prove the state exists, and measure where the strike actually
+                // lands so BuildContact is a number from this clip and not my estimate. The right
+                // hand's lowest point over one full cycle is the contact.
+                bool hasBuild = tkB.anim != null && tkB.anim.runtimeAnimatorController != null
+                                && tkB.anim.HasState(0, Animator.StringToHash("Build"));
+                Check("builder has a Build state in its controller", hasBuild);
+                Transform hand = null;
+                foreach (var tr in tkB.model.GetComponentsInChildren<Transform>(true))
+                    if (tr.name.ToLowerInvariant().Contains("righthand")) { hand = tr; break; }
+                float lowest = 99f, lowestAt = -1f, t0 = Time.time;
+                while (Time.time - t0 < 2.4f) {
+                    float nt2 = tkB.anim != null ? tkB.anim.GetCurrentAnimatorStateInfo(0).normalizedTime : 0f;
+                    nt2 -= Mathf.Floor(nt2);
+                    if (hand != null && hand.position.y < lowest) { lowest = hand.position.y; lowestAt = nt2; }
+                    yield return null;
+                }
+                Debug.Log("[TKBUILD] Build state present=" + hasBuild +
+                          " hand=" + (hand != null ? hand.name : "none") +
+                          " lowestHandY=" + lowest.ToString("F2") + " at=" + lowestAt.ToString("F2") +
+                          " speed=" + (tkB.anim != null ? tkB.anim.speed.ToString("F2") : "?") +
+                          " clipLen=" + (tkB.anim != null ? tkB.anim.GetCurrentAnimatorStateInfo(0).length.ToString("F2") : "?"));
             }
         }
         // 2) the completion moment: the dust, the 0.25 s gold flash and bld_complete all fire on the

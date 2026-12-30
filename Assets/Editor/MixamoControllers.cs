@@ -150,6 +150,10 @@ public static class MixamoControllers
         var map = new[]{
             new[]{ "Idle", "idle" }, new[]{ "Walk", "walk" }, new[]{ "Run", "run" },
             new[]{ "Attack", attackFile }, new[]{ "Die", "death" }, new[]{ "Hit", "hit" },
+            // 2026-12-30 (main, 19:25 EET): the builder's own loop. Mixamo has no hammering clip;
+            // what we have is "Standing Melee Attack Downward", an overhead two-handed strike, and
+            // it gets its own state so Attack keeps meaning attack for every role.
+            new[]{ "Build", "build" },
         };
         var clips = new List<AnimationClip>();
         var states = new List<string>();

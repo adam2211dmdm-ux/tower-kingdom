@@ -20,7 +20,10 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public class UnitAnimator : MonoBehaviour
 {
-    public const int StIdle = 0, StWalk = 1, StRun = 2, StAttack = 3, StDie = 4;
+    public const int StIdle = 0, StWalk = 1, StRun = 2, StAttack = 3, StDie = 4, StBuild = 5;
+    // 2.2667 s clip at 1.4x = one swing every 1.62 s (main, 2026-12-30 19:25 EET: between 1.2x and
+    // 1.6x, one swing landing between 1.4 s and 1.9 s).
+    public const float BuildSpeed = 1.4f;
 
     // One field per unit, overridable from the Inspector, for clips whose contact
     // frame is not where Battle.cs lands the hit.
@@ -42,7 +45,7 @@ public class UnitAnimator : MonoBehaviour
     [Tooltip("Name of the attack state in the controller. Leave as is to use 'Attack'.")]
     public string attackStateName = "Attack";
 
-    static readonly string[] StateNames = { "Idle", "Walk", "Run", "Attack", "Die" };
+    static readonly string[] StateNames = { "Idle", "Walk", "Run", "Attack", "Die", "Build" };
 
     Animator anim;
     Entity owner;
@@ -164,6 +167,7 @@ public class UnitAnimator : MonoBehaviour
         int logical = state == 1 ? StRun          // SetAnim(1) means "moving": Update splits walk/run by speed
                     : state == 2 ? StAttack
                     : state == 3 ? StDie
+                    : state == 4 ? StBuild        // the builder at a site (main, 2026-12-30 19:25 EET)
                     : StIdle;
 
         if (logical == current)
@@ -174,7 +178,11 @@ public class UnitAnimator : MonoBehaviour
         }
 
         current = logical;
-        if (logical != StAttack) anim.speed = 1f;
+        // The build loop is one overhead strike, 2.2667 s at natural speed. 1.4x lands a swing every
+        // 1.62 s: fast enough to read as work, slow enough that it is not a woodpecker. Everything
+        // else runs at 1x, and Attack keeps its own timing below.
+        anim.speed = logical == StBuild ? BuildSpeed : 1f;
+        if (logical == StAttack) anim.speed = 1f;
 
         if (logical == StRun) { currentLoco = -1; Loco(); return; }
 
@@ -202,6 +210,7 @@ public class UnitAnimator : MonoBehaviour
             // Legacy controllers: drive the integer parameter the game already sets.
             int legacy = stateName == StateNames[StDie] ? 3
                        : stateName == StateNames[StAttack] ? 2
+                       : stateName == StateNames[StBuild] ? 2   // an old controller has no build clip; the swing is the nearest
                        : (stateName == StateNames[StWalk] || stateName == StateNames[StRun]) ? 1 : 0;
             if (anim.HasParameter("State")) anim.SetInteger("State", legacy);
             return;

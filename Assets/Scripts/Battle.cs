@@ -170,7 +170,8 @@ public class Entity : MonoBehaviour
     public Vector3 mineSpot;
     public BuildSite buildSite; // construction stages while constructT>0
     public float dustT;
-    public float hammerT; // builder: seconds to the next strike sound (2026-12-30)
+    public float hammerT;  // kept for the old fixed-beat path; unused since the sound moved onto the swing
+    public bool hammerHit;  // builder: the strike sound for this swing has already played
     public float modelBaseScale=1f, modelInnerScale=0.95f, fogT=1f, spawnT=1f; public bool fogSeen=true;
     // 2026-12-25 fog fix: fog hides renderers, never shrinks the model (see LateUpdate).
     public Renderer[] fogRenderers; public bool[] fogRendererWasEnabled;
@@ -228,7 +229,7 @@ public class Entity : MonoBehaviour
         pendingLevel=0; dressLevel=0; mineBind=null; econArt=null; workBind=null;
         mineOrphan=false; boundDead=false; builderSite=null; siteBuilder=null;
         pendingCastle=false; pendingForge=false; forgeWhat=null; mineSpot=Vector3.zero; buildSite=null;
-        dustT=0f; hammerT=0f; modelBaseScale=1f; fogT=team==1?0f:1f; spawnT=1f; fogSeen=team!=1;
+        dustT=0f; hammerT=0f; hammerHit=false; modelBaseScale=1f; fogT=team==1?0f:1f; spawnT=1f; fogSeen=team!=1;
         fogModelRef=null; fogVisApplied=false; fogVisState=true; leaderMark=null;
         // the model is kept, but a death pose left it turned and sunk: put it back where a
         // fresh spawn puts it, standing upright at the origin of its parent
@@ -543,6 +544,11 @@ public class BattleManager : MonoBehaviour
     public const int CastleT3Gold = 1200; public const int CastleT3Wood = 160;
     public const int CastleMaxTier = 3;   public const int OctoCap = 5;
     public const int SpyCost = 150;       public const int PortCost = 250;
+    // Where in the build swing the strike lands, as a fraction of the clip (main, 2026-12-30 19:25
+    // EET). "Standing Melee Attack Downward" is a wind-up, a downward strike and a recover; 0.55 is
+    // the estimate from that structure, and the next proof logs the right hand's lowest point over a
+    // full cycle so the number can be replaced with a measurement instead of an estimate.
+    public const float BuildContact = 0.55f;
     public const int BuilderCost = 150;   public const int BuilderCap = 3; // Instinct 188712: per castle, starting builder counts
     public const int DragonCost = 600;    public const int DragonMana = 30;  public const int HeroCost = 700; // Instinct 2026-12-29 14:09: 700 (was 400)
     // 186658: per-frame entity snapshots. Nine Update* methods copied
@@ -1494,14 +1500,15 @@ public class BattleManager : MonoBehaviour
             } else e.builderWaitT=0f;
             if(!atSpot){ e.hunterState=0; MoveToward(e,spot,dt); }
             else {
-                e.hunterState=1; e.vel=Vector3.zero; FaceToward(e,site.Pos,dt); e.SetAnim(2);
-                // 2026-12-30 (main, 19:09 EET): a strike on the beat while he hammers. Until now the
-                // only construction sound was one global loop (bld_construct_loop, maxVoices 1), so
-                // a builder swinging a hammer made no sound of his own. 0.55 s is a swing; the loop
-                // stays underneath as the bed and this puts the hit on top of it. cbt_melee_stone is
-                // the catalogue's "strike on a building or tower", which is exactly this action.
-                e.hammerT -= dt;
-                if (e.hammerT <= 0f) { e.hammerT = 0.55f; AudioManager.PlayId("cbt_melee_stone", 0.5f); }
+                e.hunterState=1; e.vel=Vector3.zero; FaceToward(e,site.Pos,dt); e.SetAnim(4); // the build loop, not Attack
+                // 2026-12-30 (main, 19:25 EET): the sound rides the swing, not a free-running timer.
+                // It fires when the Build state's own clock crosses the contact fraction, so the hit
+                // and the sound are one event and cannot drift apart. The construction loop stays
+                // underneath as the bed. cbt_melee_stone is the catalogue's "strike on a building".
+                float nt = 0f;
+                if (e.anim != null) { nt = e.anim.GetCurrentAnimatorStateInfo(0).normalizedTime; nt -= Mathf.Floor(nt); }
+                if (nt >= BuildContact && !e.hammerHit) { e.hammerHit = true; AudioManager.PlayId("cbt_melee_stone", 0.55f); }
+                else if (nt < BuildContact * 0.5f && e.hammerHit) e.hammerHit = false;
             }
             return;
         }
