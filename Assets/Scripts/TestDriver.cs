@@ -5958,6 +5958,17 @@ public class TestDriver : MonoBehaviour
             float gap0=Vector3.Distance(victim26.Pos,shooter.Pos);
             yield return new WaitForSeconds(4.5f);
             float gap1=Vector3.Distance(victim26.Pos,shooter.Pos);
+            // The gap stayed at exactly 5.4 and the shooter took no damage in run 52744569693, which
+            // means neither half of this check moved - the soldier did not answer AND the archer did
+            // not fire. Both failing at once points at the units not being simulated in this phase
+            // rather than at the aggro rule, and that cannot be told apart from the outside. This
+            // prints the state that decides it instead of guessing (main, 2026-12-30 15:04 EET).
+            Debug.Log("[TKANSWER] over="+game.battle.over+" shooterKind="+shooter.kind+
+                      " shooterRanged="+shooter.ranged+" shooterTarget="+(shooter.target!=null?shooter.target.kind:"none")+
+                      " shooterHold="+shooter.holdPosition+" victimTarget="+(victim26.target!=null?victim26.target.kind:"none")+
+                      " victimHold="+victim26.holdPosition+" gap="+gap1.ToString("F2")+
+                      " victimHp="+victim26.hp.ToString("F0")+" shooterHp="+shooter.hp.ToString("F0")+
+                      " matchElapsed="+game.battle.matchElapsed.ToString("F1"));
             Check("shot soldier answers shooter (gap "+gap0.ToString("F1")+"->"+gap1.ToString("F1")+
                 " shooterHp="+shooter.hp.ToString("F0")+")", gap1<gap0-1.5f||shooter.hp<100000f);
             game.battle.ForceKill(victim26); game.battle.ForceKill(shooter);
