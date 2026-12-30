@@ -3768,7 +3768,7 @@ public class TestDriver : MonoBehaviour
                   daDark!=null&&daDark.StartsWith("da_v4/")&&daLight!=null&&daLight.StartsWith("ar_v4/"));
             Vector3 daAt=ClearFxSpot("dark archery v4");
             float daScale=GameBootstrap.BuildingScale("archery",1);
-            float daYaw=Models.ModelYawOffset("archery",daDark);
+            float daYaw=Models.ModelYawOffset("archery",daDark);   // same convention as the light range: no offset
             var daGo=Models.Spawn(daDark,game.battle.world,daAt,daYaw,daScale);
             if(daGo==null) CheckAbsent("dark archery v4 install","the model did not load: "+daDark);
             else {

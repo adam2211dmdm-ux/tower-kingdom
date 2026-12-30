@@ -94,15 +94,14 @@ public static class Models
     // -x/-z both showed plain wall, so the fire is on +x and a half turn puts it on -x, the side
     // the camera is on. This is a visual yaw only: the entity's forward, footprint and pathing
     // are unchanged, and everything that aims at the building keeps aiming at the same place.
-    // The yaw of the model that actually loaded. The kind table above was written for the light
-    // packages; a side that gets its own model can be authored the other way round. Measured from
-    // its own geometry, not from the render: the dark archery's two hanging targets (z 2.83..3.02),
-    // its jaw teeth (1.92..2.74), banners (2.04..3.33), brazier flames (2.78..3.14) and throat glow
-    // (1.66..1.76) all sit at +z while the hide vault runs back to z -2.73, so its front faces +z
-    // and the player's camera stands on the -z side (main, 2026-12-30 21:40 EET install).
+    // The yaw of the model that actually loaded. The dark archery carries no offset of its own:
+    // its front markers (banners z +2.21..2.40, brazier flames +2.78..3.14, hanging targets
+    // +2.83..3.02) sit on the same side as the approved light range's (banners +3.44..3.76, flames
+    // +3.49..3.83, targets +6.47..7.08), so one convention covers both and the kind table answers
+    // for the dark range too (main, 2026-12-30 21:43 EET: if they sit at +z like the dark one, the
+    // offset comes out).
     public static float ModelYawOffset(string kind,string modelName)
     {
-        if(!string.IsNullOrEmpty(modelName)&&modelName.StartsWith("da_v4/")) return 180f;
         return ModelYawOffset(kind);
     }
     public static float ModelYawOffset(string kind)
