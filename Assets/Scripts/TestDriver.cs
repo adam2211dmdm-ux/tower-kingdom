@@ -3821,6 +3821,71 @@ public class TestDriver : MonoBehaviour
                 yield return new WaitForSeconds(0.15f);
             }
         }
+        // ===== light archery v4 rebuilt (Muse, main 2026-12-30 23:02 EET) =====
+        // The hall had been built on the knighthall's footprint by mistake. This one measures
+        // 7.330 x 6.900 x 8.000 in all three LODs, so the model and the placement rect are the same
+        // rectangle now. The frame shows the range in place with a second building's ghost beside
+        // it at the legal gap, so the spacing can be seen as well as measured, and the ghost's own
+        // colour is checked at a legal spot and at an overlapping one.
+        {
+            game.battle.elixirP=Mathf.Max(game.battle.elixirP,6000f);
+            game.battle.FundMaterialsForTest();
+            Vector3 laAt=ClearFxSpot("light archery v4");
+            string laName=Models.Building("archery",0,0);
+            float laScale=GameBootstrap.BuildingScale("archery",0);
+            var laB=game.PlaceBuilding(0,"archery",new Vector3(laAt.x,0f,laAt.z));
+            if(laB==null) CheckAbsent("light archery v4 install","PlaceBuilding refused the spot for archery");
+            else {
+                laB.constructT=0f; laB.hp=laB.maxHp;
+                yield return new WaitForSeconds(0.45f);
+                var lrends=laB.model!=null?laB.model.GetComponentsInChildren<Renderer>(true):new Renderer[0];
+                Bounds lb=new Bounds(laB.Pos,Vector3.one); bool lfirst=true;
+                foreach(var lr in lrends){
+                    if(lr==null) continue;
+                    if(lfirst){ lb=lr.bounds; lfirst=false; } else lb.Encapsulate(lr.bounds);
+                }
+                Vector2 lrect=GameBootstrap.BuildingHalfExtents("archery",0);
+                Debug.Log("[TKAR4] light archery loaded="+(laB.model!=null?laB.model.name:"none")+
+                          " asked="+laName+" scale="+laScale.ToString("F3")+
+                          " height="+lb.size.y.ToString("F2")+"m"+
+                          " footprint="+lb.size.x.ToString("F2")+"x"+lb.size.z.ToString("F2")+
+                          " rect="+(lrect.x*2f).ToString("F2")+"x"+(lrect.y*2f).ToString("F2"));
+                Check("light archery v4 stands 8.00 m ("+lb.size.y.ToString("F2")+"m)",
+                      Mathf.Abs(lb.size.y-8f)<=0.4f);
+                Check("light archery v4 footprint is its placement rect ("+lb.size.x.ToString("F2")+"x"+
+                      lb.size.z.ToString("F2")+" vs "+(lrect.x*2f).ToString("F2")+"x"+(lrect.y*2f).ToString("F2")+")",
+                      Mathf.Abs(lb.size.x-lrect.x*2f)<=0.15f&&Mathf.Abs(lb.size.z-lrect.y*2f)<=0.15f);
+                // the ghost of a second building, at the legal gap and on top of the range
+                string gKind=null;
+                foreach(var gk in new[]{"farm","cookhouse","sawmill","hunterhut","bowworkshop"}){
+                    game.BeginPlacingForTest(gk);
+                    if(game.GhostForTest!=null){ gKind=gk; break; }
+                }
+                if(gKind==null) CheckAbsent("placement ghost beside the archery","no building card could start placing");
+                else {
+                    Vector2 gh=GameBootstrap.BuildingHalfExtents(gKind,0);
+                    float gapX=lrect.x+gh.x+GameBootstrap.BuildPassage+0.05f;
+                    Vector3 gapSpot=new Vector3(laAt.x+gapX,0f,laAt.z);
+                    bool gapOk=game.GhostToForTest(gapSpot);
+                    string gapWhy=game.lastPlaceRefusal;
+                    bool overOk=game.GhostToForTest(new Vector3(laAt.x+1.5f,0f,laAt.z));
+                    string overWhy=game.lastPlaceRefusal;
+                    game.GhostToForTest(gapSpot);   // leave the green ghost in the frame
+                    Debug.Log("[TKAR4] ghost "+gKind+" at gap "+gapX.ToString("F2")+"m green="+gapOk+
+                              " reason=["+gapWhy+"] overlapping green="+overOk+" reason=["+overWhy+"]");
+                    Check("a second building's ghost is green at the legal gap beside the archery ("+gapWhy+")", gapOk);
+                    Check("the same ghost is red on top of the archery ("+overWhy+")",
+                          !overOk&&overWhy.StartsWith("too close to"));
+                    game.camOverride=false;
+                    game.SnapCamForTest(0.85f,laAt.x+gapX*0.5f,laAt.z);
+                    yield return new WaitForSeconds(0.45f);
+                    Capture("47-archery-ghost-gap");
+                    game.CancelPlacingForTest();
+                }
+                game.battle.RemoveEntityForTest(laB);
+                yield return new WaitForSeconds(0.15f);
+            }
+        }
         // ===== the port, eight yaws (Kesho, 2026-12-29) =====
         // The port cannot simply be turned half round: its jetty crosses the shore into the water,
         // and a port whose pier stands on land is wrong. So every yaw is photographed from the same

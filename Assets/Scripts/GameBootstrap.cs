@@ -7606,7 +7606,12 @@ public class GameBootstrap : MonoBehaviour
             case "hunterhut": return 4.1704f;
             case "port": return 8.70f;   // port v3, authored in metres: plume top 8.70 m above the ground datum
             case "barracks": return 2.1205f;
-            case "archery": return 2.0005f;
+            // archery v4 light, rebuilt by Muse (2026-12-30, main 23:02 EET): the hall was built on
+            // the knighthall's footprint by mistake and is now 7.330 x 6.900 x 8.000 at authored
+            // size, measured from all three LODs. Raw = target = 8.00, so the scale is 1.000 and
+            // the range stands at the size it was drawn - the old 2.0005 was the constant measured
+            // off the model this replaces.
+            case "archery": return 8.000f;
             case "knighthall": return 8.05f;    // knighthall v5, authored in metres: 8.05 to the flag finial
             case "elixirstore": return 6.54f;   // elixir_store v3, authored in metres: 6.54 full height incl pennant finials (body 6.27)
             case "elixirmine": return 6.40f;   // elixirmine v2, authored in metres: 6.40 to the peak
@@ -7666,7 +7671,7 @@ public class GameBootstrap : MonoBehaviour
             case "hunterhut": return new Vector2(5.126f,2.958f);
             case "port": return new Vector2(4.256f,5.314f);
             case "barracks": return new Vector2(3.583f,3.530f);
-            case "archery": return new Vector2(3.666f,3.449f);
+            case "archery": return new Vector2(3.665f,3.450f);   // archery v4 light and dark both measure 7.330 x 6.900
             // knighthall v5 measured 12.18 x 7.07 m in game (run 52536263556). The rect follows the
             // model, because the model is what the player sees and walks around (Kesho via main,
             // 2026-12-29). It was +-4.045 x +-3.565, four metres narrower than the thing on screen.
@@ -8046,6 +8051,25 @@ public class GameBootstrap : MonoBehaviour
     public int WallPlaceable{ get{ return wallPlaceable; } }
     public int WallDragCostShown{ get{ return wallPlaceable*BattleManager.BuildCost("wall"); } }
     public string PlacingKind{ get{ return placingKind; } }
+    // The placement ghost is driven by touch and a headless proof has none, so the proof sets it
+    // exactly the way the Update branch does - same position, same CanBuildAt, same TintGhost and
+    // the same two colours. Nothing here is a shortcut around the check the player gets
+    // (main, 2026-12-30 23:02 EET: prove the ghost colour against the new archery size).
+    public GameObject GhostForTest{ get{ return ghost; } }
+    public void BeginPlacingForTest(string kind){ StartPlacing(kind); }
+    public void CancelPlacingForTest()
+    {
+        if(ghost!=null){ Destroy(ghost); ghost=null; }
+        placingKind=null; placingGate=false;
+    }
+    public bool GhostToForTest(Vector3 p)
+    {
+        if(ghost==null||string.IsNullOrEmpty(placingKind)) return false;
+        ghost.transform.position=new Vector3(p.x,0f,p.z);
+        bool valid=CanBuildAt(0,placingKind,p);
+        TintGhost(ghost,valid?new Color(0.6f,1f,0.6f,0.7f):new Color(1f,0.45f,0.45f,0.7f));
+        return valid;
+    }
     public Vector3 WallGhostPosAt(int i){ return wallGhostPos[i]; }
     public bool WallGhostGreenAt(int i){ return wallGhostGreen[i]; }
     public string WallCostLabelText{ get{ return wallCostText!=null?wallCostText.text:""; } }
