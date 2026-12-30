@@ -870,7 +870,9 @@ public static class Models
             case "soldier": return "Characters/Castle_Guard_01_raw";
             case "paladin": return "Characters/Paladin_J_Nordstrom";
             case "brute":   return "Characters/Heraklios_Tpose";
-            case "archer":      return "Characters/Erika_Archer_Tpose";
+            // raw Mixamo download, reassembled from main's two parts and md5-checked
+            // (5cc66d39206dfc70e55be214dbce718e, 25,610,752 bytes) before it entered the tree
+            case "archer":      return "Characters/Erika_Archer_raw";
             case "magicarcher": return "Characters/Nightshade_Tpose";
             case "firemage":    return "Characters/Nightshade_Tpose";
             // raw Mixamo download with three packed 2048 textures (main, 2026-12-30 07:59 EET); the
