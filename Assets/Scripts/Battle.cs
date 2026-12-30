@@ -170,6 +170,7 @@ public class Entity : MonoBehaviour
     public Vector3 mineSpot;
     public BuildSite buildSite; // construction stages while constructT>0
     public float dustT;
+    public float hammerT; // builder: seconds to the next strike sound (2026-12-30)
     public float modelBaseScale=1f, modelInnerScale=0.95f, fogT=1f, spawnT=1f; public bool fogSeen=true;
     // 2026-12-25 fog fix: fog hides renderers, never shrinks the model (see LateUpdate).
     public Renderer[] fogRenderers; public bool[] fogRendererWasEnabled;
@@ -227,7 +228,7 @@ public class Entity : MonoBehaviour
         pendingLevel=0; dressLevel=0; mineBind=null; econArt=null; workBind=null;
         mineOrphan=false; boundDead=false; builderSite=null; siteBuilder=null;
         pendingCastle=false; pendingForge=false; forgeWhat=null; mineSpot=Vector3.zero; buildSite=null;
-        dustT=0f; modelBaseScale=1f; fogT=team==1?0f:1f; spawnT=1f; fogSeen=team!=1;
+        dustT=0f; hammerT=0f; modelBaseScale=1f; fogT=team==1?0f:1f; spawnT=1f; fogSeen=team!=1;
         fogModelRef=null; fogVisApplied=false; fogVisState=true; leaderMark=null;
         // the model is kept, but a death pose left it turned and sunk: put it back where a
         // fresh spawn puts it, standing upright at the origin of its parent
@@ -1492,7 +1493,16 @@ public class BattleManager : MonoBehaviour
                 if(e.builderWaitT>6f&&SurfaceDistance(e.Pos,site)<=2.0f) atSpot=true;
             } else e.builderWaitT=0f;
             if(!atSpot){ e.hunterState=0; MoveToward(e,spot,dt); }
-            else { e.hunterState=1; e.vel=Vector3.zero; FaceToward(e,site.Pos,dt); e.SetAnim(2); }
+            else {
+                e.hunterState=1; e.vel=Vector3.zero; FaceToward(e,site.Pos,dt); e.SetAnim(2);
+                // 2026-12-30 (main, 19:09 EET): a strike on the beat while he hammers. Until now the
+                // only construction sound was one global loop (bld_construct_loop, maxVoices 1), so
+                // a builder swinging a hammer made no sound of his own. 0.55 s is a swing; the loop
+                // stays underneath as the bed and this puts the hit on top of it. cbt_melee_stone is
+                // the catalogue's "strike on a building or tower", which is exactly this action.
+                e.hammerT -= dt;
+                if (e.hammerT <= 0f) { e.hammerT = 0.55f; AudioManager.PlayId("cbt_melee_stone", 0.5f); }
+            }
             return;
         }
         e.hunterState=0;
