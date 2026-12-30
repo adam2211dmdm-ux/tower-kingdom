@@ -7103,40 +7103,38 @@ public class GameBootstrap : MonoBehaviour
         // win/loss cup ladder (+24..40 / -16..-6) and the flat +120/+30 coins are gone with it, so
         // there is one source for every number on this screen. The campaign unlock and the level-up
         // popup are not rewards and stay where they were.
-        int tierCups=TKChest.Cups, tierCoins=TKChest.Coins;
+        // This screen credits NOTHING (Kesho, relayed by main 2026-12-30 12:30 EET: the chest opens on
+        // the main screen, the lid opens, there is light, and the gold and the pieces come out of it
+        // and are added to the account there). The reveal is the only place the chest pays. This
+        // screen says which chest is waiting. It credited the same stored numbers as the reveal until
+        // 2026-12-30, which paid every chest twice - a wood chest paid 16 cups and 240 coins.
+        string waitingLine=Loc.T("res.chest_waiting",Loc.T("chest.t_"+TKChest.TierAt(chestIdx)));
         if(winner==0){
             UiFactory.SetText(title,Loc.T("res.win"));
             title.color=UiFactory.Gold;
-            int oldCoins=coins;
-            trophies+=tierCups; coins+=tierCoins;
             if(campaignStage>=0){
                 int unlocked=PlayerPrefs.GetInt("campaignUnlocked",0);
                 if(campaignStage>=unlocked){ PlayerPrefs.SetInt("campaignUnlocked",campaignStage+1); PlayerPrefs.Save(); }
-                coins+=100+campaignStage*50; campaignStage=-1;
+                coins+=100+campaignStage*50; campaignStage=-1;   // the campaign unlock is its own reward and still pays here
             }
-            UiFactory.SetText(cups,Loc.T("res.cups",tierCups));
-            UiFactory.SetText(reward,Loc.T("res.flat_reward",coins-oldCoins));
+            UiFactory.SetText(cups,"");
+            UiFactory.SetText(reward,waitingLine);
             AudioManager.PlayId("fb_win");
         } else if(winner==1){
             UiFactory.SetText(title,Loc.T("res.lose"));
             title.color=new Color(1f,0.5f,0.5f);
-            int oldCoins=coins;
-            trophies+=tierCups; coins+=tierCoins;
-            UiFactory.SetText(cups,Loc.T("res.cups",tierCups));
-            UiFactory.SetText(reward,Loc.T("res.flat_reward",coins-oldCoins));
+            UiFactory.SetText(cups,"");
+            UiFactory.SetText(reward,waitingLine);
             AudioManager.PlayId("fb_lose");
         } else {
             UiFactory.SetText(title,Loc.T("res.draw"));
             title.color=Color.white;
-            int oldCoins=coins;
-            trophies+=tierCups; coins+=tierCoins;
-            UiFactory.SetText(cups,Loc.T("res.cups",tierCups));
-            UiFactory.SetText(reward,Loc.T("res.flat_reward",coins-oldCoins));
+            UiFactory.SetText(cups,"");
+            UiFactory.SetText(reward,waitingLine);
         }
-        // What THIS screen credited, so a second credit is a number in the log instead of an
-        // argument (main, 2026-12-30 12:02 EET: instrument only - the chest is credited here and
-        // the home reveal credits the same stored numbers again, and that is reported, not fixed,
-        // until the owner says which screen pays).
+        // What THIS screen credited. Before the fix this printed the wallet moving; it now prints both
+        // numbers equal, and the reveal's own wallet line carries the whole payment - the two lines
+        // side by side are the before-and-after on the record (main, 2026-12-30 12:30 EET).
         Debug.Log("[TKCHEST] result credit cups "+walletCups0+"->"+trophies+" coins "+walletCoins0+"->"+
                   coins+" chestIndex="+chestIdx+" queued="+TKChest.Count);
         // the stored chest, not a recomputed one: the number on this line is the number the reveal

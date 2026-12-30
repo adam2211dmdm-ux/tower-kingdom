@@ -1959,6 +1959,8 @@ Add("bn.bldg_attacked","مبنى تحت الهجوم","A building is under attac
         Add("res.flat_reward","+{0} ذهب","+{0} gold");
         Add("res.chest","صندوق {4}: {0} كأس، {1} ذهب، {2} جوهرة، {3} قطعة","{4} chest: {0} cups, {1} gold, {2} gems, {3} pieces");
         Add("res.cups","+{0} كأس","+{0} cups");
+        // the result screen credits nothing now: the chest pays once, when it opens on the main screen
+        Add("res.chest_waiting","صندوق {0} في انتظارك — هيتفتح في الشاشة الرئيسية","{0} chest waiting — it opens on the main screen");
         Add("chest.title","صندوق {0}","{0} chest");
         Add("chest.t_wood","خشبي","Wooden");
         Add("chest.t_silver","فضي","Silver");

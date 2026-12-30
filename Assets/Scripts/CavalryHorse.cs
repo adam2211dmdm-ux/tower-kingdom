@@ -296,7 +296,7 @@ public class CavalryHorse : MonoBehaviour
     // 52 degree field of view, a 2.14 m horse spans 2.194/distance of the frame height: 14.0% at
     // 15.7 m, 6.3% at 34.8 m, 3.2% at 67.9 m. The swap fires at 6%, the midpoint of the zoom range,
     // so the player gets LOD0 when pinched in and LOD2 at or near the default framing.
-    const float HorseLodSwap = 0.06f;   // main, 2026-12-30 14:02 EET
+    const float HorseLodSwap = 0.06f;   // confirmed by main, 2026-12-30 14:03 EET - not a placeholder
     static string CleanName(string n)
     {
         if (string.IsNullOrEmpty(n)) return n;
@@ -337,7 +337,7 @@ public class CavalryHorse : MonoBehaviour
         Destroy(tmp);
         Debug.Log("[TKHORSE] LOD meshes: " + matched + " of " + own.Length +
                   " skinned renderers have a far mesh; swap at " + (HorseLodSwap * 100f).ToString("0") +
-                  "% of screen height (PLACEHOLDER until main confirms)");
+                  "% of screen height (confirmed by main 2026-12-30 14:03 EET)");
     }
     // What the horse is drawing right now, and why - the line the proof quotes.
     public string LodLine()
