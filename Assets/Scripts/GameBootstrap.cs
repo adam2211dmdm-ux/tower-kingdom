@@ -3643,14 +3643,12 @@ public class GameBootstrap : MonoBehaviour
             // and inside the 104 bar.
             UiFactory.Label(item,labels[i],32,isActive?C_Gold:C_Text,new Vector2(.5f,1),new Vector2(0,-73),
                 new Vector2(400,62),TextAnchor.MiddleCenter,true);
-            if(keys[i]=="events"){
-                // no new art: the existing circle sprite, gold, 12x12, inset in the tab's top corner.
-                var dotRt=UiFactory.Rect(item,"EventsDot",new Vector2(1,1),new Vector2(-16f,-16f),new Vector2(12f,12f));
-                var dotImg=dotRt.gameObject.AddComponent<Image>();
-                dotImg.sprite=UiFactory.CircleSprite(); dotImg.color=C_Gold; dotImg.raycastTarget=false;
-                dotRt.gameObject.SetActive(AnyEventClaimable());
-                eventsDots.Add(dotRt.gameObject);
-            }
+            // The gold dot on the Events tab is gone (Kesho via main, 2026-12-30 15:13 EET: an
+            // unlabelled dot past the last tab reads as a mistake, and the approved nav is five
+            // items with an icon and a label each). It said "an event is claimable" with no number,
+            // no icon and no label, and sat in the corner of the last tab where it looked like a
+            // sixth, broken item. Nothing else depended on it: eventsDots stays empty, and the
+            // events screen itself is unchanged.
             // separator 1.5 wide at each boundary, y 846 to 914
             if(i<4){
                 float sx=Loc.Rtl ? x0 : x0+409.6f;
@@ -3725,28 +3723,31 @@ public class GameBootstrap : MonoBehaviour
         camp.gameObject.name="CampaignButton";
         // 7, 9, 10 are display only in this spec: its hit-area list gives a tap to Play, Campaign,
         // Change faction, the nav items and Pick, and to nothing else on this screen
-        arenaText=UiFactory.Label(root.transform,"",22,C_TextDim,new Vector2(0,1),TL(100,630,504,40),new Vector2(504,40),TextAnchor.MiddleLeft,true);
+        // The five small links are ONE tier (Kesho via main, 2026-12-30 15:13 EET: three type sizes
+        // in five items with uneven gaps read as five differently-styled things, not a tier). One
+        // size, one colour, and a 40 px rhythm: 630 / 670 / 710 / 750 / 790.
+        arenaText=UiFactory.Label(root.transform,"",20,C_TextDim,new Vector2(0,1),TL(100,630,504,40),new Vector2(504,40),TextAnchor.MiddleLeft,true);
         UiFactory.SetText(arenaText,Loc.T("home.chip"));
-        var chg=UiFactory.Rect(root.transform,"ChangeFaction",new Vector2(0,1),TL(84,670,536,58),new Vector2(536,58));
+        var chg=UiFactory.Rect(root.transform,"ChangeFaction",new Vector2(0,1),TL(84,670,536,40),new Vector2(536,40));
         changeFactionRt=chg;   // no number moves here; RefreshFactionLock only shows or hides it
         RefreshFactionLock();  // and hide it now, so a relaunch never shows it for a frame
         var chgImg=chg.gameObject.AddComponent<Image>(); chgImg.color=new Color(0,0,0,0); chgImg.raycastTarget=true;
         var chgBtn=chg.gameObject.AddComponent<Button>(); chgBtn.targetGraphic=chgImg;
         chgBtn.onClick.AddListener(()=>{ AudioManager.PlayId("ui_tab"); ShowScreen("civ"); });
-        var chgText=UiFactory.Label(chg,"",26,C_Gold,new Vector2(0,.5f),new Vector2(16f+260f,0),new Vector2(520,40),TextAnchor.MiddleLeft,true);
+        var chgText=UiFactory.Label(chg,"",20,C_TextDim,new Vector2(0,.5f),new Vector2(16f+260f,0),new Vector2(520,40),TextAnchor.MiddleLeft,true);
         UiFactory.SetText(chgText,Loc.T("home.change_civ"));
         // v3.9 Muse: these two were display only and that was a regression, not a simplification -
         // a player could cycle the arena and the 3-minute mode before. The hit area is on the line
         // itself, not a new control behind it, and the line looks exactly as it did.
         TappableLine(arenaText,()=>CycleArena());
-        modeText=UiFactory.Label(root.transform,"",20,C_TextDim,new Vector2(0,1),TL(100,728,504,40),new Vector2(504,40),TextAnchor.MiddleLeft,true);
+        modeText=UiFactory.Label(root.transform,"",20,C_TextDim,new Vector2(0,1),TL(100,710,504,40),new Vector2(504,40),TextAnchor.MiddleLeft,true);
         UiFactory.SetText(modeText,Loc.T("civ.mode_long"));
         TappableLine(modeText,()=>{
             int v=PlayerPrefs.GetInt("shortMode",0)==1?0:1;
             PlayerPrefs.SetInt("shortMode",v); PlayerPrefs.Save();
             AudioManager.PlayId("ui_tab"); RefreshCivUi();
         });
-        howText1=UiFactory.Label(root.transform,"",20,C_TextDim,new Vector2(0,1),TL(100,768,504,30),new Vector2(504,30),TextAnchor.MiddleLeft,true);
+        howText1=UiFactory.Label(root.transform,"",20,C_TextDim,new Vector2(0,1),TL(100,750,504,40),new Vector2(504,40),TextAnchor.MiddleLeft,true);
         UiFactory.SetText(howText1,Loc.T(Arenas[arenaIndex].nameAr));
         // v3.9 Muse: in the installed build the arena's NAME was the control and the arena's
         // number was display only. The spec had it the other way round. Both lines now cycle the
@@ -3757,7 +3758,7 @@ public class GameBootstrap : MonoBehaviour
         // Instinct 188895: CC BY sounds need their credit on a credits screen.
         // A small tappable line under the home column, same pattern as the
         // arena/mode lines above; placement is Instinct's to redesign.
-        var creditsLine=UiFactory.Label(root.transform,"",20,C_TextDim,new Vector2(0,1),TL(100,800,504,24),new Vector2(504,24),TextAnchor.MiddleLeft,true);
+        var creditsLine=UiFactory.Label(root.transform,"",20,C_TextDim,new Vector2(0,1),TL(100,790,504,40),new Vector2(504,40),TextAnchor.MiddleLeft,true);
         UiFactory.SetText(creditsLine,Loc.T("credits.title"));
         TappableLine(creditsLine,()=>{ AudioManager.PlayId("ui_tab"); ShowScreen("credits"); });
         BottomNav(root.transform,"home");
@@ -4269,7 +4270,12 @@ public class GameBootstrap : MonoBehaviour
             // at 388. Centred at 344 it fills that strip exactly and touches nothing.
             var nm=UiFactory.Label(card,"",50,C_Text,new Vector2(.5f,1),new Vector2(0,344),new Vector2(720,60),TextAnchor.MiddleCenter,true);
             UiFactory.SetText(nm,titleAr);
-            var ro=UiFactory.Label(card,"",20,C_Body,new Vector2(.5f,1),new Vector2(0,443),new Vector2(708,110),TextAnchor.UpperCenter,true);
+            // Both cards use this same box, so the inset is equal by construction. It was 708 wide in
+            // an 836 card, and the longer Arabic dark string filled it right up to the edge while the
+            // light one had room to spare - the panels measured differently although the numbers were
+            // the same (Kesho via main, 2026-12-30 15:13 EET). 660 leaves 88 px at full resolution on
+            // both, and the label's own fit keeps the text inside it.
+            var ro=UiFactory.Label(card,"",20,C_Body,new Vector2(.5f,1),new Vector2(0,443),new Vector2(660,110),TextAnchor.UpperCenter,true);
             UiFactory.SetText(ro,roster);
             Tier(card,civ==0?"Pick_light":"Pick_dark",244f,508f,300f,68f,1,Loc.T("civ.pick"),null,()=>SelectCiv(civ));
         }
