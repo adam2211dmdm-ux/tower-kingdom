@@ -801,20 +801,43 @@ public class BattleManager : MonoBehaviour
         e.uanim=UnitAnimator.Attach(e);
     }
     // Doc arms v2 (Kesho approved, 2026-12-29): the arm rig is its own file with no body in it, and
-    // one mount bone - mixamorig:DocMount on the back. It is parented to that bone so it moves with
-    // the character, and the body is tinted away from the swordsman's colour so the two read as two
-    // units. A body without the bone is said out loud rather than shipped with the arms at its feet.
+    // the arms are hung on the body's back so they move with the character, and the body is tinted
+    // away from the swordsman's colour so the two read as two units.
+    // The mount (main, 2026-12-30 07:26 EET): the arms file carries its OWN root bone
+    // mixamorig:DocMount, and no Mixamo body has a bone by that name, so the old search inside the
+    // body could only ever fail - it searched from the mesh node as well, and every Mixamo body's
+    // mesh is called Fluid with the bones beside it, not under it. The arms are now hung on the
+    // body's spine, found from the Animator (a humanoid avatar knows its own bones) or by name on
+    // the model instance, never by looking for DocMount in the body.
     public void AttachDocArms(GameObject body,int team)
     {
         if(body==null) return;
         var arms=Resources.Load<GameObject>("Models/da_v2/doc_arms_LOD0");
         if(arms==null){ Debug.LogError("[TKOCTO] Models/da_v2/doc_arms_LOD0 is not in the build - the octopus has no arms"); return; }
+        // the entity transform holds the whole model instance: the mesh root and its armature can
+        // be siblings inside the FBX, so the search starts one level up, not at the mesh node
+        Transform host=body.transform.parent!=null?body.transform.parent:body.transform;
         Transform mount=null;
-        foreach(var t in body.GetComponentsInChildren<Transform>(true)){
-            if(t==null) continue;
-            if(t.name.ToLowerInvariant().Contains("docmount")){ mount=t; break; }
+        foreach(var a in host.GetComponentsInChildren<Animator>(true)){
+            if(a==null||!a.isHuman) continue;
+            mount=a.GetBoneTransform(HumanBodyBones.Chest);
+            if(mount==null) mount=a.GetBoneTransform(HumanBodyBones.Spine);
+            if(mount!=null) break;
         }
-        if(mount==null){ Debug.LogError("[TKOCTO] "+body.name+" has no mixamorig:DocMount bone - the arms are not mounted"); return; }
+        if(mount==null){
+            string[] prefer={"spine2","spine1","spine","chest"};
+            for(int pi=0;pi<prefer.Length&&mount==null;pi++){
+                foreach(var t in host.GetComponentsInChildren<Transform>(true)){
+                    if(t==null) continue;
+                    string n=t.name.ToLowerInvariant().Replace("mixamorig:","");
+                    if(n.StartsWith(prefer[pi])){ mount=t; break; }
+                }
+            }
+        }
+        if(mount==null){
+            Debug.LogError("[TKOCTO] "+body.name+" has no spine bone in its model instance - the arms are not mounted");
+            return;
+        }
         var go=Object.Instantiate(arms,mount,false);
         go.transform.localPosition=Vector3.zero;
         go.transform.localRotation=Quaternion.identity;
