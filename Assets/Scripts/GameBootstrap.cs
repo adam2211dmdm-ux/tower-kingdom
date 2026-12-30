@@ -2724,6 +2724,12 @@ public class GameBootstrap : MonoBehaviour
         go.transform.SetParent(world,false);
         go.transform.position=pos;
         GameObject model;
+        // How much the loaded model had to be resized away from what BuildingScale's constant
+        // asked for. 1 means the constant was right and nothing about this building moved. The
+        // footprint rect and the place radius are multiplied by it below, so a model that lands
+        // at a different size takes its collision shape with it instead of leaving a rect sized
+        // for a building that is no longer there.
+        float sizeFix=1f;
         if(kind=="centralcastle"){
             // 188284(c): the existing castle model, neutral civ =
             // the local player's civ look (flagged; no team colour).
@@ -2768,6 +2774,39 @@ public class GameBootstrap : MonoBehaviour
             // back. Models that are authored that way carry a yaw offset here; it is a visual
             // turn of the mesh only - the entity's forward, footprint and pathing are untouched.
             model=Models.Spawn(modelName,go.transform,Vector3.zero,rot+Models.ModelYawOffset(kind),modelScale);
+            // Muse authors at real size (main, 2026-12-30 20:16 EET). BuildingScale divides a
+            // CONSTANT raw height into the target, so a model delivered at the size it was asked
+            // for would still be multiplied by 8/2.0005 and stand 32 m tall - a wrong size that
+            // reads as the artist's fault. So the constant is only the starting guess: the model
+            // that actually loaded is measured, and its own height decides the scale.
+            // The constant still wins whenever the two agree, which is why nothing already in the
+            // tree changes size: the guard band below is 15%, and a re-measure that lands inside
+            // it is ignored. It is a band, not a fudge - the shipped buildings are sized the way
+            // Kesho approved them, and a measurement disagreeing by a hand's width is not a
+            // reason to move a building he has already signed off.
+            if(model!=null && kind!="king" && kind!="centralcastle"){
+                float raw=MeasuredRawHeight(model,modelScale);
+                float target=BuildingTargetHeight(kind);
+                float constant=BuildingRawHeight(kind,bciv);
+                if(raw>0.001f && target>0.001f && constant>0.001f){
+                    float measuredScale=target/raw;
+                    float ratio=measuredScale/Mathf.Max(0.0001f,modelScale);
+                    if(ratio>1.15f || ratio<0.87f){
+                        model.transform.localScale=Vector3.one*measuredScale;
+                        sizeFix=ratio;
+                        Debug.Log("[TKSCALE] kind="+kind+" civ="+bciv+" constant="+constant.ToString("F3")+
+                                  " measured="+raw.ToString("F3")+" scale "+modelScale.ToString("F3")+" -> "+
+                                  measuredScale.ToString("F3")+" rect x"+ratio.ToString("F3")+" (measured wins)");
+                    } else {
+                        Debug.Log("[TKSCALE] kind="+kind+" civ="+bciv+" constant="+constant.ToString("F3")+
+                                  " measured="+raw.ToString("F3")+" scale kept="+modelScale.ToString("F3")+" (constant wins)");
+                    }
+                } else {
+                    // bounds unreadable: the constant decides exactly as it always has
+                    Debug.Log("[TKSCALE] kind="+kind+" civ="+bciv+" constant="+constant.ToString("F3")+
+                              " measured=0 scale kept="+modelScale.ToString("F3")+" (no bounds, constant wins)");
+                }
+            }
             // Kesho, 2026-12-29: the cookhouse drew the forge's prefab. Nothing in the mapping
             // said so, so the run now prints what each building actually loaded: the name the
             // code asked for, the object that came back, and the first materials on it.
@@ -2853,12 +2892,17 @@ public class GameBootstrap : MonoBehaviour
         // wall carries its oriented 10.025x1.6 rect (swapped when the
         // piece stands along Z) and radius 0.8 = its depth half.
         Vector2 half=BuildingHalfExtents(kind,e.civ);
+        // a model that landed at a different size carries its rect with it: the constant was
+        // measured off the OLD model, and a rect that outlives its building is wrong pathing and
+        // wrong placement spacing, not a cosmetic gap (main, 2026-12-30 20:16 EET). sizeFix is 1
+        // for every building in the tree today, so this line changes nothing that exists.
+        if(!Mathf.Approximately(sizeFix,1f)) half*=sizeFix;
         // wall drag (Instinct 186539): a piece dragged along Z stands
         // rotated 90 deg, so its axis-aligned rect swaps half-extents.
         float rotNorm=((rot%180f)+180f)%180f;
         if(kind=="wall"&&rotNorm>45f&&rotNorm<135f) half=new Vector2(half.y,half.x);
         e.footprintHalfX=half.x; e.footprintHalfZ=half.y;
-        e.radius=kind=="king"?15f:PlaceRadius(kind,e.civ);
+        e.radius=kind=="king"?15f:PlaceRadius(kind,e.civ)*(Mathf.Approximately(sizeFix,1f)?1f:sizeFix);
         if(kind=="king"&&owner>=0&&bm.IsTenBase){ // shrunk castle: footprint/radius follow the model
             e.footprintHalfX=BattleManager.TenBaseCastleHalfX;
             e.footprintHalfZ=BattleManager.TenBaseCastleHalfZ;
@@ -7352,6 +7396,24 @@ public class GameBootstrap : MonoBehaviour
         float raw=BuildingRawHeight(kind,civ);
         if(raw<=0f) return 1.9f;    // unmeasured kind: old flat default
         return BuildingTargetHeight(kind)/raw;
+    }
+    // The authored height of the model that is actually loaded, in metres, with the spawn scale
+    // divided back out. 0 means nothing could be read, and every caller treats 0 as "no opinion":
+    // the BuildingRawHeight constant then decides, which is exactly what the game did before this
+    // existed. Renderer bounds are world-space, so a model that was turned upright by Spawn is
+    // measured after the turn, which is the height the player sees.
+    public static float MeasuredRawHeight(GameObject model,float spawnedAt)
+    {
+        if(model==null) return 0f;
+        var rs=model.GetComponentsInChildren<Renderer>(true);
+        if(rs==null||rs.Length==0) return 0f;
+        bool has=false; Bounds b=new Bounds(model.transform.position,Vector3.one);
+        foreach(var r in rs){
+            if(r==null) continue;
+            if(!has){ b=r.bounds; has=true; } else b.Encapsulate(r.bounds);
+        }
+        if(!has) return 0f;
+        return b.size.y/Mathf.Max(0.0001f,spawnedAt);
     }
     // Measured footprint half-extents (m) at final scale, from the same
     // Renderer.bounds: largest extent from the entity centre on each
