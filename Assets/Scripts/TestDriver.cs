@@ -608,7 +608,13 @@ public class TestDriver : MonoBehaviour
                 // capture for exactly that reason. A renderer is a suspect when neither the instance
                 // nor the shared material carries a map.
                 var mm = r.material != null ? r.material : r.sharedMaterial;
-                bool texNull = mm == null || mm.mainTexture == null;
+                // No texture alone is not a defect: the deer is 0.875/0.68/0.41 with no map and reads
+                // correctly. What makes a body WHITE is no map AND a near-white colour on every
+                // channel - run 52757635812 flagged all 18 units for the first half of that test and
+                // the two white figures are the builder (0.788/0.813/0.850) and the cook
+                // (0.850/0.780/0.780), both of which the old 0.85 bar just missed.
+                bool texNull = mm != null && mm.mainTexture == null && mm.color.r > 0.75f
+                               && mm.color.g > 0.75f && mm.color.b > 0.75f;
                 if (!texNull) continue;
                 noTex++;
                 if (firstBad.Length == 0) {
@@ -657,7 +663,7 @@ public class TestDriver : MonoBehaviour
             }
         }
         Debug.Log("[TKUNITMAT] " + where + " units=" + units + " suspect=" + suspect +
-                  " (a suspect now means at least one renderer with no main texture)");
+                  " (a suspect now means a near-white renderer with no main texture)");
     }
     // The pink blob beside the crystal rock (main, 2026-12-30 13:22 EET). PropAudit could not name
     // it: its "nearest" list was filled with screen-space UI (FxLayer, InfoLabelBg at 0.0 m) and its
