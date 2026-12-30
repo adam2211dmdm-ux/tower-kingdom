@@ -7291,15 +7291,23 @@ Capture("05-battle-mid");
                 int projParts = proj != null ? proj.PartCount : 0;
                 int projMissing = proj != null ? proj.MissingTexture : -1;
                 Vector3 pStart = wzBase + new Vector3(-3f, 1.3f, 0f);
+                Vector3 pPos = pStart;
                 float travelled = 0f;
                 if (proj != null) {
+                    // The instance's own lifetime can end in the middle of this loop, and reading
+                    // .transform on a destroyed object throws NullReferenceException (run
+                    // 52727221519, 2026-12-30: the walk died here, so the summary line and every
+                    // check after it never ran). Track the position in a local and stop touching the
+                    // instance the moment it is gone.
                     for (int pf = 0; pf < 12; pf++) {
-                        proj.transform.position += new Vector3(0.35f, 0f, 0f);
+                        if (proj == null) break;
+                        pPos += new Vector3(0.35f, 0f, 0f);
+                        proj.transform.position = pPos;
                         yield return new WaitForSeconds(0.04f);
                     }
-                    travelled = Vector3.Distance(pStart, proj.transform.position);
-                    game.camOverridePos = proj.transform.position + new Vector3(-1.4f, 1.1f, -2.8f);
-                    game.camOverrideLook = proj.transform.position;
+                    travelled = Vector3.Distance(pStart, pPos);
+                    game.camOverridePos = pPos + new Vector3(-1.4f, 1.1f, -2.8f);
+                    game.camOverrideLook = pPos;
                     yield return new WaitForSeconds(0.10f);
                 }
                 Capture("45-wizard-projectile");
@@ -7321,7 +7329,10 @@ Capture("05-battle-mid");
                 float spread = 0f;
                 if (imp != null) {
                     yield return new WaitForSeconds(0.14f);          // ~f8, the shards at full reach
-                    foreach (var it in imp.GetComponentsInChildren<Transform>(true))
+                    // same guard as the projectile: 0.14 s of waiting is long enough for the effect to
+                    // be gone, and a destroyed instance throws on GetComponentsInChildren
+                    if (imp != null)
+                        foreach (var it in imp.GetComponentsInChildren<Transform>(true))
                         if (it.name.StartsWith("Anim_") && it.name.Contains("Shard"))
                             spread = Mathf.Max(spread, Vector3.Distance(it.localPosition, Vector3.zero));
                     game.camOverridePos = new Vector3(wzBase.x + 3.2f, wgy + 2.6f, wzBase.z - 4.0f);
