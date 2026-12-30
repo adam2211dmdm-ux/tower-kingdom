@@ -5395,12 +5395,25 @@ public class GameBootstrap : MonoBehaviour
             var costPill=UiFactory.RoundedPanel(bb.transform,"CostPill",new Vector2(.5f,.5f),new Vector2(0,-66),
                 new Vector2(132,44),12,UiFactory.FlatCardFillDeep,UiFactory.FlatGoldRim,1.5f);
             costPill.GetComponent<Image>().raycastTarget=false;
-            var costIcon=UiFactory.ResourceIconImg(bb.transform,"gold",new Vector2(.5f,.5f),
-                new Vector2(Loc.Rtl?40f:-40f,-66),30f);
-            costIcon.gameObject.name="BuildCostIcon_"+kind;
-            var costLbl=UiFactory.Label(bb.transform,BattleManager.BuildCost(effKind).ToString(),25,UiFactory.Gold,
-                new Vector2(.5f,.5f),new Vector2(Loc.Rtl?-18f:18f,-66),new Vector2(84,42));
-            costLbl.gameObject.name="BuildCost_"+kind;
+            // every resource this building costs, gold first (main, 2026-12-30 20:54 EET). Only the
+            // non-zero ones are built, so a building that costs elixir alone still reads as the one
+            // gold pill it always did. LayoutBuildPrice sizes the row to the card, at build and at
+            // every refresh, so the two can never disagree.
+            var priceRes=new System.Collections.Generic.List<string>{"gold"};
+            var priceVal=new System.Collections.Generic.List<int>{BattleManager.BuildCost(effKind)};
+            int pWood=BattleManager.BuildWoodCost(effKind), pIron=BattleManager.BuildIronCost(effKind);
+            if(pWood>0){ priceRes.Add("wood"); priceVal.Add(pWood); }
+            if(pIron>0){ priceRes.Add("iron"); priceVal.Add(pIron); }
+            for(int g=0;g<priceRes.Count;g++){
+                string suf=g==0?"":"_"+priceRes[g];
+                var pico=UiFactory.ResourceIconImg(bb.transform,priceRes[g],new Vector2(.5f,.5f),
+                    new Vector2(Loc.Rtl?40f:-40f,-66),30f);
+                pico.gameObject.name="BuildCostIcon_"+kind+suf;
+                var plbl=UiFactory.Label(bb.transform,priceVal[g].ToString(),25,UiFactory.Gold,
+                    new Vector2(.5f,.5f),new Vector2(Loc.Rtl?-18f:18f,-66),new Vector2(84,42));
+                plbl.gameObject.name="BuildCost_"+kind+suf;
+            }
+            LayoutBuildPrice(bb.transform,kind,effKind,196f);
             buildCards.Add(new System.Tuple<string,string,GameObject>(kind,cat,bb.gameObject));
         }
         // Adam 189085 panel-close audit: the build catalogue sheet had
@@ -8727,19 +8740,11 @@ public class GameBootstrap : MonoBehaviour
                         nt.fontSize=fs;
                         while(fs>15&&nt.preferredWidth>cardW){ fs--; nt.fontSize=fs; } } }
                 else if(ch.name=="CostPill"){
-                    float pw=Mathf.Min(132f,cardW-14f);
-                    crt.sizeDelta=new Vector2(pw,44);
-                    var fill=ch.Find("CostPill_Fill");
-                    if(fill!=null) fill.GetComponent<RectTransform>().sizeDelta=new Vector2(pw-3,41);
-                }
-                else if(ch.name.StartsWith("BuildCostIcon_")){
-                    float pw=Mathf.Min(132f,cardW-14f);
-                    crt.anchoredPosition=new Vector2((Loc.Rtl?1f:-1f)*(pw/2f-26f),-66);
-                }
-                else if(ch.name.StartsWith("BuildCost_")){
-                    float pw=Mathf.Min(132f,cardW-14f);
-                    crt.anchoredPosition=new Vector2((Loc.Rtl?-1f:1f)*(pw/2f-48f),-66);
-                    crt.sizeDelta=new Vector2(pw-52f,42);
+                    // one call lays out the whole price row for this card - pill, every group's
+                    // icon and number - so a card with three resources and a card with one are
+                    // placed by the same arithmetic (main, 2026-12-30 20:54 EET)
+                    string pk=c.Item1; string peff=pk=="wallgate"?"wall":pk;
+                    LayoutBuildPrice(ch.parent,pk,peff,cardW);
                 }
             }
         }
@@ -8753,7 +8758,59 @@ public class GameBootstrap : MonoBehaviour
             if(lbl!=null) lbl.GetComponent<Text>().color=sel?UiFactory.FlatOnPaleGold:Color.white;
         }
     }
+    // The price row on a build card: gold first and shaped exactly as it always was, then wood and
+    // iron only when the building costs them. The row shrinks its groups to fit the card rather
+    // than clipping - a card that hides a cost is worse than a card with small numbers.
+    void LayoutBuildPrice(Transform card,string kind,string effKind,float cardW)
+    {
+        int cGold=BattleManager.BuildCost(effKind);
+        int cWood=BattleManager.BuildWoodCost(effKind);
+        int cIron=BattleManager.BuildIronCost(effKind);
+        var res=new System.Collections.Generic.List<string>{"gold"};
+        var val=new System.Collections.Generic.List<int>{cGold};
+        if(cWood>0){ res.Add("wood"); val.Add(cWood); }
+        if(cIron>0){ res.Add("iron"); val.Add(cIron); }
+        int n=res.Count;
+        float pw = n<=1 ? Mathf.Min(132f,cardW-14f) : Mathf.Min(cardW-8f,24f+n*54f);
+        var pill=card.Find("CostPill");
+        if(pill!=null){
+            pill.GetComponent<RectTransform>().sizeDelta=new Vector2(pw,44);
+            var fill=pill.Find("CostPill_Fill");
+            if(fill!=null) fill.GetComponent<RectTransform>().sizeDelta=new Vector2(pw-3,41);
+        }
+        float gw=(pw-6f)/n;
+        for(int i=0;i<n;i++){
+            float cxL=-pw/2f+3f+gw*(i+0.5f);
+            float cx=Loc.Rtl?-cxL:cxL;
+            float ix,lx;
+            if(n<=1){ // the familiar single-pill reading, untouched
+                ix=(Loc.Rtl?1f:-1f)*(pw/2f-26f);
+                lx=(Loc.Rtl?-1f:1f)*(pw/2f-48f);
+            } else {
+                // 26 px icon and a 32 px number box per group, so no group's icon can reach into
+                // the number beside it: for three groups on a 196 card the widest label ends at
+                // 92 against a pill edge of 93
+                ix=Loc.Rtl?cx+15f:cx-15f;
+                lx=Loc.Rtl?cx-16f:cx+16f;
+            }
+            string suf=i==0?"":"_"+res[i];
+            var ico=card.Find("BuildCostIcon_"+kind+suf);
+            if(ico!=null){
+                var irt=ico.GetComponent<RectTransform>();
+                irt.anchoredPosition=new Vector2(ix,-66);
+                if(n>1) irt.sizeDelta=new Vector2(26,26);
+            }
+            var lbl=card.Find("BuildCost_"+kind+suf);
+            if(lbl!=null){
+                var lrt=lbl.GetComponent<RectTransform>();
+                lrt.anchoredPosition=new Vector2(lx,-66);
+                lrt.sizeDelta=new Vector2(n<=1?pw-52f:gw-28f,42);
+            }
+        }
+    }
     public string BuildCategory{ get{ return buildCategory; } }
+    // the built cards, for the proof that every one shows every resource it costs
+    public System.Collections.Generic.List<System.Tuple<string,string,GameObject>> BuildCardsForTest{ get{ return buildCards; } }
     public int PlusSlotCount{ get{ int n=0;
         foreach(var g in cardGos) if(g!=null&&g.name.StartsWith("PlusSlot_")) n++; return n; } }
     float hudT;

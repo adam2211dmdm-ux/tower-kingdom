@@ -7183,6 +7183,31 @@ Capture("05-battle-mid");
         Tap("BuildMenuButton");
         yield return new WaitForSeconds(0.6f);
         Capture("05g-build-menu");
+        // the price row carries every resource the building costs (main, 2026-12-30 20:54 EET):
+        // gold always, wood and iron only when non-zero, every group inside the card. Counted from
+        // the table, not from the card, so a card that hides a cost fails here.
+        {
+            int cards=0, bad=0;
+            string detail="";
+            foreach(var bc in game.BuildCardsForTest){
+                string k=bc.Item1; string eff=k=="wallgate"?"wall":k;
+                int want=1+(BattleManager.BuildWoodCost(eff)>0?1:0)+(BattleManager.BuildIronCost(eff)>0?1:0);
+                int got=0; float maxRight=0f;
+                var go=bc.Item3;
+                foreach(Transform ch in go.transform){
+                    if(ch.name.StartsWith("BuildCostIcon_")) continue;
+                    if(!ch.name.StartsWith("BuildCost_")) continue;
+                    got++;
+                    var rt=ch.GetComponent<RectTransform>();
+                    maxRight=Mathf.Max(maxRight,rt.anchoredPosition.x+rt.sizeDelta.x/2f);
+                }
+                float half=go.GetComponent<RectTransform>().sizeDelta.x/2f;
+                cards++;
+                if(got!=want||maxRight>half){ bad++; detail+=" "+k+"(got="+got+" want="+want+" right="+maxRight.ToString("F0")+" half="+half.ToString("F0")+")"; }
+            }
+            Check("price row: every card shows every resource it costs ("+cards+" cards)"+(bad>0?detail:""), cards>0&&bad==0);
+            Capture("05g2-build-price-row");
+        }
         Check("build category tabs above cards",
             GameObject.Find("BuildTab_soldiers")!=null&&GameObject.Find("BuildTab_defense")!=null
             &&GameObject.Find("BuildTab_economy")!=null&&GameObject.Find("BuildTab_magic")!=null
