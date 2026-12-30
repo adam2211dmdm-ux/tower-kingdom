@@ -592,6 +592,11 @@ public class TestDriver : MonoBehaviour
     // main texture on ANY renderer is now a suspect, and the three bodies that matter print every
     // renderer by name.
     static bool bodyDumped;
+    // One dump per capture name. A field, not a local: the first version put this declaration
+    // inside UnitMaterialAudit and the build died on CS0106 (static readonly is not valid for a
+    // local), which is the whole reason run 52781379281 never compiled.
+    static readonly System.Collections.Generic.HashSet<string> bodiesDumpedAt =
+        new System.Collections.Generic.HashSet<string>();
     void UnitMaterialAudit(string where)
     {
         int units = 0, suspect = 0;
@@ -647,8 +652,6 @@ public class TestDriver : MonoBehaviour
     // Two flags now, not one: WHITE (no map and every channel near 1) is the builder/cook defect,
     // and VIOLET (no map and blue well above green) is the purple figure, which the white test can
     // never catch because its red and green are not near 1.
-    static readonly System.Collections.Generic.HashSet<string> bodiesDumpedAt =
-        new System.Collections.Generic.HashSet<string>();
     void DumpBodies(string where)
     {
         if (game == null || game.battle == null) return;
