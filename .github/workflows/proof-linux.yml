@@ -235,6 +235,18 @@ jobs:
             done
             wait "$pid" 2>/dev/null; rc=$?
             echo "player exit for $tag: $rc (marker $marker seen=$seen)"
+            # Every pass writes the SAME capture filenames into one folder, and the collector used to
+            # copy that folder once at the end - so a file captured in two passes kept only the LAST
+            # pass's frame. That is why 01-menu.png came back in English while 00-faction-select.png
+            # came back in Arabic: they were from different passes and nothing said so (main,
+            # 2026-12-30 15:13 EET). Each pass now gets its own folder, tagged, and the folder is
+            # cleared so the next pass cannot inherit a stale frame either.
+            for d in $(find build -maxdepth 3 -type d -name screenshots 2>/dev/null); do
+              mkdir -p "proof/caps-$tag"
+              cp -f "$d"/*.png "proof/caps-$tag/" 2>/dev/null || true
+              rm -f "$d"/*.png 2>/dev/null || true
+            done
+            echo "captures kept for $tag: $(ls proof/caps-$tag/*.png 2>/dev/null | wc -l)"
             if [ "$seen" -ne 1 ]; then
               echo "::error::pass '$tag' never printed '$marker' - nothing in that pass ran, see proof/$tag.log"
               PASS_FAILED=1
@@ -261,8 +273,17 @@ jobs:
         if: always()
         run: |
           mkdir -p proof/captures
-          # TestDriver writes to Application.dataPath/../../screenshots, which for a
-          # player at build/Linux/ is build/screenshots. Take every png under it.
+          # Each pass now keeps its own folder (proof/caps-<tag>), so a name captured twice is two
+          # files with the pass in the name instead of one file from whichever pass ran last.
+          for d in proof/caps-*; do
+            [ -d "$d" ] || continue
+            tag=$(basename "$d" | sed 's/^caps-//')
+            for f in "$d"/*.png; do
+              [ -f "$f" ] || continue
+              cp -f "$f" "proof/captures/$tag-$(basename "$f")"
+            done
+          done
+          # anything a pass wrote outside the tagged folders still gets picked up
           for d in $(find . -maxdepth 4 -type d -name screenshots); do
             cp -v "$d"/*.png proof/captures/ 2>/dev/null || true
           done
