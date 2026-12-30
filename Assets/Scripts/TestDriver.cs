@@ -5922,6 +5922,36 @@ Capture("05-battle-mid");
             foreach (var ag in auditGos) if (ag != null) Object.Destroy(ag);
             yield return new WaitForSeconds(0.3f);
         }
+        // ===== the three support roles on both sides, close (main, 2026-12-30 07:22 EET). The
+        // model is asked for the way the game asks for it - Models.UnitModel(kind, kingdom) - so a
+        // kingdom that has no body of its own is visible here as the same file with the other tint,
+        // which is exactly the thing Kesho's "no model repeats" rule has to change.
+        foreach (var roleKind in new string[]{ "worker", "medic", "spy" }) {
+            for (int rciv = 0; rciv < 2; rciv++) {
+                string rmodel = Models.UnitModel(roleKind, rciv);
+                var rgo = Models.Spawn(rmodel, game.transform, Vector3.zero, 0, 1f);
+                if (rgo == null) {
+                    Debug.Log("[TKROLE] " + roleKind + " kingdom" + rciv + " model=" + rmodel + " NOT SPAWNED");
+                    continue;
+                }
+                float rgx = -4.5f + (roleKind == "worker" ? 0f : roleKind == "medic" ? 4.5f : 9f);
+                float rgz = -40f + rciv * 3.2f;
+                float rgy = BattleManager.GroundHeightAt(rgx, rgz);
+                rgo.transform.position = new Vector3(rgx, rgy, rgz);
+                rgo.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+                var rrends = rgo.GetComponentsInChildren<Renderer>(true);
+                Debug.Log("[TKROLE] " + roleKind + " kingdom" + rciv + " model=" + rmodel
+                    + " renderers=" + rrends.Length + (rrends.Length == 0 ? " EMPTY" : " ok"));
+                game.camOverride = true;
+                game.camOverridePos = new Vector3(rgx + 0.9f, rgy + 1.55f, rgz - 3.1f);
+                game.camOverrideLook = new Vector3(rgx, rgy + 0.95f, rgz);
+                yield return new WaitForSeconds(0.35f);
+                Capture("33-" + roleKind + "-" + (rciv == 0 ? "light" : "dark"));
+                game.camOverride = false;
+                Object.Destroy(rgo);
+                yield return new WaitForSeconds(0.15f);
+            }
+        }
         // ===== building idle motion, measured and captured (Kesho via main, 2026-12-30 07:28 EET):
         // item 3 of the delivery list is "the buildings move, at least the forge and the sawmill".
         // The driver is name-driven (BuildingIdle), so this samples every Anim_* transform of the
