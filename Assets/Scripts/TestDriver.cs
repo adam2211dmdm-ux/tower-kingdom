@@ -3793,7 +3793,12 @@ public class TestDriver : MonoBehaviour
                     foreach(var dm in dr.sharedMaterials){
                         if(dm==null) continue;
                         string dn=dm.name;
-                        if(dn.StartsWith("Bone")||dn.StartsWith("ToothBone")||dn.StartsWith("HideMembrane")||dn.StartsWith("HideFacade"))
+                        // SkullBone is the same material under the name that can bind: the pack ships
+                        // skull_bone.png and TempTexture matches by normalised name, so "Bone" could
+                        // never carry a texture (main 2026-12-31 01:18 EET). Without this prefix the
+                        // check would stop seeing the tint at all and report a binding failure as a
+                        // wrong tint.
+                        if(dn.StartsWith("Bone")||dn.StartsWith("SkullBone")||dn.StartsWith("ToothBone")||dn.StartsWith("HideMembrane")||dn.StartsWith("HideFacade"))
                             dtint+=dn+"="+dm.color.r.ToString("F2")+"/"+dm.color.g.ToString("F2")+"/"+
                                    dm.color.b.ToString("F2")+" tex="+(dm.mainTexture!=null?dm.mainTexture.name:"NONE")+" | ";
                     }
