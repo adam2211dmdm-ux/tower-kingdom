@@ -996,7 +996,7 @@ public class GameBootstrap : MonoBehaviour
     public static void ScatterReset()
     {
         ScatterPlaced = ScatterWater = ScatterTerrain = ScatterBuild = ScatterPath = ScatterProp = 0;
-        ScatterTaken.Clear(); PathRects.Clear();
+        ScatterTaken.Clear();   // path segments are a fact about the map, drawn once, and survive a reset
     }
     public static void ScatterLog(string where)
     {
@@ -1050,6 +1050,7 @@ public class GameBootstrap : MonoBehaviour
     // front. Decals only: no collision, no overlap/passage change.
     public static int BasePathSegments;
     void BuildBasePaths(){
+        PathRects.Clear();
         BasePathSegments=0;
         var pathMat=PavingMat(new Color(0.66f,0.58f,0.44f),1.4f,1.4f,0.08f);
         foreach(float s in new[]{-1f,1f}){
@@ -1565,8 +1566,9 @@ public class GameBootstrap : MonoBehaviour
         }
         if(progress!=null) progress(0.78f);
         yield return null;
+        BuildBasePaths(); // inhabited-base paths (186439#3) - drawn before the scatter, so the
+                          // scatter can refuse a prop that would stand on one (main, 2026-12-30 10:54)
         BuildForest(theme);
-        BuildBasePaths(); // inhabited-base paths (186439#3)
 
         // structures both teams: a match starts with ONLY the castle
         // (Adam v2.4) — everything else the player/CPU builds themselves.
