@@ -275,6 +275,17 @@ def main():
             for ln, msg in local_modifiers(p):
                 print(f'{p}:{ln}: {msg}')
                 bad += 1
+    # the real compiler, when this box has one: it is the only check that catches a scope or
+    # modifier mistake (CS0103/CS0106) before a run pays for it
+    import subprocess
+    cc = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'compile_check.sh')
+    if os.path.exists(cc):
+        r = subprocess.run(['bash', cc], capture_output=True, text=True)
+        if r.returncode == 1:
+            print(r.stdout.strip())
+            bad += 1
+        elif r.returncode == 2:
+            print(f'compile check skipped: {r.stdout.strip()}')
     if bad:
         print(f'\n{bad} problem(s). See the list above: each one costs a whole run if it reaches CI.')
         return 1
