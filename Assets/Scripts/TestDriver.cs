@@ -547,6 +547,14 @@ public class TestDriver : MonoBehaviour
     // 10:54 EET). A picture cannot name an object, and a guess costs a window. These three print
     // names, materials, textures and positions for the objects in the frame that is about to be
     // taken, so the log and the image describe the same moment.
+    //
+    // Rewritten 2026-12-30 13:22 EET (main): the old audit looked at rs[0] only and called a unit
+    // white only when its colour was above 0.85 on every channel. That is why it printed suspect=0
+    // while the forge frame plainly held two white bodies - it tested the wrong property on the wrong
+    // renderer. A material with no main texture renders white whatever its colour is, so a null
+    // main texture on ANY renderer is now a suspect, and the three bodies that matter print every
+    // renderer by name.
+    static bool bodyDumped;
     void UnitMaterialAudit(string where)
     {
         int units = 0, suspect = 0;
@@ -554,25 +562,85 @@ public class TestDriver : MonoBehaviour
             if (e == null || !e.isUnit || e.model == null) continue;
             units++;
             var rs = e.model.GetComponentsInChildren<Renderer>(true);
-            var m = (rs.Length > 0 && rs[0] != null) ? rs[0].sharedMaterial : null;
-            string mname = m != null ? m.name : "NULL";
-            string tex = (m != null && m.mainTexture != null) ? m.mainTexture.name : "none";
-            string sh = (m != null && m.shader != null) ? m.shader.name : "NULL";
-            bool nothing = rs.Length == 0;
-            bool noMat = m == null || string.IsNullOrEmpty(m.name) || m.name.Contains("Default-Material");
-            bool white = m != null && m.mainTexture == null && m.color.r > 0.85f && m.color.g > 0.85f && m.color.b > 0.85f;
-            bool broken = m == null || m.shader == null || sh.Contains("InternalError");
-            if (nothing || noMat || white || broken) {
+            int noTex = 0; string firstBad = "";
+            for (int i = 0; i < rs.Length; i++) {
+                var r = rs[i];
+                if (r == null) continue;
+                var mm = r.sharedMaterial;
+                bool texNull = mm == null || mm.mainTexture == null;
+                if (!texNull) continue;
+                noTex++;
+                if (firstBad.Length == 0) {
+                    var smr = r as SkinnedMeshRenderer;
+                    firstBad = "mesh=" + (smr != null && smr.sharedMesh != null ? smr.sharedMesh.name : r.gameObject.name) +
+                               " mat=" + (mm != null ? mm.name : "NULL") +
+                               " shader=" + (mm != null && mm.shader != null ? mm.shader.name : "NULL") +
+                               " colour=" + (mm != null ? mm.color.ToString() : "-");
+                }
+            }
+            if (noTex > 0) {
                 suspect++;
                 Debug.Log("[TKUNITMAT] SUSPECT kind=" + e.kind + " model=" + Models.SourceOf(e.model) +
-                          " renderers=" + rs.Length + " material=" + mname + " texture=" + tex +
-                          " shader=" + sh + " colour=" + (m != null ? m.color.ToString() : "-") +
-                          " at " + e.Pos.x.ToString("F0") + "," + e.Pos.z.ToString("F0") +
-                          " flags=" + (nothing ? "NO-RENDERER " : "") + (noMat ? "NO-MATERIAL " : "") +
-                          (white ? "WHITE-NO-TEXTURE " : "") + (broken ? "BROKEN-SHADER" : ""));
+                          " renderers=" + rs.Length + " withNoMainTexture=" + noTex + " first=" + firstBad +
+                          " at " + e.Pos.x.ToString("F0") + "," + e.Pos.z.ToString("F0"));
+            }
+            // the three bodies that matter, every renderer by name, with a known-good control
+            if (!bodyDumped && (e.kind == "magicarcher" || e.kind == "firemage" || e.kind == "swordsman")) {
+                bodyDumped = true;
+                string line = "[TKBODY] kind=" + e.kind + " renderers=" + rs.Length + " noTexture=" + noTex;
+                for (int i = 0; i < rs.Length; i++) {
+                    var r = rs[i];
+                    if (r == null) { line += " | r" + i + " NULL"; continue; }
+                    var mm = r.sharedMaterial;
+                    var smr = r as SkinnedMeshRenderer;
+                    line += " | r" + i +
+                            " mesh=" + (smr != null && smr.sharedMesh != null ? smr.sharedMesh.name : r.gameObject.name) +
+                            " mat=" + (mm != null ? mm.name : "NULL") +
+                            " shader=" + (mm != null && mm.shader != null ? mm.shader.name : "NULL") +
+                            " mainTexture=" + (mm != null && mm.mainTexture != null ? mm.mainTexture.name : "NULL");
+                }
+                Debug.Log(line);
             }
         }
-        Debug.Log("[TKUNITMAT] " + where + " units=" + units + " suspect=" + suspect);
+        Debug.Log("[TKUNITMAT] " + where + " units=" + units + " suspect=" + suspect +
+                  " (a suspect now means at least one renderer with no main texture)");
+    }
+    // The pink blob beside the crystal rock (main, 2026-12-30 13:22 EET). PropAudit could not name
+    // it: its "nearest" list was filled with screen-space UI (FxLayer, InfoLabelBg at 0.0 m) and its
+    // pink test required no main texture, which a real pink model does not satisfy. This one skips
+    // anything under a Canvas or on a sprite/UI shader, and flags pink by colour alone.
+    void PinkAudit(string where, Vector3 centre)
+    {
+        var all = UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None);
+        Vector3 c0 = new Vector3(centre.x, 0f, centre.z);
+        int flagged = 0, seen = 0;
+        for (int i = 0; i < all.Length; i++) {
+            var r = all[i];
+            if (r == null || !r.enabled) continue;
+            if (r.GetComponentInParent<Canvas>() != null) continue;   // the HUD is not in the world
+            var m = r.sharedMaterial;
+            string sh = (m != null && m.shader != null) ? m.shader.name : "NULL";
+            if (sh.Contains("Sprites") || sh.Contains("UI/")) continue;
+            var b = r.bounds;
+            float d = Vector3.Distance(new Vector3(b.center.x, 0f, b.center.z), c0);
+            if (d > 26f) continue;
+            seen++;
+            bool pink = m != null && m.color.r > 0.55f && m.color.b > 0.45f && m.color.g < 0.70f && m.color.r >= m.color.g;
+            string nm = r.gameObject.name.ToLowerInvariant();
+            bool named = nm.Contains("shard") || nm.Contains("crystal") || nm.Contains("portal") || nm.Contains("magic") || nm.Contains("pink");
+            if (!pink && !named) continue;
+            flagged++;
+            if (flagged > 12) continue;
+            var t = r.transform; string path = t.name; int up = 0;
+            while (t.parent != null && up < 5) { t = t.parent; path = t.name + "/" + path; up++; }
+            Debug.Log("[TKPINK] " + where + " " + path + " mat=" + (m != null ? m.name : "NULL") +
+                      " shader=" + sh + " texture=" + (m != null && m.mainTexture != null ? m.mainTexture.name : "NULL") +
+                      " colour=" + (m != null ? m.color.ToString() : "-") +
+                      " world=" + b.center.x.ToString("F1") + "," + b.center.y.ToString("F1") + "," + b.center.z.ToString("F1") +
+                      " size=" + b.size.x.ToString("F1") + "x" + b.size.y.ToString("F1") + "x" + b.size.z.ToString("F1") +
+                      " dist=" + d.ToString("F1") + (pink ? " PINK" : "") + (named ? " NAMED" : ""));
+        }
+        Debug.Log("[TKPINK] " + where + " worldRenderersWithin26m=" + seen + " flagged=" + flagged);
     }
     void PropAudit(string where, Vector3 centre)
     {
@@ -5379,6 +5447,7 @@ public class TestDriver : MonoBehaviour
                 // props, one for anything standing in the water.
                 UnitMaterialAudit("at "+mk[mi]+" gameplay capture");
                 PropAudit(mk[mi],mp);
+                if (mk[mi] == "forge") PinkAudit("forge",mp);
                 WaterPropAudit(mk[mi]);
                 // The proof must not leave its own buildings on the map. Run 26 left three of
                 // them standing and two later checks failed on ground they occupied: "can build
