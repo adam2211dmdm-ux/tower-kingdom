@@ -176,7 +176,17 @@ public class Entity : MonoBehaviour
     public GameObject fogModelRef; public bool fogVisApplied, fogVisState=true; public GameObject leaderMark;
 
     public bool Alive { get { return !dead && hp > 0; } }
-    public Vector3 Pos { get { return transform.position; } }
+    // A unit that dies has its model destroyed, and any check still holding the entity then threw
+    // NullReferenceException on transform.position - one crash cost a whole run's worth of checks
+    // (main, 2026-12-30 13:22 EET: a harness that dies at check 40 and reports nothing about 41 to
+    // 300 is worse than one that fails 40). Pos answers with the last place it stood instead.
+    Vector3 lastPos;
+    public Vector3 Pos {
+        get {
+            if (transform != null) lastPos = transform.position;
+            return lastPos;
+        }
+    }
 
     public int spawnLevel=1; // the level this soldier was born at: the unit pool is keyed by it
     // A pooled unit is a soldier who died and came back: same GameObject, same model, same rig.

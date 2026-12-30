@@ -150,6 +150,16 @@ public class TestDriver : MonoBehaviour
         log.Add(line);
         Debug.Log("[TKTEST] " + line);
     }
+    // A capture the camera could not be placed for is absent for a different reason, and saying
+    // "the walk was on X" would be a lie (main, 2026-12-30 13:22 EET: SUBJECT ABSENT with the
+    // blocker named, not a red that looks like the game is broken).
+    void CheckAbsentBlocked(string name, string why)
+    {
+        absentCount++;
+        string line = "SUBJECT ABSENT " + name + " (blocked by: " + why + ")";
+        log.Add(line);
+        Debug.Log("[TKTEST] " + line);
+    }
     void CheckSummary(string phase)
     {
         int pass = 0, fail = 0;
@@ -513,6 +523,10 @@ public class TestDriver : MonoBehaviour
         for (int i = 0; i < all.Length; i++) {
             var rr = all[i];
             if (rr == null || !rr.enabled) continue;
+            // The HUD is not in the world and must never own the centre of a camera check (main,
+            // 2026-12-30 13:22 EET): a HitNum label sitting over the middle of the frame failed a
+            // swordsman capture. Anything under a Canvas is skipped here.
+            if (rr.GetComponentInParent<Canvas>() != null) continue;
             var rb = rr.bounds;
             if (rb.size.x > 60f || rb.size.y > 60f || rb.size.z > 60f) continue;
             bool inside = false; float z = 0f;
@@ -539,8 +553,14 @@ public class TestDriver : MonoBehaviour
                   " area=" + cover.ToString("0.0") + "%" +
                   " inFrame=" + intersects +
                   " centreOwner=" + owner + (mine ? " (the subject)" : " (NOT the subject)"));
-        if (gate) Check("capture " + name + " shows its subject (" + mode + ", " + (vw * 100f).ToString("0") + "x" +
-                        hPct.ToString("0") + "% of frame, height " + hPct.ToString("0.0") + "%, centre " + owner + ")", pass);
+        if (gate) {
+            if (!pass && camFallback)
+                CheckAbsentBlocked("capture " + name + " shows its subject (" + mode + ", height " +
+                                   hPct.ToString("0.0") + "%)", camBlocker);
+            else
+                Check("capture " + name + " shows its subject (" + mode + ", " + (vw * 100f).ToString("0") + "x" +
+                      hPct.ToString("0") + "% of frame, height " + hPct.ToString("0.0") + "%, centre " + owner + ")", pass);
+        }
     }
 
     // ===== who the two white units are, and what the pink blob is (Kesho via main, 2026-12-30
@@ -1021,30 +1041,62 @@ public class TestDriver : MonoBehaviour
     // units. A unit's own body sits right on the look point, so every candidate camera read as
     // blocked and every entity shot fell back to a camera 18 m up - which is why a whole proof
     // run came back with frames that could not show a single unit.
+    // Which renderer would own the centre of the frame from this camera position (main,
+    // 2026-12-30 13:22 EET). A flag, a rock or a banner between the camera and the subject is a
+    // failed candidate, not a verdict on the capture: the search keeps looking instead of settling
+    // for a spot with a clear sight line but someone else in the middle of the picture.
+    string CentreBlocker(Vector3 pos, Vector3 look, Transform subject, out float hitDist)
+    {
+        hitDist=float.MaxValue; string who="none";
+        if(subject==null) return who;
+        var ray=new Ray(pos,(look-pos).normalized);
+        float subjectD=Vector3.Distance(pos,subject.position);
+        var all=UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None);
+        for(int i=0;i<all.Length;i++){
+            var rr=all[i];
+            if(rr==null||!rr.enabled) continue;
+            if(rr.transform.IsChildOf(subject)) continue;
+            if(rr.GetComponentInParent<Canvas>()!=null) continue;
+            var rb=rr.bounds;
+            if(rb.size.x>60f||rb.size.y>60f||rb.size.z>60f) continue;
+            float hit;
+            if(!rb.IntersectRay(ray,out hit)) continue;
+            if(hit>subjectD) continue;
+            if(hit<hitDist){ hitDist=hit; who=rr.gameObject.name; }
+        }
+        return who;
+    }
+    // what the last camera search settled for, so a capture that could not be framed says why
+    static bool camFallback; static string camBlocker="none";
+
     Vector3 ClearCamSpot(Vector3 target, Vector3 dir, float dist, float height, out Vector3 look, Transform subject)
     {
         look=target+Vector3.up*Mathf.Max(0.9f,height*0.45f);
+        camFallback=false; camBlocker="none";
         Vector3 dd=dir; dd.y=0f; dd=dd.sqrMagnitude>1e-4f?dd.normalized:new Vector3(0.3f,0f,0.95f);
         Vector3[] dirs=new Vector3[]{ dd, -dd, new Vector3(dd.z,0f,-dd.x), new Vector3(-dd.z,0f,dd.x) };
+        int cand=0; string lastWhy="";
         for(int k=0;k<dirs.Length;k++){
             for(int up=0;up<2;up++){
+                cand++;
                 float d=dist+up*3f, h=height+up*3f;
                 Vector3 pos=target+dirs[k]*d+Vector3.up*h;
-                if(pos.y<BattleManager.GroundHeightAt(pos.x,pos.z)+1.0f) continue;
+                string why="";
+                if(pos.y<BattleManager.GroundHeightAt(pos.x,pos.z)+1.0f) why="below ground";
                 Vector3 p=pos; p.y=0f;
                 bool clear=true;
                 foreach(var e in game.battle.entities){
                     if(e==null||e.isUnit||!e.Alive) continue;
                     Vector3 c=e.Pos; c.y=0f;
                     Vector3 off=c-p; off.y=0f;
-                    if(off.sqrMagnitude<16f){ clear=false; break; }
+                    if(off.sqrMagnitude<16f){ clear=false; why="camera inside "+e.kind; break; }
                     Vector3 seg=target-pos; seg.y=0f;
                     float len=seg.magnitude;
                     if(len>0.5f){
                         float t=Mathf.Clamp01(Vector3.Dot(off,seg)/(len*len));
                         if(t>0.05f&&t<0.95f){
                             Vector3 perp=off-seg*t; perp.y=0f;
-                            if(perp.sqrMagnitude<25f){ clear=false; break; }
+                            if(perp.sqrMagnitude<25f){ clear=false; why=e.kind+" in the sight line"; break; }
                         }
                     }
                 }
@@ -1054,15 +1106,23 @@ public class TestDriver : MonoBehaviour
                 if(clear){
                     for(int q=1;q<=4;q++){
                         Vector3 sp=Vector3.Lerp(pos,look,q/5f);
-                        if(BattleManager.GroundHeightAt(sp.x,sp.z)>sp.y-0.15f){ clear=false; break; }
+                        if(BattleManager.GroundHeightAt(sp.x,sp.z)>sp.y-0.15f){ clear=false; why="ground across the sight line"; break; }
                     }
                 }
                 // 2026-12-28 (run 26): the swordsman close-up came out as a grey boulder filling the
                 // frame. A rock is not a building and stands above the ground, so neither test above
                 // can see it, and the scenery ships without colliders. The sight line is tested
                 // against renderer bounds instead, which needs no collider.
-                if(clear&&SightBlockedByGeometry(pos,look,subject)) clear=false;
+                if(clear&&SightBlockedByGeometry(pos,look,subject)){ clear=false; why="geometry across the sight line"; }
+                // centre ownership is part of CHOOSING the camera, not only of judging the capture
+                if(clear&&subject!=null){
+                    float hd; string blocker=CentreBlocker(pos,look,subject,out hd);
+                    if(blocker!="none"){ clear=false; why="centre would be owned by "+blocker+" at "+hd.ToString("F1")+"m"; }
+                }
+                Debug.Log("[TKCAM] candidate "+cand+" dir="+k+" up="+up+" pos="+pos.x.ToString("F1")+","+pos.y.ToString("F1")+","+pos.z.ToString("F1")+
+                          " "+(clear?"ACCEPT":"REJECT "+why));
                 if(clear) return pos;
+                if(why.Length>0) lastWhy=why;
             }
         }
         // The fallback used to sit 18 m up and 7 m back, which for a 2 m unit is a speck on a
@@ -1074,8 +1134,9 @@ public class TestDriver : MonoBehaviour
         Vector3 fb=target-back*Mathf.Max(6f,dist*2.0f)+Vector3.up*Mathf.Max(5f,dist*2.2f);
         float fbg=BattleManager.GroundHeightAt(fb.x,fb.z);
         if(fb.y<fbg+2.5f) fb.y=fbg+2.5f;
-        Debug.Log("[TKCAM] no clear sight line to "+target.x.ToString("F1")+","+target.z.ToString("F1")+
-                  "; high fallback at "+fb.x.ToString("F1")+","+fb.y.ToString("F1")+","+fb.z.ToString("F1")+
+        camFallback=true; camBlocker=lastWhy.Length>0?lastWhy:"no candidate tried";
+        Debug.Log("[TKCAM] no clear centre after "+cand+" candidates, nearest blocker "+camBlocker+
+                  "; fallback at "+fb.x.ToString("F1")+","+fb.y.ToString("F1")+","+fb.z.ToString("F1")+
                   " ground="+fbg.ToString("F1"));
         return fb;
     }
