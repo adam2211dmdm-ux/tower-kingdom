@@ -360,8 +360,10 @@ public class CavalryHorse : MonoBehaviour
     float lastLodPct;
     void UpdateLod()
     {
-        if (lodParts.Count == 0 || game == null || game.Cam == null) return;
-        var cam = game.Cam;
+        if (lodParts.Count == 0) return;
+        var g = GameBootstrap.Instance;
+        if (g == null || g.Cam == null) return;
+        var cam = g.Cam;
         var b = new Bounds(transform.position, Vector3.one);
         bool first = true;
         foreach (var r in GetComponentsInChildren<Renderer>(true))
