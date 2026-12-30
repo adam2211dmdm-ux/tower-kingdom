@@ -2352,7 +2352,7 @@ public class GameBootstrap : MonoBehaviour
     // elixir store did. The player's side gets the blue cloth from the same kit. Only materials
     // whose TEXTURE IS banner_red are swapped: matching on the word "cloth" would also repaint the
     // hay canopy and the atlas cloth group, which are not team colours.
-    static void BlueBanner(GameObject model,Texture2D clothBlue=null){
+    static void BlueBanner(GameObject model,Texture2D clothBlue=null,Texture2D bannerBlueOverride=null){
         if(model==null) return;
         var bannerBlue=Resources.Load<Texture2D>("Models/banner_blue");
         var teamBlue=Resources.Load<Texture2D>("Models/team_blue");
@@ -2383,6 +2383,9 @@ public class GameBootstrap : MonoBehaviour
                 // barracks v4 (2026-12-29): its red cloth is a whole fabric sheet, not a team
                 // swatch, so the player's side takes the blue copy of the same sheet
                 else if(clothBlue!=null&&tn.Contains("redcloth")) blue=clothBlue;
+                // archery v4 (2026-12-30): its banner sheet is banner_archery, not banner_red, so the
+                // caller hands in the blue copy of that exact sheet
+                else if(bannerBlueOverride!=null&&tn.Contains("bannerarchery")) blue=bannerBlueOverride;
                 else if(mn2.Contains("pennant")) blue=bannerBlue;
                 if(blue==null) continue;
                 var nm=new Material(m); nm.mainTexture=blue; mats[i]=nm; changed=true; swapped++;
@@ -2692,6 +2695,11 @@ public class GameBootstrap : MonoBehaviour
             if(kind=="knighthall"&&team==0) BlueBanner(model); // knighthall v5: TeamBanner, red by default
             if(kind=="cookhouse"&&team==0) BlueBanner(model);  // cookhouse v4 carries the red banner
             if(kind=="forge"&&team==0) BlueBanner(model);      // forge v7: team_red -> team_blue
+            // archery v4 ships red cloth and a red banner sheet only (Kesho, 2026-12-30): the
+            // player's side gets the blue copies of both sheets
+            if(kind=="archery"&&team==0) BlueBanner(model,
+                Resources.Load<Texture2D>("Models/ar_v4/textures/red_cloth_blue"),
+                Resources.Load<Texture2D>("Models/ar_v4/textures/banner_archery_blue"));
             if(kind=="waterworks"&&team==0) BlueBanner(model); // waterworks v3 carries the red banner
             if(kind=="goldmine"&&team==0) BlueBanner(model);   // goldmine v2 carries the red banner and team_red cloth
             // hospital: the green cross stays green for BOTH factions (it is the building's identity),

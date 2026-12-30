@@ -5957,7 +5957,7 @@ Capture("05-battle-mid");
         // The driver is name-driven (BuildingIdle), so this samples every Anim_* transform of the
         // placed building, waits, and reports how many actually changed, beside two frames of the
         // same building. A building that is not on the base is placed in the open field.
-        foreach (var idleKind in new string[]{ "forge", "sawmill" }) {
+        foreach (var idleKind in new string[]{ "forge", "sawmill", "archery" }) {
             var ib = game.battle.FindBuilding(0, idleKind);
             if (ib == null)
                 ib = game.PlaceBuilding(0, idleKind,
