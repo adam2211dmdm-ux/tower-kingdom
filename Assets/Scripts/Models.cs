@@ -873,7 +873,9 @@ public static class Models
             case "archer":      return "Characters/Erika_Archer_Tpose";
             case "magicarcher": return "Characters/Nightshade_Tpose";
             case "firemage":    return "Characters/Nightshade_Tpose";
-            case "hero":        return "Characters/Paladin_J_Nordstrom_Tpose";
+            // raw Mixamo download with three packed 2048 textures (main, 2026-12-30 07:59 EET); the
+            // _Tpose copy is the stripped file Unity rejects
+            case "hero":        return "Characters/Paladin_J_Nordstrom_raw";
             case "spy":         return "Characters/Peasant_Girl";
             case "medic":       return "Characters/Peasant_Man_Tpose";
             case "beast":       return "Models/wb_v1/Warrok_dark_beast";   // dark creature, 2026-12-29
