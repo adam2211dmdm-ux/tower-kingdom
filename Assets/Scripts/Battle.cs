@@ -539,10 +539,12 @@ public class BattleManager : MonoBehaviour
     public const int LumberTick = 12;     public const int IronTick = 10;  public const int IronGoldTick = 25;
     public const int FishTick = 14;       public const float MealTick = 24f;
     // Kesho via main, 2026-12-30 20:32 EET: the cookhouse can cook fish on its own when there is
-    // no meat, so a fishery has somewhere to send what it catches. 16 fish for 12 meals is a
-    // quarter of the mixed recipe's meals per fish, so it is always the worse deal and always the
+    // no meat, so a fishery has somewhere to send what it catches. 24 fish for 12 meals is HALF a
+    // meal a fish, a sixth of the mixed recipe's 3, so it is always the worse deal and always the
     // fallback - the mixed recipe is tested first and wins whenever meat is in the store.
-    public const int FishOnlyCost = 16;   public const int FishOnlyMeals = 12;
+    // 24 a cycle is 240 fish a minute, which is exactly what a fishery on the bank produces, so a
+    // well-placed fishery is drained and a set-back one stalls the cookhouse. That is the intent.
+    public const int FishOnlyCost = 24;   public const int FishOnlyMeals = 12;
     public const int GoldenDeerMult = 5;
     public const float ManaCap = 100f;   // the mana bar the HUD shows out of, and the clamp in the regen loop
     public const int CastleT2Gold = 700;  public const int CastleT2Wood = 80;
@@ -6487,7 +6489,11 @@ public class BattleManager : MonoBehaviour
             }
             float cap=WaterCap(w.team);
             if(water[w.team]<cap){
-                water[w.team]=Mathf.Min(cap,water[w.team]+dt*6f*w.buildingLevel);
+                // Kesho via main, 2026-12-30 20:33 EET: 3 a second a level, not 6. At 100 heads the
+                // army drinks 2.8 a second, so level 1 sits a hair above break-even and the tank
+                // drains as the army grows. The old 6 filled 500 in 83 s and threw the rest away.
+                // Break-even is about 107 heads a level.
+                water[w.team]=Mathf.Min(cap,water[w.team]+dt*3f*w.buildingLevel);
                 if(w.tankGo!=null){ var s=w.tankGo.transform.localScale;
                     // wall-tank fix: tankGo is the WATER inside the fixed
                     // outer tank. Full water height 2.2 m (scaleY 1.1,
