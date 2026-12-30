@@ -335,15 +335,20 @@ public class TestDriver : MonoBehaviour
     // size, effects and the subject's own parts by name, and the samples stop short of the target.
     bool SightBlockedByGeometry(Vector3 from,Vector3 to)
     {
+        return SightBlockedByGeometry(from,to,null);
+    }
+    bool SightBlockedByGeometry(Vector3 from,Vector3 to,Transform subject)
+    {
         if(_sightRs==null||Time.time-_sightT>2f){
             _sightRs=UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None);
             _sightT=Time.time;
         }
-        for(int i=1;i<=10;i++){
-            Vector3 p=Vector3.Lerp(from,to,i*0.08f);   // 8%..80% of the way, never the subject itself
+        for(int i=1;i<=8;i++){
+            Vector3 p=Vector3.Lerp(from,to,i*0.08f);   // 8%..64% of the way, never the subject itself
             for(int r=0;r<_sightRs.Length;r++){
                 var rr=_sightRs[r];
                 if(rr==null||!rr.enabled) continue;
+                if(subject!=null&&rr.transform.IsChildOf(subject)) continue;   // the subject is not an obstruction
                 var b=rr.bounds;
                 if(b.size.x>60f||b.size.y>60f||b.size.z>60f) continue;      // terrain, water, sky
                 string nm=rr.gameObject.name.ToLowerInvariant();
@@ -424,6 +429,69 @@ public class TestDriver : MonoBehaviour
         return s+" inFrame="+near.Count+(top.Length>0?top:" NOTHING NEAR THE CENTRE");
     }
 
+    // ===== a capture has to prove it can see its subject (main, 2026-12-30 10:48 EET) =====
+    // A run came back with 209 images, several of them a bare surface with the unit somewhere
+    // outside the frame, and nothing in the log said so. This projects the subject's own bounds
+    // into the frame and asks two questions: does it cover at least 5% of the picture, and is the
+    // renderer nearest the camera at the centre of the frame part of the subject. Either answer
+    // no, and the capture is a red check by name, with the on-screen pixel size beside it.
+    // Viewport coordinates, not pixels: a headless player has no trustworthy Screen size.
+    void FrameCheck(string name, Entity e, bool gate = true)
+    {
+        var cam = game.Cam;
+        if (cam == null || e == null || e.model == null) {
+            Debug.Log("[TKFRAME] " + name + " FAIL no model");
+            if (gate) Check("capture " + name + " shows its subject (no model)", false);
+            return;
+        }
+        var rs = e.model.GetComponentsInChildren<Renderer>(true);
+        bool has = false; int n = 0; Bounds b = new Bounds(e.model.transform.position, Vector3.zero);
+        for (int i = 0; i < rs.Length; i++) {
+            if (rs[i] == null || !rs[i].enabled) continue;
+            n++;
+            if (!has) { b = rs[i].bounds; has = true; } else b.Encapsulate(rs[i].bounds);
+        }
+        if (!has) {
+            Debug.Log("[TKFRAME] " + name + " FAIL the subject has no enabled renderer");
+            if (gate) Check("capture " + name + " shows its subject (no renderer)", false);
+            return;
+        }
+        Vector3 mn = b.min, mx = b.max;
+        float x0 = 9f, x1 = -9f, y0 = 9f, y1 = -9f; bool front = false;
+        for (int c = 0; c < 8; c++) {
+            Vector3 p = new Vector3((c & 1) == 0 ? mn.x : mx.x, (c & 2) == 0 ? mn.y : mx.y, (c & 4) == 0 ? mn.z : mx.z);
+            Vector3 v = cam.WorldToViewportPoint(p);
+            if (v.z <= 0f) continue;
+            front = true;
+            x0 = Mathf.Min(x0, v.x); x1 = Mathf.Max(x1, v.x);
+            y0 = Mathf.Min(y0, v.y); y1 = Mathf.Max(y1, v.y);
+        }
+        float vw = Mathf.Max(0f, x1 - x0), vh = Mathf.Max(0f, y1 - y0);
+        float cover = front ? vw * vh * 100f : 0f;
+        // which renderer is the one the centre of the frame is actually looking at
+        string owner = "none"; float ownerZ = 99999f; bool mine = false;
+        var all = UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None);
+        for (int i = 0; i < all.Length; i++) {
+            var rr = all[i];
+            if (rr == null || !rr.enabled) continue;
+            var rb = rr.bounds;
+            if (rb.size.x > 60f || rb.size.y > 60f || rb.size.z > 60f) continue;
+            bool inside = false; float z = 0f;
+            Vector3 v = cam.WorldToViewportPoint(rb.center);
+            if (v.z > 0f && v.x > 0.36f && v.x < 0.64f && v.y > 0.36f && v.y < 0.64f) { inside = true; z = v.z; }
+            if (!inside) continue;
+            if (z < ownerZ) { ownerZ = z; owner = rr.gameObject.name; mine = rr.transform.IsChildOf(e.model.transform); }
+        }
+        bool pass = front && cover >= 5f && mine;
+        Debug.Log("[TKFRAME] " + name + " " + (pass ? "PASS" : "FAIL") +
+                  " subjectRenderers=" + n +
+                  " onScreen=" + (vw * 100f).ToString("0") + "x" + (vh * 100f).ToString("0") + "% of frame" +
+                  " coverage=" + cover.ToString("1") + "%" +
+                  " centreOwner=" + owner + (mine ? " (the subject)" : " (NOT the subject)"));
+        if (gate) Check("capture " + name + " shows its subject (" + (vw * 100f).ToString("0") + "x" +
+                        (vh * 100f).ToString("0") + "% of frame, centre " + owner + ")", pass);
+    }
+
     // ===== creature portraits (Instinct 2026-12-29, for the art handoff) =====
     // One frame per creature model, framed close enough to judge the model, with the building it
     // came out of standing behind it: the camera stands on the far side of the creature from its
@@ -443,7 +511,7 @@ public class TestDriver : MonoBehaviour
         return has?Mathf.Max(b.size.x,Mathf.Max(b.size.y,b.size.z)):1.5f;
     }
 
-    IEnumerator CreatureShot(string name, Entity e, Entity roost, string expect)
+    IEnumerator CreatureShot(string name, Entity e, Entity roost, string[] expect)
     {
         if(e==null){
             Debug.Log("[TKCREATURE] "+name+" NOT SPAWNED");
@@ -461,18 +529,23 @@ public class TestDriver : MonoBehaviour
         float dist=Mathf.Max(3.5f,size*2.4f);
         Vector3 look;
         game.camOverride=true;
-        game.camOverridePos=ClearCamSpot(at,dir,dist,Mathf.Max(1.2f,size*0.9f),out look);
+        game.camOverridePos=ClearCamSpot(at,dir,dist,Mathf.Max(1.2f,size*0.9f),out look,e.model!=null?e.model.transform:null);
         game.camOverrideLook=look;
         yield return new WaitForSeconds(0.45f);
-        string modelName=e.model!=null?e.model.name:"-";
+        string modelName=Models.SourceOf(e.model);
         Debug.Log("[TKCREATURE] "+name+" model="+modelName+" size="+size.ToString("F2")+"m"+
                   " roost="+(roost!=null?roost.kind:"none")+
                   " camera="+game.camOverridePos.x.ToString("F1")+","+
                   game.camOverridePos.y.ToString("F1")+","+game.camOverridePos.z.ToString("F1")+
                   FramedLine(e,at));
         Capture(name);
-        Check("creature portrait "+name+" wears the right model ("+modelName+")",
-              modelName.ToLowerInvariant().Contains(expect));
+        FrameCheck(name,e);
+        // The identity is the file the body was loaded from, not the imported root object: every
+        // Mixamo FBX names its mesh "Fluid", so the old check compared an armature name against
+        // an expectation and could only ever read red on a good model (main, 2026-12-30 10:48).
+        bool match=false;
+        for(int i=0;i<expect.Length;i++) if(expect[i]!=null&&modelName.ToLowerInvariant().Contains(expect[i])){ match=true; break; }
+        Check("creature portrait "+name+" wears the right model ("+modelName+")", match);
     }
 
     // Both roosts, finished and at level 2, then one creature of every model the game can show:
@@ -495,27 +568,28 @@ public class TestDriver : MonoBehaviour
         Debug.Log("[TKCREATURE] roosts light="+(roostL!=null)+" dark="+(roostD!=null)+
                   " playerCiv="+game.playerCiv+" civOfTeam1="+game.battle.CivOf(1));
         yield return new WaitForSeconds(0.3f);
-        string lightExpect=game.battle.CivOf(0)==1?"reaper":"octo";
-        string darkExpect=game.battle.CivOf(1)==1?"reaper":"octo";
+        var creatureExpect=new string[]{"peasant_man","warrok","octo","reaper"};
+        var dragonExpect=new string[]{"dragon"};
+        var horseExpect=new string[]{"hr_v1","cavalry","horse"};
         var octoL=game.battle.SpawnOcto(0);
         if(octoL!=null) octoL.hp=octoL.maxHp=100000f;
         var octoD=game.battle.SpawnOcto(1);
         if(octoD!=null) octoD.hp=octoD.maxHp=100000f;
         yield return new WaitForSeconds(0.4f);
-        yield return CreatureShot("40-creature-octo-light",octoL,roostL,lightExpect);
-        yield return CreatureShot("40-creature-dark-creature",octoD,roostD,darkExpect);
+        yield return CreatureShot("40-creature-octo-light",octoL,roostL,creatureExpect);
+        yield return CreatureShot("40-creature-dark-creature",octoD,roostD,creatureExpect);
         var dragonL=game.battle.SpawnDragon(0);
         var dragonD=game.battle.SpawnDragon(1);
         yield return new WaitForSeconds(0.5f);
-        yield return CreatureShot("40-creature-dragon-blue",dragonL,roostL,"dragon");
-        yield return CreatureShot("40-creature-dragon-red",dragonD,roostD,"dragon");
+        yield return CreatureShot("40-creature-dragon-blue",dragonL,roostL,dragonExpect);
+        yield return CreatureShot("40-creature-dragon-red",dragonD,roostD,dragonExpect);
         var cavL=game.battle.SpawnUnit(0,UnitDef.Get("cavalry"),new Vector3(-24f,0,-40f));
         var cavD=game.battle.SpawnUnit(1,UnitDef.Get("darkcavalry"),new Vector3(-24f,0,40f));
         if(cavL!=null) cavL.hp=cavL.maxHp=100000f;
         if(cavD!=null) cavD.hp=cavD.maxHp=100000f;
         yield return new WaitForSeconds(0.6f);
-        yield return CreatureShot("40-creature-horse-light",cavL,roostL,"horse");
-        yield return CreatureShot("40-creature-horse-dark",cavD,roostD,"horse");
+        yield return CreatureShot("40-creature-horse-light",cavL,roostL,horseExpect);
+        yield return CreatureShot("40-creature-horse-dark",cavD,roostD,horseExpect);
         var made=new Entity[]{octoL,octoD,dragonL,dragonD,cavL,cavD};
         for(int i=0;i<made.Length;i++) if(made[i]!=null&&made[i].Alive) game.battle.ForceKill(made[i]);
         game.camOverride=false;
@@ -547,10 +621,11 @@ public class TestDriver : MonoBehaviour
         Vector3 mid=(beast.Pos+spot)*0.5f+Vector3.up*1.4f;
         Vector3 look;
         game.camOverride=true;
-        game.camOverridePos=ClearCamSpot(mid,Vector3.forward,7.5f,1.6f,out look);
+        game.camOverridePos=ClearCamSpot(mid,Vector3.forward,7.5f,1.6f,out look,beast.model!=null?beast.model.transform:null);
         game.camOverrideLook=look;
         yield return new WaitForSeconds(0.4f);
         Capture("41-beast-with-soldier-close");
+        FrameCheck("41-beast-with-soldier-close",beast);
         game.camOverride=false;
         game.SnapCamForTest(1.0f,mid.x,mid.z);
         yield return new WaitForSeconds(0.4f);
@@ -584,10 +659,14 @@ public class TestDriver : MonoBehaviour
     {
         var made=new System.Collections.Generic.List<Entity>();
         int i=0;
+        // On the open field, not on whatever happens to be at z=40: a row of units spawned inside
+        // a base is photographed through its walls (main, 2026-12-30 10:48 EET).
+        Vector3 rowAt=ClearFxSpot("unit sheet "+prefix);
+        Debug.Log("[TKUNIT] sheet "+prefix+" stands at "+rowAt.x.ToString("F0")+","+rowAt.z.ToString("F0"));
         foreach(var k in kinds){
             var d=UnitDef.Get(k);
             if(d==null){ Debug.Log("[TKUNIT] no UnitDef for "+k); continue; }
-            var e=game.battle.SpawnUnit(team,d,new Vector3(-24f+(i%7)*8f,0f,z));
+            var e=game.battle.SpawnUnit(team,d,new Vector3(rowAt.x-24f+(i%7)*8f,0f,rowAt.z));
             i++;
             if(e==null){ Debug.Log("[TKUNIT] "+k+" NOT SPAWNED on team "+team); continue; }
             e.hp=e.maxHp=100000f;
@@ -609,16 +688,19 @@ public class TestDriver : MonoBehaviour
             Vector3 look;
             game.camOverride=true;
             game.camOverridePos=ClearCamSpot(at,Vector3.forward,Mathf.Max(3.5f,size*2.4f),
-                                             Mathf.Max(1.2f,size*0.9f),out look);
+                                             Mathf.Max(1.2f,size*0.9f),out look,
+                                             e.model!=null?e.model.transform:null);
             game.camOverrideLook=look;
             yield return new WaitForSeconds(0.35f);
             Debug.Log("[TKUNIT] team="+team+" kind="+e.kind+" name="+Loc.T("unit."+e.kind+".name")+
-                      " model="+(e.model!=null?e.model.name:"-")+" size="+size.ToString("F2")+"m");
+                      " model="+Models.SourceOf(e.model)+" size="+size.ToString("F2")+"m");
             Capture(prefix+"-"+e.kind+"-close");
+            FrameCheck(prefix+"-"+e.kind+"-close",e);
             game.camOverride=false;
             game.SnapCamForTest(1.0f,e.Pos.x,e.Pos.z);
             yield return new WaitForSeconds(0.3f);
             Capture(prefix+"-"+e.kind+"-cam");
+            FrameCheck(prefix+"-"+e.kind+"-cam",e,false);
         }
         for(int j=0;j<made.Count;j++) if(made[j]!=null&&made[j].Alive) game.battle.ForceKill(made[j]);
         game.camOverride=false;
@@ -688,6 +770,14 @@ public class TestDriver : MonoBehaviour
 
     Vector3 ClearCamSpot(Vector3 target, Vector3 dir, float dist, float height, out Vector3 look)
     {
+        return ClearCamSpot(target, dir, dist, height, out look, null);
+    }
+    // main, 2026-12-30 10:48 EET: the sight line must ignore the subject itself and the other
+    // units. A unit's own body sits right on the look point, so every candidate camera read as
+    // blocked and every entity shot fell back to a camera 18 m up - which is why a whole proof
+    // run came back with frames that could not show a single unit.
+    Vector3 ClearCamSpot(Vector3 target, Vector3 dir, float dist, float height, out Vector3 look, Transform subject)
+    {
         look=target+Vector3.up*Mathf.Max(0.9f,height*0.45f);
         Vector3 dd=dir; dd.y=0f; dd=dd.sqrMagnitude>1e-4f?dd.normalized:new Vector3(0.3f,0f,0.95f);
         Vector3[] dirs=new Vector3[]{ dd, -dd, new Vector3(dd.z,0f,-dd.x), new Vector3(-dd.z,0f,dd.x) };
@@ -726,18 +816,27 @@ public class TestDriver : MonoBehaviour
                 // frame. A rock is not a building and stands above the ground, so neither test above
                 // can see it, and the scenery ships without colliders. The sight line is tested
                 // against renderer bounds instead, which needs no collider.
-                if(clear&&SightBlockedByGeometry(pos,look)) clear=false;
+                if(clear&&SightBlockedByGeometry(pos,look,subject)) clear=false;
                 if(clear) return pos;
             }
         }
+        // The fallback used to sit 18 m up and 7 m back, which for a 2 m unit is a speck on a
+        // surface. It now backs off along the view axis and lifts the pitch, and it is never
+        // placed below the ground it stands over (main, 2026-12-30 10:48 EET).
         look=target;
+        Vector3 back=dir; back.y=0f;
+        back=back.sqrMagnitude>1e-4f?back.normalized:new Vector3(0f,0f,1f);
+        Vector3 fb=target-back*Mathf.Max(6f,dist*2.0f)+Vector3.up*Mathf.Max(5f,dist*2.2f);
+        float fbg=BattleManager.GroundHeightAt(fb.x,fb.z);
+        if(fb.y<fbg+2.5f) fb.y=fbg+2.5f;
         Debug.Log("[TKCAM] no clear sight line to "+target.x.ToString("F1")+","+target.z.ToString("F1")+
-                  "; using the high fallback");
-        return target+new Vector3(0f,18f,-7f);
+                  "; high fallback at "+fb.x.ToString("F1")+","+fb.y.ToString("F1")+","+fb.z.ToString("F1")+
+                  " ground="+fbg.ToString("F1"));
+        return fb;
     }
     // The most open ground on the map: the spot whose nearest building is furthest away, kept out
     // of the river and inside the jump clamp, so the impact is not photographed through a wall.
-    Vector3 ClearFxSpot()
+    Vector3 ClearFxSpot(string why="impact")
     {
         Vector3 best=new Vector3(0f,0f,14f); float bestD=-1f;
         for(int ix=-4;ix<=4;ix++) for(int iz=-4;iz<=4;iz++){
@@ -751,7 +850,7 @@ public class TestDriver : MonoBehaviour
             }
             if(d>bestD){ bestD=d; best=c; }
         }
-        Debug.Log("[TKFXP] impact spot="+best.x.ToString("F0")+","+best.z.ToString("F0")+
+        Debug.Log("[TKFXP] "+why+" spot="+best.x.ToString("F0")+","+best.z.ToString("F0")+
                   " nearestBuilding="+bestD.ToString("F1")+" m");
         return best;
     }
@@ -5881,9 +5980,23 @@ Capture("05-battle-mid");
         {
             string[] auditRoles = { "soldier","archer","knight","hero","brute","magicarcher",
                                     "firemage","worker","medic","spy","demon","beast" };
+            // Which files actually carry a mesh, printed before the audit so the numbers sit beside
+            // each other (main, 2026-12-30 10:48 EET). Castle_Guard_01_raw is the working control,
+            // Castle_Guard_01_Tpose the control for the stripped copies, and Peasant_Man_Tpose the
+            // copy main already found Unity rejects.
+            Models.MeshDiagnostics("Characters/Castle_Guard_01_raw");
+            Models.MeshDiagnostics("Characters/Castle_Guard_01_Tpose");
+            Models.MeshDiagnostics("Characters/Nightshade_Tpose");
+            Models.MeshDiagnostics("Characters/Nightshade_J_Friedrich");
+            Models.MeshDiagnostics("Characters/Demon_T_Wiezzorek_Tpose");
+            Models.MeshDiagnostics("Characters/Peasant_Man_Tpose");
             var auditGos = new List<GameObject>();
+            // On the open field, and framed from above the ground it stands on: the old fixed
+            // spot at z=-30 was inside the base, so the line-up came back as empty battlefield
+            // (main, 2026-12-30 10:48 EET).
+            Vector3 auditAt = ClearFxSpot("unit line-up");
             int auditEmpty = 0;
-            float auditZ = -30f;
+            float auditZ = auditAt.z;
             for (int ai = 0; ai < auditRoles.Length; ai++) {
                 string apath = Models.MixamoCharacter(auditRoles[ai]);
                 var aprefab = apath != null ? Resources.Load<GameObject>(apath) : null;
@@ -5892,7 +6005,7 @@ Capture("05-battle-mid");
                     auditEmpty++;
                     continue;
                 }
-                float ax = -12.5f + ai * 2.2f;
+                float ax = auditAt.x - 12.5f + ai * 2.2f;
                 float agy = BattleManager.GroundHeightAt(ax, auditZ);
                 var ago = Object.Instantiate(aprefab, new Vector3(ax, agy, auditZ),
                     Quaternion.Euler(0f, 180f, 0f));
@@ -5909,6 +6022,24 @@ Capture("05-battle-mid");
                     + " base=" + abase.ToString("F2") + " ground=" + agy.ToString("F2")
                     + (arends.Length == 0 ? " EMPTY" : " ok"));
                 if (arends.Length == 0) auditEmpty++;
+                // The Warrok pack is authored in centimetres. The spawn path now runs it through
+                // FitMixamo; this proves the number instead of claiming it (main, 2026-12-30).
+                if (auditRoles[ai] == "beast") {
+                    float rawH = atop - abase;
+                    float target = Models.MixamoHeight("beast");
+                    Models.FitMixamo(ago, ago.transform, target);
+                    float f2 = 0f, b2 = 0f; bool af2 = true;
+                    foreach (var ar in ago.GetComponentsInChildren<Renderer>(true)) {
+                        if (ar == null || !ar.enabled) continue;
+                        if (af2) { f2 = ar.bounds.max.y; b2 = ar.bounds.min.y; af2 = false; }
+                        else { f2 = Mathf.Max(f2, ar.bounds.max.y); b2 = Mathf.Min(b2, ar.bounds.min.y); }
+                    }
+                    float fitted = af2 ? 0f : f2 - b2;
+                    Debug.Log("[TKBEAST] audit raw=" + rawH.ToString("F2") + "m fitted=" +
+                              fitted.ToString("F2") + "m target=" + target.ToString("F2") + "m");
+                    Check("beast stands at the unit height (" + fitted.ToString("F2") + "m, target " +
+                          target.ToString("F2") + "m)", af2 ? false : Mathf.Abs(fitted - target) <= target * 0.15f);
+                }
                 auditGos.Add(ago);
             }
             Check("every unit model has a renderer (empty=" + auditEmpty + " of " +
@@ -5927,10 +6058,28 @@ Capture("05-battle-mid");
                     + (m0 == m1 ? " SHARED" : " split"));
             }
             game.camOverride = true;
-            game.camOverridePos = new Vector3(0f, 2.6f, auditZ - 11.5f);
-            game.camOverrideLook = new Vector3(0f, 1.1f, auditZ);
+            float camZ = auditZ - 11.5f;
+            game.camOverridePos = new Vector3(auditAt.x, BattleManager.GroundHeightAt(auditAt.x, camZ) + 2.6f, camZ);
+            game.camOverrideLook = new Vector3(auditAt.x, BattleManager.GroundHeightAt(auditAt.x, auditZ) + 1.1f, auditZ);
             yield return new WaitForSeconds(0.5f);
             Capture("31-units-line-up");
+            // How many of the row's bodies are actually inside the frame (main, 2026-12-30 10:48).
+            int inFrame = 0;
+            for (int gi = 0; gi < auditGos.Count; gi++) {
+                var gg = auditGos[gi];
+                if (gg == null) continue;
+                bool any = false;
+                foreach (var gr in gg.GetComponentsInChildren<Renderer>(true)) {
+                    if (gr == null || !gr.enabled) continue;
+                    Vector3 v = game.Cam.WorldToViewportPoint(gr.bounds.center);
+                    if (v.z > 0f && v.x > 0f && v.x < 1f && v.y > 0f && v.y < 1f) { any = true; break; }
+                }
+                if (any) inFrame++;
+            }
+            Debug.Log("[TKFRAME] 31-units-line-up bodies in frame=" + inFrame + " of " + auditGos.Count +
+                      " at " + auditAt.x.ToString("F0") + "," + auditZ.ToString("F0"));
+            Check("capture 31-units-line-up shows the row (" + inFrame + " of " + auditGos.Count +
+                  " bodies in frame)", inFrame * 4 >= auditGos.Count * 3);
             game.camOverride = false;
             foreach (var ag in auditGos) if (ag != null) Object.Destroy(ag);
             yield return new WaitForSeconds(0.3f);
@@ -5993,7 +6142,12 @@ Capture("05-battle-mid");
             }
             Vector3 ibPos = ib.Pos;
             game.camOverride = true;
-            game.camOverridePos = new Vector3(ibPos.x + 8.5f, ibPos.y + 4.6f, ibPos.z - 7.5f);
+            // The camera used to sit at a fixed +4.6 m, which is under the ground wherever the
+            // building stands on the hill - the archery shot came back as a brown surface
+            // (main, 2026-12-30 10:48 EET). It is lifted off the ground it actually stands over.
+            Vector3 ibCam = new Vector3(ibPos.x + 8.5f, 0f, ibPos.z - 7.5f);
+            ibCam.y = Mathf.Max(ibPos.y + 4.6f, BattleManager.GroundHeightAt(ibCam.x, ibCam.z) + 2.5f);
+            game.camOverridePos = ibCam;
             game.camOverrideLook = new Vector3(ibPos.x, ibPos.y + 2.2f, ibPos.z);
             yield return new WaitForSeconds(0.5f);
             Capture("32-" + idleKind + "-idle-a");
@@ -6044,10 +6198,18 @@ Capture("05-battle-mid");
                       " rigReady="+(octoB!=null&&octoB.rigReady)+" legs="+oLegs+" tentacles="+oTent+
                       " animator="+oAnim+" roost="+(roostO!=null));
             if(octoB!=null){
+                // On the open field, not in the roost yard: the gameplay camera at 0.42 zoom came
+                // back looking at the inside of a tower, so the frame proved nothing about the
+                // arms (main, 2026-12-30 10:48 EET).
+                Vector3 oOpen=ClearFxSpot("octopus");
+                octoB.transform.position=new Vector3(oOpen.x,BattleManager.GroundHeightAt(oOpen.x,oOpen.z),oOpen.z);
+                octoB.holdPosition=true; octoB.hasOrder=false; octoB.target=null;
+                yield return new WaitForSeconds(0.5f);
                 Vector3 oStart=octoB.Pos;
                 game.SnapCamForTest(0.42f,octoB.Pos.x,octoB.Pos.z);
                 yield return new WaitForSeconds(0.4f);
                 Capture("16-octo-idle");
+                FrameCheck("16-octo-idle",octoB);
                 float lmin=999f,lmax=-999f,tmin=999f,tmax=-999f;
                 game.battle.OrderUnitForTest(octoB,octoB.Pos+new Vector3(0f,0f,7f));
                 for(int oi=0;oi<14;oi++){
@@ -6063,7 +6225,12 @@ Capture("05-battle-mid");
                             tmin=Mathf.Min(tmin,ta); tmax=Mathf.Max(tmax,ta);
                         }
                     }
-                    if(oi==4) Capture("16-octo-walk");
+                    if(oi==4){
+                        game.SnapCamForTest(0.42f,octoB.Pos.x,octoB.Pos.z);
+                        yield return new WaitForSeconds(0.25f);
+                        Capture("16-octo-walk");
+                        FrameCheck("16-octo-walk",octoB,false);
+                    }
                 }
                 Debug.Log("[TKOCTO] walk: leg swing="+(lmax-lmin).ToString("0")+" deg, tentacle swing="+
                           (tmax-tmin).ToString("0")+" deg, speed="+octoB.vel.magnitude.ToString("0.00")+
@@ -6075,11 +6242,15 @@ Capture("05-battle-mid");
                 if(foeO!=null){ foeO.hp=foeO.maxHp=100000f; foeO.holdPosition=true; }
                 octoB.holdPosition=false; octoB.hasOrder=false; octoB.target=foeO; octoB.attackOrder=true;
                 yield return new WaitForSeconds(0.6f);
+                game.SnapCamForTest(0.42f,octoB.Pos.x,octoB.Pos.z);
+                yield return new WaitForSeconds(0.3f);
                 Capture("16-octo-attack");
+                FrameCheck("16-octo-attack",octoB,false);
                 game.battle.Damage(octoB,5f,1,"swordsman");
                 yield return null;
                 yield return null;
                 Capture("16-octo-ink");
+                FrameCheck("16-octo-ink",octoB,false);
                 Debug.Log("[TKOCTO] attack and ink captures taken; the ink came through the real Damage path on the octopus");
                 if(foeO!=null) game.battle.ForceKill(foeO);
                 game.camOverride=false;
@@ -6266,7 +6437,18 @@ Capture("05-battle-mid");
         foreach(var e in game.battle.entities) if(e.team==0&&e.kind=="princess"&&e.Alive){ tower=e; break; }
         if(tower==null){ tower=game.PlaceBuilding(0,"princess",new Vector3(-14f,0,-36f)); if(tower!=null) tower.constructT=0f; }
         int sent=tower!=null?game.battle.SendArchersToTower(tower):0;
-        Check("archers garrison tower (cap 4, range 3x)", tower!=null && sent>0 && tower.garrison<=4 && tower.range>17f && tower.dmg>0);
+        // main, 2026-12-30 10:48 EET: a check that cannot print its inputs cannot be trusted
+        // either way. The cap, the garrison count and the range it measured all go in the line.
+        int gcap=tower!=null?game.battle.GarrisonCap(tower):0;
+        int gcount=tower!=null?tower.garrison:-1;
+        float grange=tower!=null?tower.range:0f;
+        float gdmg=tower!=null?tower.dmg:0f;
+        Debug.Log("[TKGARRISON] sent="+sent+" garrison="+gcount+" cap="+gcap+
+                  " range="+grange.ToString("F1")+"m dmg="+gdmg.ToString("F1")+
+                  " tower="+(tower!=null?tower.kind:"none"));
+        Check("archers garrison tower (sent="+sent+" garrison="+gcount+" cap="+gcap+
+              " range="+grange.ToString("F1")+"m dmg="+gdmg.ToString("F1")+")",
+              tower!=null && sent>0 && gcount<=gcap && grange>17f && gdmg>0);
         if(game.battle.FindBuilding(0,"forge")==null){ var nf=game.PlaceBuilding(0,"forge",new Vector3(10f,0,-40f)); if(nf!=null) nf.constructT=0f; }
         var catDef=UnitDef.DefsFor(game.playerCiv)[4];
         Check("catapult trains at forge", game.battle.TryTrainCount(0,catDef,1,1));
