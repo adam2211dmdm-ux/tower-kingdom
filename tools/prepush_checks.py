@@ -230,6 +230,28 @@ def doubled_paths(path):
             hits.append((i, "path literal repeats a folder ('" + m.group(0) + "') - the load returns null silently"))
     return hits
 
+
+# 4) a static or readonly modifier on a declaration that sits inside a method (CS0106). Run
+#    52781379281 lost a whole build to `static readonly HashSet<string>` written inside a method:
+#    C# allows a local function but not a local field with a modifier, and nothing here looked for
+#    it. A declaration indented past a method body's own indent is the signal.
+LOCAL_MOD = re.compile(r'^(\s{8,})static\s+readonly\s+[A-Za-z_][\w<>\[\],\. ]*\s+[A-Za-z_]\w*\s*(=|;)')
+
+def local_modifiers(path):
+    out = []
+    lines = open(path, encoding='utf-8', errors='ignore').read().split('\n')
+    for i, ln in enumerate(lines, 1):
+        if '//' in ln.split('=')[0] and '=' not in ln:
+            continue
+        m = LOCAL_MOD.match(ln)
+        if not m:
+            continue
+        # only the exact shape that cost the build: `static readonly` written inside a method.
+        # A bare `static` or `readonly` field indented this far is normal inside a nested class,
+        # and flagging those would make the rule lie twice for every real hit.
+        out.append((i, 'static readonly on a declaration inside a method (CS0106 - compile error)'))
+    return out
+
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else 'Assets/Scripts'
     bad = 0
@@ -248,6 +270,9 @@ def main():
                 print(f'{p}:{ln}: {msg}')
                 bad += 1
             for ln, msg in doubled_paths(p):
+                print(f'{p}:{ln}: {msg}')
+                bad += 1
+            for ln, msg in local_modifiers(p):
                 print(f'{p}:{ln}: {msg}')
                 bad += 1
     if bad:
