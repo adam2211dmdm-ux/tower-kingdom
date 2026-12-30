@@ -3352,7 +3352,7 @@ public class TestDriver : MonoBehaviour
         try {
             string[] sheetKinds = new string[]{
                 "king","barracks","archery","forge","dragonroost","hospital",
-                "princess","port","farm","knighthall","goldstore","goldmine",
+                "princess","port","farm","knighthall","elixirstore","elixirmine",
                 "meatstore","waterworks","sawmill","hunterhut","fishery","cookhouse" };
             string sheetDir = Path.Combine(outDir, "../building-sheet-189405");
             Directory.CreateDirectory(sheetDir);
@@ -3704,7 +3704,7 @@ public class TestDriver : MonoBehaviour
         // view that decides the question. No chosen angle, no detail screen.
         {
             string[] yawKinds={"farm","knighthall","cookhouse","forge","port","waterworks",
-                               "goldmine","sawmill","goldstore","fishery","gate","archery","hospital"};
+                               "elixirmine","sawmill","elixirstore","fishery","gate","archery","hospital"};
             Entity yawKing=null;
             foreach(var e in game.battle.entities) if(e!=null&&e.kind=="king"&&e.team==0){ yawKing=e; break; }
             Vector3 yawC=yawKing!=null?yawKing.Pos:new Vector3(0f,0f,-71f);
@@ -3717,7 +3717,7 @@ public class TestDriver : MonoBehaviour
                 if(b==null){ Debug.Log("[TKYAW] "+k+" could not be placed for the sheet"); continue; }
                 yield return null;
                 if(b.buildSite!=null){ b.buildSite.Close(); b.buildSite=null; }
-                b.constructTotal=k=="goldmine"?60f:0f;
+                b.constructTotal=k=="elixirmine"?60f:0f;
                 b.constructT=0f; b.hp=b.maxHp;
                 yield return new WaitForSeconds(0.45f);
                 if(b.model!=null&&b.model.activeSelf==false) b.model.SetActive(true);
@@ -5401,9 +5401,9 @@ public class TestDriver : MonoBehaviour
         // MEASURED from its own renderers - the model file's claim is printed beside the
         // measurement, so a scale or import mistake shows as a number, not as a look.
         {
-            string[] mk={"farm","knighthall","cookhouse","forge","port","waterworks","goldmine"};
+            string[] mk={"farm","knighthall","cookhouse","forge","port","waterworks","elixirmine"};
             // the source is asked of the loader, not typed here: this list used to name the file
-            // each model came from, and it still said gm_v5 for the goldmine after v7 was installed
+            // each model came from, and it still said gm_v5 for the elixirmine after v7 was installed
             // (run 52536263556), so the log credited the wrong model. Models.Building answers with
             // the path the game actually resolves.
             string[] msrc=new string[mk.Length];
@@ -5417,7 +5417,7 @@ public class TestDriver : MonoBehaviour
                     ? new Vector3(14f,0f,-(BattleManager.MapHalfZ-3f))
                     : mk[mi]=="waterworks"
                     ? new Vector3(-24f,0f,-(BattleManager.MapHalfZ-12f))
-                    : mk[mi]=="goldmine"
+                    : mk[mi]=="elixirmine"
                     ? new Vector3(-41f,0f,-(65f+BattleManager.BaseShift)) // the plan's own mine slot, team 0 side
                     : ClearFxSpot()+new Vector3(mi*18f-18f,0f,0f);
                 var me=game.PlaceBuilding(0,mk[mi],mp);
@@ -5426,16 +5426,16 @@ public class TestDriver : MonoBehaviour
                     Check(mk[mi]+" places in game",false);
                     continue;
                 }
-                // The goldmine is the one building whose build time is rewritten by the game
+                // The elixirmine is the one building whose build time is rewritten by the game
                 // itself: Battle.DressTick does
-                //   if(fresh && kind=="goldmine" && pendingLevel==0 && constructTotal<=8.5f)
+                //   if(fresh && kind=="elixirmine" && pendingLevel==0 && constructTotal<=8.5f)
                 //       constructTotal=constructT=60f;
                 // so zeroing constructT before that first frame only makes the game start a
                 // fresh 60 s build, which puts a new BuildSite back and hides the model again
-                // (run 52448768236: goldmine hadSite=True modelActiveAfter=False while the other
+                // (run 52448768236: elixirmine hadSite=True modelActiveAfter=False while the other
                 // seven read False/True). Writing 60 first keeps the fresh branch from firing,
                 // then constructT=0 leaves nothing under construction.
-                me.constructTotal=mk[mi]=="goldmine"?60f:0f;
+                me.constructTotal=mk[mi]=="elixirmine"?60f:0f;
                 me.constructT=0f; me.buildingLevel=1;
                 yield return new WaitForSeconds(0.6f);
                 // A building placed in the harness starts under construction, and the construction
@@ -5478,7 +5478,7 @@ public class TestDriver : MonoBehaviour
                 Debug.Log("[TKMODEL] "+mk[mi]+" height above ground="+mAbove.ToString("F2")+
                           "m (ground y="+mGround.ToString("F2")+", claim "+mH[mi].ToString("F2")+")");
                 // the claim is restated by a few centimetres where the asset is right; a model
-                // materially taller than its claim is a real disagreement (the goldmine is 40% over)
+                // materially taller than its claim is a real disagreement (the elixirmine is 40% over)
                 bool mHeightOk=mAbove<=mH[mi]*1.12f+0.15f;
                 if(mk[mi]=="port"){
                     // the port's smoke column is a Muse asset question and is with Kesho, so the
@@ -5507,7 +5507,7 @@ public class TestDriver : MonoBehaviour
                 if(hudM!=null) hudM.SetActive(false);
                 // the biggest five objects, so "the extra comes from scenery inside the asset" is a
                 // list of names and sizes rather than a guess
-                if(mk[mi]=="port"||mk[mi]=="goldmine"||mk[mi]=="knighthall"||mk[mi]=="forge"){
+                if(mk[mi]=="port"||mk[mi]=="elixirmine"||mk[mi]=="knighthall"||mk[mi]=="forge"){
                     // name, size, and how far it sits from the entity: a child left near the world
                     // origin stretches the AABB without being part of the building, and its offset
                     // is what gives it away (Kesho's hypothesis, 2026-12-28)
@@ -5605,11 +5605,11 @@ public class TestDriver : MonoBehaviour
                                   " m from the model's own edge (BasePath segments)");
                     }
                 }
-                // The goldmine still renders as a flat plate with its textures bound, so the next
+                // The elixirmine still renders as a flat plate with its textures bound, so the next
                 // question is which object the plate IS and whether its UVs can show a texture at
                 // all: a mesh whose UVs collapse to one point samples a single texel and reads as
                 // one flat colour however good the texture is (Kesho, 2026-12-29).
-                if(mk[mi]=="goldmine"){
+                if(mk[mi]=="elixirmine"){
                     int gmObjs=0;
                     foreach(var r in mroot.GetComponentsInChildren<MeshRenderer>(true)){
                         if(r==null) continue;
@@ -5642,7 +5642,7 @@ public class TestDriver : MonoBehaviour
                                   " tex="+(mat0!=null&&mat0.mainTexture!=null?mat0.mainTexture.name:"NONE")+
                                   " "+uvInfo+" enabled="+r.enabled);
                     }
-                    Debug.Log("[TKGMOBJ] goldmine has "+gmObjs+" renderers");
+                    Debug.Log("[TKGMOBJ] elixirmine has "+gmObjs+" renderers");
                     // WHAT IS THE BOX. Everything drawn within 12 m of the mine, whether or not it
                     // belongs to the model, with the chain of parents so a plot marker, a generated
                     // pad or the model itself can be told apart (Kesho, 2026-12-29).
@@ -5708,23 +5708,23 @@ public class TestDriver : MonoBehaviour
                     };
                     onlyRocks(true);
                     yield return new WaitForSeconds(0.2f);
-                    Capture("tk32-goldmine-only-rock");
+                    Capture("tk32-elixirmine-only-rock");
                     foreach(var kv in savedMats) if(kv.Key!=null) kv.Key.sharedMaterials=kv.Value;
                     onlyRocks(false);
                     yield return new WaitForSeconds(0.2f);
-                    Capture("tk32-goldmine-no-rock");
+                    Capture("tk32-elixirmine-no-rock");
                     foreach(var kv in savedMats) if(kv.Key!=null) kv.Key.sharedMaterials=kv.Value;
                     // and a low camera: a 15 m rock is unmissable from ground level, a plot pad is not
                     Vector3 lowLook=mp+Vector3.up*4f;
                     game.camOverridePos=mp+new Vector3(0.55f,0f,0.83f)*14f+Vector3.up*2.5f;
                     game.camOverrideLook=lowLook;
                     yield return new WaitForSeconds(0.4f);
-                    Capture("tk32-goldmine-low-camera");
-                    Debug.Log("[TKGMOBJ] goldmine low camera at "+Vector3.Distance(game.camOverridePos,mp).ToString("F1")+
+                    Capture("tk32-elixirmine-low-camera");
+                    Debug.Log("[TKGMOBJ] elixirmine low camera at "+Vector3.Distance(game.camOverridePos,mp).ToString("F1")+
                               " m, 2.5 m up, looking at the mine centre 4 m above its base");
                     if(gmHud!=null) gmHud.SetActive(gmHudWas);
                     game.camOverride=false;
-                    Debug.Log("[TKGMOBJ] goldmine isolation captures at "+gmD.ToString("F1")+" m for a "+
+                    Debug.Log("[TKGMOBJ] elixirmine isolation captures at "+gmD.ToString("F1")+" m for a "+
                               Mathf.Max(mXm,Mathf.Max(mHm,mZm)).ToString("F1")+" m subject");
                 }
                 float mSize=Mathf.Max(mXm,Mathf.Max(mHm,mZm));
@@ -7443,7 +7443,7 @@ Capture("05-battle-mid");
             // still must not be in the driven list, a parked cart wheel must not be spinning.
             {
                 int heldFound=0, heldDriven=0, spinWheels=0, partsSeen=0;
-                foreach(var kindA in new[]{"forge","waterworks","cookhouse","fishery","sawmill","goldmine","knighthall","farm","goldstore"}){
+                foreach(var kindA in new[]{"forge","waterworks","cookhouse","fishery","sawmill","elixirmine","knighthall","farm","elixirstore"}){
                     var bA=game.battle.FindBuilding(0,kindA);
                     if(bA==null||bA.model==null) continue;
                     var biA=bA.model.GetComponentInChildren<BuildingIdle>();
@@ -7469,7 +7469,7 @@ Capture("05-battle-mid");
             // half a second apart, same camera, so the valve wheels and the bubbles read against a
             // banner that is still there.
             {
-                var st=game.battle.FindBuilding(0,"goldstore");
+                var st=game.battle.FindBuilding(0,"elixirstore");
                 if(st!=null&&st.model!=null){
                     var sti=st.model.GetComponentInChildren<BuildingIdle>();
                     Debug.Log("[TKSTORE] elixir store model="+st.model.name+" idleParts="+

@@ -651,10 +651,10 @@ public class BattleManager : MonoBehaviour
         switch(kind){
             case "wall": return 40; // Instinct 186539/186540: wall has its OWN cap of 40 pieces, separate from the 24 building cap
             case "princess": return 4; // v3.9.3 Adam: four towers, not two
-            case "goldstore": case "meatstore": case "sawmill":
+            case "elixirstore": case "meatstore": case "sawmill":
             case "hunterhut": case "cookhouse": case "fishery": case "farm":
             case "hospital":
-            case "goldmine": case "waterworks":
+            case "elixirmine": case "waterworks":
                 return 2;
             default: return 1;
         }
@@ -667,7 +667,7 @@ public class BattleManager : MonoBehaviour
     public int GoldCap(int team){
         int n=0;
         foreach(var e in entities){
-            if(e.team!=team||e.kind!="goldstore"||!e.Alive) continue;
+            if(e.team!=team||e.kind!="elixirstore"||!e.Alive) continue;
             if(e.constructT>0&&e.pendingLevel<=0) continue; // a brand new store counts when it is finished
             // Adam: a store being upgraded must not drop the ceiling mid-match.
             // For the whole upgrade the cap sits on the higher of the two levels.
@@ -1612,15 +1612,15 @@ public class BattleManager : MonoBehaviour
     public static float TierBaseTime(int tier){ return tier==0?45f:tier==1?60f:tier==3?90f:30f; }
     public static int EconUpgradeCost(string kind,int lvl){
         if(lvl>=3) return 0;
-        if(kind=="goldmine") return lvl==1?360:450;    // Instinct 2026-12-29 14:09: the third level is 450, not 540
-        if(kind=="goldstore") return lvl==1?500:1200;  // approved, do not re-tune
+        if(kind=="elixirmine") return lvl==1?360:450;    // Instinct 2026-12-29 14:09: the third level is 450, not 540
+        if(kind=="elixirstore") return lvl==1?500:1200;  // approved, do not re-tune
         int baseC=TierBaseCost(BuildingTier(kind));
         return lvl==1?baseC:Mathf.RoundToInt(baseC*1.8f/10f)*10;
     }
     public static float EconUpgradeTime(string kind,int lvl){
         if(lvl>=3) return 0f;
-        if(kind=="goldmine") return lvl==1?90f:120f;  // approved
-        if(kind=="goldstore") return lvl==1?45f:75f;  // approved
+        if(kind=="elixirmine") return lvl==1?90f:120f;  // approved
+        if(kind=="elixirstore") return lvl==1?45f:75f;  // approved
         float baseT=TierBaseTime(BuildingTier(kind));
         return lvl==1?baseT:baseT*1.6f;
     }
@@ -1645,7 +1645,7 @@ public class BattleManager : MonoBehaviour
     // gold store: a full store stalls the mine and the crew stops swinging.
     void UpdateMines(float dt){
         foreach(var e in SnapshotEntities()){
-            if(e.kind!="goldmine"||!e.Alive||e.constructT>0) continue;
+            if(e.kind!="elixirmine"||!e.Alive||e.constructT>0) continue;
             int lvl=Mathf.Clamp(e.buildingLevel,1,3);
             float cap=GoldCap(e.team);
             float cur=e.team==0?elixirP:elixirC;
@@ -1750,14 +1750,14 @@ public class BattleManager : MonoBehaviour
         // Anim_Spin_SawBlade, Anim_Bob_Bellows, Anim_Rise_Sparks and so on, but this filter kept
         // the idle driver from ever reaching them, so both stood still (Kesho). BuildingArt.Build
         // only draws procedural econ art for the kinds that ask for it, so the two are safe here.
-        if(e.kind!="goldmine"&&e.kind!="goldstore"&&e.kind!="waterworks"&&e.kind!="fishery"
+        if(e.kind!="elixirmine"&&e.kind!="elixirstore"&&e.kind!="waterworks"&&e.kind!="fishery"
            &&e.kind!="forge"&&e.kind!="sawmill") return;
         bool fresh=e.econArt==null;
         if(e.econArt!=null&&e.dressLevel==e.buildingLevel) return;
         // Adam: the mine takes 60s to build (the store keeps the standard 8s).
         // PlaceBuilding gives every building 8s, so the mine's real build time
         // is set here on its first construction frame, before the stages exist.
-        if(fresh&&e.kind=="goldmine"&&e.pendingLevel==0&&e.constructTotal<=8.5f)
+        if(fresh&&e.kind=="elixirmine"&&e.pendingLevel==0&&e.constructTotal<=8.5f)
             e.constructTotal=e.constructT=60f;
         e.dressLevel=e.buildingLevel;
         BuildingArt.Build(e);
@@ -1816,7 +1816,7 @@ public class BattleManager : MonoBehaviour
                 if(job!=null){
                     int n=0; foreach(var u in entities) if(u.workBind==e&&u.kind==job&&u.Alive) n++; // 188599: his building only
                     txt=Loc.T("hud.workers",n);
-                } else if(e.kind=="goldmine") txt=Loc.T("hud.mine_rate",MineRate(e.buildingLevel),Loc.T("ui.unit_sec")); // 189584: rate unit is ث in Arabic, the hardcoded "/s" was a bug
+                } else if(e.kind=="elixirmine") txt=Loc.T("hud.mine_rate",MineRate(e.buildingLevel),Loc.T("ui.unit_sec")); // 189584: rate unit is ث in Arabic, the hardcoded "/s" was a bug
                 else if(e.kind=="princess"&&e.garrison>0) txt=Loc.T("hud.garrison",e.garrison,GarrisonCap(e));
             }
             if(txt==null){ if(e.infoLabel!=null) e.infoLabel.gameObject.SetActive(false);
@@ -1978,15 +1978,15 @@ public class BattleManager : MonoBehaviour
                 // The second inner tower keeps its old place after knighthall.
                 System.Tuple.Create("princess",new Vector3(-25f,0,31f+BaseShift)),
                 // Instinct 188481: with the castle-only start the CPU is
-                // slow early, so the goldmine moves up from step 8 to
+                // slow early, so the elixirmine moves up from step 8 to
                 // step 6 (sawmill is already step 2 since 188479). It
                 // stays behind archery + the first princess tower so
                 // army/defence order is untouched; hunterhut and
-                // goldstore each slip one slot. The mine's 60 s build
+                // elixirstore each slip one slot. The mine's 60 s build
                 // and 2 gold/s then start two plan slots earlier.
-                System.Tuple.Create("goldmine",new Vector3(-41f,0,65f+BaseShift)),
+                System.Tuple.Create("elixirmine",new Vector3(-41f,0,65f+BaseShift)),
                 System.Tuple.Create("hunterhut",new Vector3(39f,0,51f+BaseShift)),
-                System.Tuple.Create("goldstore",new Vector3(-41f,0,51f+BaseShift)),
+                System.Tuple.Create("elixirstore",new Vector3(-41f,0,51f+BaseShift)),
                 System.Tuple.Create("knighthall",new Vector3(11f,0,21f+BaseShift)),
                 System.Tuple.Create("princess",new Vector3(25f,0,31f+BaseShift)),
                 System.Tuple.Create("farm",new Vector3(-38f,0,12f+BaseShift)),
@@ -2027,10 +2027,10 @@ public class BattleManager : MonoBehaviour
                 aiNextPlanCost=BuildCost(plan[i].Item1);
                 break;
             }
-            var mineB=FindBuilding(1,"goldmine");
+            var mineB=FindBuilding(1,"elixirmine");
             int econReserve=0;
             if(aiNextPlanCost==0&&armyUp&&!econBusy&&mineB!=null&&mineB.buildingLevel==1&&mineB.constructT<=0&&mineB.pendingLevel<=0)
-                econReserve=EconUpgradeCost("goldmine",1)+600;
+                econReserve=EconUpgradeCost("elixirmine",1)+600;
             for(int i=0;i<plan.Count;i++){
                 if(AiStepDropped(i)) continue;
                 string kind=plan[i].Item1; Vector3 bp=plan[i].Item2;
@@ -2123,8 +2123,8 @@ public class BattleManager : MonoBehaviour
             // training queue does not open the gate: the CPU waits for soldiers on the field, not for an order.
             if(!econBusy&&armyUp){
                 bool batUp=BattalionCount(1)>0;
-                foreach(string ek in new[]{"goldmine","goldstore","barracks","archery","knighthall","forge","princess","hospital","farm"}){
-                    if(!batUp&&ek!="goldmine") continue;
+                foreach(string ek in new[]{"elixirmine","elixirstore","barracks","archery","knighthall","forge","princess","hospital","farm"}){
+                    if(!batUp&&ek!="elixirmine") continue;
                     var eb=FindBuilding(1,ek);
                     if(eb==null||eb.constructT>0||eb.pendingLevel>0||eb.buildingLevel>=3) continue;
                     int uc=EconUpgradeCost(ek,eb.buildingLevel);
@@ -2149,7 +2149,7 @@ public class BattleManager : MonoBehaviour
             case "port": return 40f;
             case "princess": case "hospital": return 20f;
             case "barracks": case "archery": case "knighthall": case "forge": return 16f;
-            case "goldmine": return 20f; // main, 2026-12-30 18:35 EET: 60 -> 20, the four balance numbers
+            case "elixirmine": return 20f; // main, 2026-12-30 18:35 EET: 60 -> 20, the four balance numbers
             default: return 10f;         // economy tier
         }
     }
@@ -2214,8 +2214,8 @@ public class BattleManager : MonoBehaviour
             case "hunterhut": return 300;
             case "dragonroost": return 800;
             case "port": return 500;
-            case "goldstore": return 350;
-            case "goldmine": return 350;
+            case "elixirstore": return 350;
+            case "elixirmine": return 350;
             case "meatstore": return 300;
             case "waterworks": return 300;
             case "fishery": return 300;
@@ -2801,7 +2801,7 @@ public class BattleManager : MonoBehaviour
     public int GoldCapOwner(int owner){
         int n=0;
         foreach(var e in entities){
-            if(e.owner!=owner||e.kind!="goldstore"||!e.Alive) continue;
+            if(e.owner!=owner||e.kind!="elixirstore"||!e.Alive) continue;
             if(e.constructT>0&&e.pendingLevel<=0) continue;
             int lvl=e.pendingLevel>0?Mathf.Max(e.buildingLevel,e.pendingLevel):e.buildingLevel;
             n+=StoreGoldCap(lvl);
@@ -5834,7 +5834,7 @@ public class BattleManager : MonoBehaviour
     // the one exception Adam named: soldiers trained there live on.
     // Jobs covered are every workBind job (sawmill/lumberjack,
     // forge/miner, hunterhut/hunter, fishery/fisherman,
-    // cookhouse/cook, hospital/medic) plus the goldmine crew on
+    // cookhouse/cook, hospital/medic) plus the elixirmine crew on
     // mineBind. boundDead makes the death final: no revive, no
     // rebind, no supply/label/crew count, corpse released by
     // ReleaseDead like any other.
@@ -7497,12 +7497,12 @@ public static class BuildingArt
         Vector3 size,centre;
         Measure(e,out size,out centre);
         int lvl=Mathf.Clamp(e.buildingLevel,1,3);
-        // goldmine v2 is a complete mine: cart, lantern and banner are in the model and
+        // elixirmine v2 is a complete mine: cart, lantern and banner are in the model and
         // BuildingIdle drives them, so the procedural headframe/cart/tower is not built over it.
         // The old rock still gets it, which keeps the old path behind the new one for a bundle.
-        if(e.kind=="goldmine"&&Models.Building("goldmine",e.team,0)=="rock_detailed_a")
+        if(e.kind=="elixirmine"&&Models.Building("elixirmine",e.team,0)=="rock_detailed_a")
             Mine(root.transform,size,centre,lvl);
-        else if(e.kind=="goldstore") Store(root.transform,size,centre,lvl);
+        else if(e.kind=="elixirstore") Store(root.transform,size,centre,lvl);
         else if(e.kind=="waterworks") Water(root.transform,size,centre,lvl);
         // Instinct 1897xx (Kesho): every building and store gets the one name-driven idle system
         // here, at the same moment its art is built, so it also re-attaches after an upgrade.

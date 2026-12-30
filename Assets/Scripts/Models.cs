@@ -102,7 +102,7 @@ public static class Models
         // turned half round. The kit models that were authored for this camera keep their yaw.
         switch(kind){
             case "forge": case "farm": case "knighthall": case "cookhouse": case "port":
-            case "waterworks": case "goldmine": case "goldstore": case "sawmill":
+            case "waterworks": case "elixirmine": case "elixirstore": case "sawmill":
             case "fishery": case "gate":
                 return 180f;
             default: return 0f;
@@ -232,7 +232,7 @@ public static class Models
         // every building, both sides, both civilisations
         string[] bkinds={"king","princess","barracks","archery","knighthall","hunterhut","hospital",
             "wall","bowworkshop","sawmill","forge","farm","waterworks","fishery","cookhouse","port",
-            "goldstore","meatstore","dragonroost","goldmine"};
+            "elixirstore","meatstore","dragonroost","elixirmine"};
         foreach(var k in bkinds){
             names.Add(Building(k,0,0)); names.Add(Building(k,1,0));
             names.Add(Building(k,0,1)); names.Add(Building(k,1,1));
@@ -442,7 +442,7 @@ public static class Models
 
     // TEMPORARY texture binding for models exported from the v2 kit (Kesho, 2026-12-29).
     // The kit's exports arrive with materials that carry NO texture at all, so every surface
-    // renders as the material's flat colour: the goldmine is an untextured rock and reads as a
+    // renders as the material's flat colour: the elixirmine is an untextured rock and reads as a
     // tan slab filling the frame. Muse is fixing the export at the source; this binds the
     // textures that ship in the model's own folder, by material name, so the mine can be judged
     // tonight. It is NOT a rule: when the export is fixed every material arrives with its own
@@ -976,8 +976,8 @@ public static class Models
             // The plain variant is installed, not the atlas one: the cloth swap replaces a
             // material's texture with banner_blue, and on an atlas material those UVs point into
             // the atlas, so the swap would smear.
-            case "goldstore": return "es_v4/elixir-store-v4_LOD0";
-            // goldmine v2 (2026-12-28, Muse, Kesho approved): a real mine at last - entrance,
+            case "elixirstore": return "es_v4/elixir-store-v4_LOD0";
+            // elixirmine v2 (2026-12-28, Muse, Kesho approved): a real mine at last - entrance,
             // cart on its own siding spur, lantern, elixir veins and a team banner. The procedural
             // headframe BuildingArt used to build over the old rock is not added any more; the
             // model's banner, cart and lantern are separate objects with their own pivots and
@@ -990,7 +990,7 @@ public static class Models
             // approved geometry as v6, but the rock is 20 zoned chunks 2.3-7.8 m thick instead of
             // the old 15 m near-flat slab, and every material carries its texture inside the FBX
             // (7 materials, 7 images). The old slab mesh is replaced outright, not covered.
-            case "goldmine": return "gm_v7/elixir-mine-atlas-v7_LOD0";
+            case "elixirmine": return "gm_v7/elixir-mine-atlas-v7_LOD0";
             // meat store v3 (2026-12-29, Muse): per-LOD files in ms_v3/red, 10 Anim_ parts
             // (awning, banner, door, lantern, sign, carcass and joints, sausages, chimney smoke)
             // that BuildingIdle drives by name. The hanging meat still reads as onions - Muse is
@@ -1742,8 +1742,8 @@ public static class Loc
         Add("b.hospital","مستشفى","Hospital");
         Add("b.port","ميناء","Port");
         Add("b.farm","مزرعة","Farm");
-        Add("b.goldstore","مخزن إكسير","Elixir Store");
-        Add("b.goldmine","منجم إكسير","Elixir Mine");
+        Add("b.elixirstore","مخزن إكسير","Elixir Store");
+        Add("b.elixirmine","منجم إكسير","Elixir Mine");
         Add("b.meatstore","مخزن لحم","Meat Store");
         Add("b.waterworks","ماء","Water");
         Add("b.wall","سور","Wall"); // Instinct 186539: wall piece is player-buildable (defense tab), drag places a row
@@ -1789,8 +1789,8 @@ public static class Loc
         Add("bn.princess","برج الرماية","Archer Tower");
         Add("bn.dragonroost","مبنى الخوارق","Magic Roost");
         Add("bn.port","الميناء الحربي","War Port");
-        Add("bn.goldstore","مخزن الإكسير","Elixir Store");
-        Add("bn.goldmine","منجم الإكسير","Elixir Mine");
+        Add("bn.elixirstore","مخزن الإكسير","Elixir Store");
+        Add("bn.elixirmine","منجم الإكسير","Elixir Mine");
         Add("bn.meatstore","مخزن اللحمة","Meat Store");
         Add("bn.hunterhut","كوخ الصيادين","Hunters' Hut");
         Add("bn.sawmill","منشرة الخشب","Sawmill");
@@ -2001,8 +2001,8 @@ Add("bn.bldg_attacked","مبنى تحت الهجوم","A building is under attac
         Add("sel.act.forge","طوّر الدروع والأسلحة + درّب منجنيق","Upgrade armour and weapons + train a catapult");
         Add("sel.act.fishery","الصيادين بيصطادوا سمك من المية","Fishermen catch fish from the water");
         Add("sel.act.cookhouse","الطباخين بيعملوا وجبات من السمك واللحمة","Cooks make meals from fish and meat");
-        Add("sel.act.goldmine","دخل {0} إكسير/ثانية • عمال {1} • السقف {2}","Income {0} elixir/s • workers {1} • cap {2}");
-        Add("sel.act.goldstore","سقف الإكسير {0} • المستوى {1}","Elixir cap {0} • level {1}");
+        Add("sel.act.elixirmine","دخل {0} إكسير/ثانية • عمال {1} • السقف {2}","Income {0} elixir/s • workers {1} • cap {2}");
+        Add("sel.act.elixirstore","سقف الإكسير {0} • المستوى {1}","Elixir cap {0} • level {1}");
         Add("sel.act.train","درّب جنود، اختر النوع والكمية","Train soldiers — pick the type and amount");
         Add("sel.max","{0} أقصى مستوى","{0} max level");
         Add("sel.under","تحت الإنشاء {0}","Under construction {0}"); // {0} is a Loc.Seconds phrase
@@ -2225,10 +2225,10 @@ Add("bn.bldg_attacked","مبنى تحت الهجوم","A building is under attac
         Add("stage.10","عرش التنين","Dragon throne");
         Add("bld.knighthall.name","ورشة الأقزام","Dwarven workshop");
         Add("bld.knighthall.desc","المكان اللي بيتدرّب فيه القزم الحداد. المبنى الوحيد اللي بيدرّبه.","Where the dwarf smith is trained. The only building that trains him.");
-        Add("bld.goldstore.name","مخزن الإكسير","Elixir store");
-        Add("bld.goldstore.desc","بيرفع سقف الإكسير اللي تقدر تحمله. ابنيه قبل ما المعدّنين يملاوا السقف.","Raises how much elixir you can hold. Build one before your miners fill the cap.");
-        Add("bld.goldmine.name","منجم الإكسير","Elixir mine");
-        Add("bld.goldmine.desc","المعدّنين بيطلعوا الإكسير من الصخر. الدخل بيفضل يجي من غير ما عامل يمشي ويرجع.","Miners dig elixir straight from the rock. The income keeps coming without a worker walking back.");
+        Add("bld.elixirstore.name","مخزن الإكسير","Elixir store");
+        Add("bld.elixirstore.desc","بيرفع سقف الإكسير اللي تقدر تحمله. ابنيه قبل ما المعدّنين يملاوا السقف.","Raises how much elixir you can hold. Build one before your miners fill the cap.");
+        Add("bld.elixirmine.name","منجم الإكسير","Elixir mine");
+        Add("bld.elixirmine.desc","المعدّنين بيطلعوا الإكسير من الصخر. الدخل بيفضل يجي من غير ما عامل يمشي ويرجع.","Miners dig elixir straight from the rock. The income keeps coming without a worker walking back.");
         Add("bld.meatstore.name","مخزن اللحمة","Meat store");
         Add("bld.meatstore.desc","بيخزّن اللحمة اللي الصيادين بيجيبوها، فمش بتضيع.","Stores the meat your hunters bring in, so it does not go to waste.");
         Add("bld.waterworks.name","محطة الماء","Water works");

@@ -243,7 +243,7 @@ public static class AudioManager
         switch (kind)
         {
             case "sawmill":    id = "eco_chop_wood"; break;
-            case "goldmine":   id = "eco_mine_iron"; break;
+            case "elixirmine":   id = "eco_mine_iron"; break;
             case "forge":
             case "knighthall": id = "cbt_melee_stone"; pitch = 0.85f; break; // stone hammering, pitched down a little
             case "barracks":   id = "cbt_war_horn"; maxDur = 0.5f; break;     // short, half a second
@@ -251,7 +251,7 @@ public static class AudioManager
             case "king":
             case "centralcastle": id = "cbt_king_slam"; break;
             case "port":       id = "cbt_ship_cannon"; break;
-            case "goldstore":  id = "eco_gold_tick"; break;
+            case "elixirstore":  id = "eco_gold_tick"; break;
             case "waterworks": id = "bld_tank_fill"; break; // loop row, played once here, not looped
             case "hospital": case "farm": case "fishery":
             case "hunterhut": case "meatstore": case "dragonroost":

@@ -990,8 +990,8 @@ public class GameBootstrap : MonoBehaviour
         System.Tuple.Create("hunterhut",39f,76f),
         System.Tuple.Create("sawmill",-41f,61f),
         System.Tuple.Create("forge",41f,61f),
-        System.Tuple.Create("goldstore",-41f,76f),
-        System.Tuple.Create("goldmine",-41f,90f),
+        System.Tuple.Create("elixirstore",-41f,76f),
+        System.Tuple.Create("elixirmine",-41f,90f),
         System.Tuple.Create("knighthall",11f,46f),
         System.Tuple.Create("princess",-25f,56f),
         System.Tuple.Create("princess",25f,56f),
@@ -1077,7 +1077,7 @@ public class GameBootstrap : MonoBehaviour
             PathStrip(new Vector3(-44f,0,s*51f),new Vector3(44f,0,s*51f),3.2f,pathMat);
             foreach(float px in new[]{-27f,0f,27f})
                 PathStrip(new Vector3(px,0,s*37f),new Vector3(px,0,s*56f),3f,pathMat);
-            PathStrip(new Vector3(-41f,0,s*51f),new Vector3(-41f,0,s*84.5f),2.6f,pathMat); // to goldmine edge (77-5.55)
+            PathStrip(new Vector3(-41f,0,s*51f),new Vector3(-41f,0,s*84.5f),2.6f,pathMat); // to elixirmine edge (77-5.55)
             PathStrip(new Vector3(39f,0,s*51f),new Vector3(39f,0,s*76f),2.6f,pathMat);
             // Instinct 186457: streets must reach doors, not die in grass.
             // Spurs avenue->farm plot/hospital/forge front edges (plan slots).
@@ -2367,7 +2367,7 @@ public class GameBootstrap : MonoBehaviour
         if(model==null||string.IsNullOrEmpty(modelName)||pciv<0) return;
         string[] bkinds={"king","princess","barracks","archery","knighthall","hunterhut","hospital",
             "wall","bowworkshop","sawmill","forge","farm","waterworks","fishery","cookhouse","port",
-            "goldstore","meatstore","dragonroost","goldmine"};
+            "elixirstore","meatstore","dragonroost","elixirmine"};
         foreach(var k in bkinds){
             if(k=="king") continue;
             for(int team=0;team<2;team++) for(int civ=0;civ<2;civ++){
@@ -2415,13 +2415,13 @@ public class GameBootstrap : MonoBehaviour
                 else if(n.Contains("roof")){ rule="roofDesat72"; desatF=0.72f; }
                 else if(n.Contains("accent")){ rule="accentDesat72"; desatF=0.72f; }
                 // Instinct 186477: the black mass top-right of the archer
-                // platform frame is the goldmine rock (rock_detailed_a at
+                // platform frame is the elixirmine rock (rock_detailed_a at
                 // (-41,-77), stone_5 0.16,0.15,0.14 + dark moss), not a
                 // tree and not the dragon nest. Lift its stone/moss to the
                 // faction stone set, keeping the per-part variation.
-                else if(kind=="goldmine" && n.StartsWith("stone")){
+                else if(kind=="elixirmine" && n.StartsWith("stone")){
                     rule="mineStone"; target=Color.Lerp(m.color,new Color(0.42f,0.45f,0.50f),0.55f); }
-                else if(kind=="goldmine" && (n.Contains("moss")||n.Contains("oak_leaf")||n=="vine")){
+                else if(kind=="elixirmine" && (n.Contains("moss")||n.Contains("oak_leaf")||n=="vine")){
                     rule="mineMoss"; target=Color.Lerp(m.color,new Color(0.28f,0.44f,0.20f),0.50f); }
                 if(rule==null) continue;
                 string key=n+"|"+rule;
@@ -2838,7 +2838,7 @@ public class GameBootstrap : MonoBehaviour
             RecolourBuilding(model,kind,civ2);
             // elixir store v3 ships one model whose team cloth is red; the player's
             // side gets the blue cloth so both bases read as their own.
-            if(kind=="goldstore"&&team==0) ElixirBlueCloth(model);
+            if(kind=="elixirstore"&&team==0) ElixirBlueCloth(model);
             if(kind=="farm"&&team==0) BlueBanner(model);       // farm v5 ships red cloth for both sides
             // hunter hut v2 ships its banner sheet red (the FBX calls the slot banner_blue, the
             // picture is the red field with the gold stag skull), so the player's side takes the
@@ -2857,7 +2857,7 @@ public class GameBootstrap : MonoBehaviour
                 Resources.Load<Texture2D>("Models/ar_v4/textures/red_cloth_blue"),
                 Resources.Load<Texture2D>("Models/ar_v4/textures/banner_archery_blue"));
             if(kind=="waterworks"&&team==0) BlueBanner(model); // waterworks v3 carries the red banner
-            if(kind=="goldmine"&&team==0) BlueBanner(model);   // goldmine v2 carries the red banner and team_red cloth
+            if(kind=="elixirmine"&&team==0) BlueBanner(model);   // elixirmine v2 carries the red banner and team_red cloth
             // hospital: the green cross stays green for BOTH factions (it is the building's identity),
             // and only the two small side pennants carry the team colour. Muse is adding those
             // pennants now, so the swap runs here already: BlueBanner matches a banner/team texture
@@ -2870,12 +2870,12 @@ public class GameBootstrap : MonoBehaviour
                 WorkedPlot(pc,5.6f,4.4f,BattleManager.TerrainHeightAt(pc.x,pc.z));
             }
             // NO COMBINE (Kesho, 2026-12-29). CombineStaticBuilding merged a whole building into
-            // one mesh and disabled its own parts, and the goldmine is what that costs: 26 parts
+            // one mesh and disabled its own parts, and the elixirmine is what that costs: 26 parts
             // carrying 20 materials became one surface that reads as a flat brown plate, so the
             // building stopped looking like what it produces. A static building's 26 renderers are
             // not a phone problem, and a merge that loses the read is not worth the draw calls.
             // If batching comes back it must preserve one submesh per material and be proved on
-            // the goldmine first. Until then every building draws its own parts with their own
+            // the elixirmine first. Until then every building draws its own parts with their own
             // materials.
             // CombineStaticBuilding(go,model,kind,civ2,team,isGate);
         }
@@ -3096,7 +3096,25 @@ public class GameBootstrap : MonoBehaviour
         return m;
     }
     // ---------- levels / evolution ----------
-    public int LevelOfKind(int civ,string kind){ return Mathf.Clamp(PlayerPrefs.GetInt("lvl_"+civ+"_"+kind,1),1,5); }
+    // Insurance, not a feature (main, 2026-12-30 20:20 EET): a device that levelled its mine
+    // before the rename keeps that level. The old key is read once and written forward; it is
+    // never deleted, and nothing is logged, because there is no legacy save to speak of.
+    static string LegacyLevelKind(string kind)
+    {
+        return kind=="elixirmine"?"goldmine":kind=="elixirstore"?"goldstore":kind;
+    }
+    public int LevelOfKind(int civ,string kind)
+    {
+        string key="lvl_"+civ+"_"+kind;
+        if(!PlayerPrefs.HasKey(key)){
+            string old="lvl_"+civ+"_"+LegacyLevelKind(kind);
+            if(old!=key && PlayerPrefs.HasKey(old)){
+                PlayerPrefs.SetInt(key,PlayerPrefs.GetInt(old,1));
+                PlayerPrefs.Save();
+            }
+        }
+        return Mathf.Clamp(PlayerPrefs.GetInt(key,1),1,5);
+    }
     // 150,350,800,1800 (Kesho via main, 2026-12-30 20:12 EET: the upgrades get hard, cost only,
     // no waiting timer). Total 3,100 for one unit from level 1 to 5, up from 1,500. Was
     // 100*(1<<(lvl-1)) - 100,200,400,800.
@@ -3942,7 +3960,7 @@ public class GameBootstrap : MonoBehaviour
     {
         string[] kinds={"king","princess","barracks","archery","knighthall","hunterhut","hospital",
             "wall","bowworkshop","sawmill","forge","farm","waterworks","fishery","cookhouse","port",
-            "goldstore","meatstore","dragonroost","goldmine","gate"};
+            "elixirstore","meatstore","dragonroost","elixirmine","gate"};
         var sb=new System.Text.StringBuilder();
         for(int civ=0;civ<2;civ++) for(int t=0;t<2;t++){
             foreach(var k in kinds){
@@ -5262,8 +5280,8 @@ public class GameBootstrap : MonoBehaviour
             new[]{"knighthall",Loc.T("b.knighthall"),"soldiers"},new[]{"forge",Loc.T("b.forge"),"soldiers"},
             new[]{"princess",Loc.T("b.princess"),"defense"},new[]{"wall",Loc.T("b.wall"),"defense"},new[]{"wallgate",Loc.T("b.gate"),"defense"},new[]{"hospital",Loc.T("b.hospital"),"defense"},
             new[]{"port",Loc.T("b.port"),"defense"},
-            new[]{"farm",Loc.T("b.farm"),"economy"},new[]{"goldstore",Loc.T("b.goldstore"),"economy"},
-            new[]{"goldmine",Loc.T("b.goldmine"),"economy"},
+            new[]{"farm",Loc.T("b.farm"),"economy"},new[]{"elixirstore",Loc.T("b.elixirstore"),"economy"},
+            new[]{"elixirmine",Loc.T("b.elixirmine"),"economy"},
             new[]{"meatstore",Loc.T("b.meatstore"),"economy"},new[]{"waterworks",Loc.T("b.waterworks"),"economy"},
             new[]{"sawmill",Loc.T("b.sawmill"),"economy"},new[]{"hunterhut",Loc.T("b.hunterhut"),"economy"},new[]{"fishery",Loc.T("b.fishery"),"economy"},
             new[]{"cookhouse",Loc.T("b.cookhouse"),"economy"},
@@ -5580,8 +5598,8 @@ public class GameBootstrap : MonoBehaviour
         new[]{"port","bld.port.name","bld.port.desc","bld.rarity.rare","bld.race.all","500","8","1"},
         new[]{"farm","bld.farm.name","bld.farm.desc","bld.rarity.common","bld.race.all","200","8","1"},
         new[]{"knighthall","bld.knighthall.name","bld.knighthall.desc","bld.rarity.rare","bld.race.dwarves","300","8","1"},
-        new[]{"goldstore","bld.goldstore.name","bld.goldstore.desc","bld.rarity.rare","bld.race.all","350","8","1"},
-        new[]{"goldmine","bld.goldmine.name","bld.goldmine.desc","bld.rarity.rare","bld.race.all","350","8","1"},
+        new[]{"elixirstore","bld.elixirstore.name","bld.elixirstore.desc","bld.rarity.rare","bld.race.all","350","8","1"},
+        new[]{"elixirmine","bld.elixirmine.name","bld.elixirmine.desc","bld.rarity.rare","bld.race.all","350","8","1"},
         new[]{"meatstore","bld.meatstore.name","bld.meatstore.desc","bld.rarity.common","bld.race.all","300","8","1"},
         new[]{"waterworks","bld.waterworks.name","bld.waterworks.desc","bld.rarity.rare","bld.race.all","300","8","1"},
         new[]{"sawmill","bld.sawmill.name","bld.sawmill.desc","bld.rarity.common","bld.race.all","300","8","1"},
@@ -5610,8 +5628,8 @@ public class GameBootstrap : MonoBehaviour
         {"port",new Rect(0.039f,0.049f,0.920f,0.903f)},
         {"farm",new Rect(0.039f,0.056f,0.922f,0.887f)},
         {"knighthall",new Rect(0.039f,0.054f,0.922f,0.891f)},
-        {"goldstore",new Rect(0.039f,0.101f,0.922f,0.797f)},
-        {"goldmine",new Rect(0.039f,0.084f,0.920f,0.832f)},
+        {"elixirstore",new Rect(0.039f,0.101f,0.922f,0.797f)},
+        {"elixirmine",new Rect(0.039f,0.084f,0.920f,0.832f)},
         {"meatstore",new Rect(0.115f,0.039f,0.770f,0.922f)},
         {"waterworks",new Rect(0.123f,0.041f,0.754f,0.920f)},
         {"sawmill",new Rect(0.039f,0.064f,0.920f,0.874f)},
@@ -6756,8 +6774,8 @@ public class GameBootstrap : MonoBehaviour
             case "princess": return Loc.T("bn.princess");
             case "dragonroost": return Loc.T("bn.dragonroost");
             case "port": return Loc.T("bn.port");
-            case "goldstore": return Loc.T("bn.goldstore");
-            case "goldmine": return Loc.T("bn.goldmine");
+            case "elixirstore": return Loc.T("bn.elixirstore");
+            case "elixirmine": return Loc.T("bn.elixirmine");
             case "meatstore": return Loc.T("bn.meatstore");
             case "hunterhut": return Loc.T("bn.hunterhut");
             case "sawmill": return Loc.T("bn.sawmill");
@@ -7499,7 +7517,7 @@ public class GameBootstrap : MonoBehaviour
     public static float BuildingTargetHeight(string kind){
         switch(kind){
             case "wall": return 3.4f; // Instinct 186578: merlon top; walk 2.30, parapet 2.80
-            case "goldstore": case "goldmine": case "meatstore": return 6f;
+            case "elixirstore": case "elixirmine": case "meatstore": return 6f;
             case "farm": case "hunterhut": case "sawmill": return 7.5f;
             // Kesho 2026-12-29: fishery v5 stands at its own authored size (raw = target, so
             // the scale is 1.0). It is a fish farm, not the house it replaced, and Muse built
@@ -7540,8 +7558,8 @@ public class GameBootstrap : MonoBehaviour
             case "barracks": return 2.1205f;
             case "archery": return 2.0005f;
             case "knighthall": return 8.05f;    // knighthall v5, authored in metres: 8.05 to the flag finial
-            case "goldstore": return 6.54f;   // elixir_store v3, authored in metres: 6.54 full height incl pennant finials (body 6.27)
-            case "goldmine": return 6.40f;   // goldmine v2, authored in metres: 6.40 to the peak
+            case "elixirstore": return 6.54f;   // elixir_store v3, authored in metres: 6.54 full height incl pennant finials (body 6.27)
+            case "elixirmine": return 6.40f;   // elixirmine v2, authored in metres: 6.40 to the peak
             case "meatstore": return 1.8404f;
              case "waterworks": return 7.96f;   // waterworks v3, authored in metres // Blender said 1.561 (blades)
             case "fishery": return 4.54f;   // fishery v5, authored in metres: 4.44 to the flag
@@ -7603,13 +7621,13 @@ public class GameBootstrap : MonoBehaviour
             // model, because the model is what the player sees and walks around (Kesho via main,
             // 2026-12-29). It was +-4.045 x +-3.565, four metres narrower than the thing on screen.
             case "knighthall": return new Vector2(6.090f,3.535f);
-            case "goldstore": return new Vector2(2.933f,2.766f);
-            // goldmine: the collider follows the model, not the old rock it was authored against.
+            case "elixirstore": return new Vector2(2.933f,2.766f);
+            // elixirmine: the collider follows the model, not the old rock it was authored against.
             // Run 52448768236 measured the parts above 1 m at +-7.45 x +-7.36 m against a +-5.99 x
             // +-5.55 rect, so units were walking 1.4-1.8 m into the rock on every side (Kesho).
             // run 52536263556 measured the v7 atlas model at 16.86 x 16.54 m, so the rect is that:
             // the model's own size is the correct size (Kesho via main, 2026-12-29).
-            case "goldmine": return new Vector2(8.430f,8.270f);
+            case "elixirmine": return new Vector2(8.430f,8.270f);
             case "meatstore": return new Vector2(1.776f,2.107f);
             case "waterworks": return new Vector2(3.165f,2.195f); // waterworks v3: 6.33 x 4.39
             case "fishery": return new Vector2(2.104f,2.284f);
@@ -8805,8 +8823,8 @@ public class GameBootstrap : MonoBehaviour
             else if(k=="forge") act=Loc.T("sel.act.forge");
             else if(k=="fishery") act=Loc.T("sel.act.fishery");
             else if(k=="cookhouse") act=Loc.T("sel.act.cookhouse");
-            else if(k=="goldmine") act=Loc.T("sel.act.goldmine",BattleManager.MineRate(selBuilding.buildingLevel),selBuilding.buildingLevel+1,battle.GoldCap(selBuilding.team));
-            else if(k=="goldstore") act=Loc.T("sel.act.goldstore",battle.GoldCap(selBuilding.team),selBuilding.buildingLevel);
+            else if(k=="elixirmine") act=Loc.T("sel.act.elixirmine",BattleManager.MineRate(selBuilding.buildingLevel),selBuilding.buildingLevel+1,battle.GoldCap(selBuilding.team));
+            else if(k=="elixirstore") act=Loc.T("sel.act.elixirstore",battle.GoldCap(selBuilding.team),selBuilding.buildingLevel);
             else foreach(var def in defs)
                 if(def.buildingKind==k) act=Loc.T("sel.act.train");
             selActionBtn.gameObject.SetActive(act!=null);

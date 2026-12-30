@@ -263,7 +263,7 @@ public class TKPathIconDamage : MonoBehaviour
         foreach (var iconTab in new[] {
             new[] { "soldiers", "barracks", "archery", "knighthall", "forge" },
             new[] { "defense", "princess", "wall", "hospital", "port" },
-            new[] { "economy", "farm", "goldstore", "goldmine", "meatstore",
+            new[] { "economy", "farm", "elixirstore", "elixirmine", "meatstore",
                     "waterworks", "sawmill", "hunterhut", "fishery", "cookhouse" },
             new[] { "magic", "dragonroost" } })
         {

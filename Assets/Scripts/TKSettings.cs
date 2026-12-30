@@ -180,8 +180,8 @@ public static class TKSettings
         "civ","arena","playerName","gold","trophies","tutorial","cup","progress","wins","losses"};
     public static readonly string[] ProgressKinds={
         "king","princess","barracks","archery","knighthall","forge","farm","waterworks","fishery",
-        "cookhouse","port","goldstore","meatstore","sawmill","bowworkshop","hospital","hunterhut",
-        "dragonroost","goldmine"};
+        "cookhouse","port","elixirstore","meatstore","sawmill","bowworkshop","hospital","hunterhut",
+        "dragonroost","elixirmine"};
     public static int ProgressKeys()
     {
         int n=0;
@@ -199,8 +199,8 @@ public static class TKSettings
         foreach(var k in new[]{"lvl_0_king","lvl_1_king"}) PlayerPrefs.DeleteKey(k);
         // every per-kind level key the battle writes
         foreach(var kind in new[]{"king","princess","barracks","archery","knighthall","forge","farm",
-                                  "waterworks","fishery","cookhouse","port","goldstore","meatstore",
-                                  "sawmill","bowworkshop","hospital","hunterhut","dragonroost","goldmine"})
+                                  "waterworks","fishery","cookhouse","port","elixirstore","meatstore",
+                                  "sawmill","bowworkshop","hospital","hunterhut","dragonroost","elixirmine"})
             for(int c=0;c<2;c++) PlayerPrefs.DeleteKey("lvl_"+c+"_"+kind);
         PlayerPrefs.SetInt(KClearEpoch,PlayerPrefs.GetInt(KClearEpoch,0)+1);
         PlayerPrefs.Save();

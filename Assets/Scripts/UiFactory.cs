@@ -522,10 +522,17 @@ public static class UiFactory
         {"hammer",new Rect(0.068f,0.049f,0.863f,0.902f)},
     };
     // Elixir icon v2 (Muse, approved 2026-12-29). Building icons are loaded by file name built
-    // from the building kind, and that kind is still "goldstore": it is in the save data and in
-    // the gameplay checks that count elixir, so renaming the kind would break both. The icon file
-    // is mapped here, in one place, instead.
-    public static string IconKind(string kind){ return kind=="goldstore"?"elixir":kind; }
+    // from the building kind. Two kinds and their icon files disagree on purpose (Kesho via main,
+    // 2026-12-30 20:20 EET): the elixir store's icon is icon_elixir.png, and the elixir mine's icon
+    // is still icon_goldmine.png and icon_goldmine_dark.png on disk. Renaming a file is a broken
+    // reference on every machine that has not pulled, so the map lives here and the files stay.
+    // Every other kind is identity.
+    public static string IconKind(string kind)
+    {
+        if(kind=="elixirstore") return "elixir";
+        if(kind=="elixirmine") return "goldmine";
+        return kind;
+    }
 
     public static Sprite ResourceIcon(string kind)
     {

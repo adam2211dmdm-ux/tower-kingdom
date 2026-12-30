@@ -18,7 +18,7 @@ using System.Collections.Generic;
 // gold mirror plan left the player with 2 catapults and no attack in
 // 1,800 s). Costs read from Battle.cs: player start gold 1,500, trickle
 // 1.2/s; BuildCost barracks/archery/hunterhut/sawmill/forge/knighthall
-// 300, goldstore/goldmine 350, farm 200, princess 450 (13-step plan
+// 300, elixirstore/elixirmine 350, farm 200, princess 450 (13-step plan
 // 4,500); PerSoldierCost swordsman 40 / archer 50 / catapult 280, whole
 // 30-soldier battalions 1,200 / 1,500. So: (1) core unlocks only -
 // barracks+archery (600); (2) army first, no other build spending until
@@ -26,7 +26,7 @@ using System.Collections.Generic;
 // heads with leader) then 15 archers (750, 16 heads) = 32 combat heads;
 // on trickle alone the archer batch is affordable at ~t=375 and the
 // first attack order lands ~t=400, well before t=900; (3) then strict
-// alternation, one plan build step (hunterhut, goldmine, goldstore,
+// alternation, one plan build step (hunterhut, elixirmine, elixirstore,
 // farm, sawmill, forge, knighthall, princess x4 - same south-bank
 // positions, princesses last) then one 200-gold reinforcement batch
 // (5 swordsmen / 4 archers, catapult 280 once forge exists) while
@@ -108,8 +108,8 @@ public class TKMatchL3 : MonoBehaviour
             System.Tuple.Create("barracks",   new Vector3(-27f, 0, -(21f + bs))),
             System.Tuple.Create("archery",    new Vector3(-10f, 0, -(21f + bs))),
             System.Tuple.Create("hunterhut",  new Vector3( 39f, 0, -(51f + bs))),
-            System.Tuple.Create("goldmine",   new Vector3(-41f, 0, -(65f + bs))),
-            System.Tuple.Create("goldstore",  new Vector3(-41f, 0, -(51f + bs))),
+            System.Tuple.Create("elixirmine",   new Vector3(-41f, 0, -(65f + bs))),
+            System.Tuple.Create("elixirstore",  new Vector3(-41f, 0, -(51f + bs))),
             System.Tuple.Create("farm",       new Vector3(-38f, 0, -(12f + bs))),
             System.Tuple.Create("sawmill",    new Vector3(-41f, 0, -(36f + bs))),
             System.Tuple.Create("forge",      new Vector3( 41f, 0, -(36f + bs))),
