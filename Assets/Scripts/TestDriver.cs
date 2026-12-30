@@ -436,8 +436,9 @@ public class TestDriver : MonoBehaviour
     // renderer nearest the camera at the centre of the frame part of the subject. Either answer
     // no, and the capture is a red check by name, with the on-screen pixel size beside it.
     // Viewport coordinates, not pixels: a headless player has no trustworthy Screen size.
-    void FrameCheck(string name, Entity e, bool gate = true)
+    void FrameCheck(string name, Entity e, string mode = "frame")
     {
+        bool gate = mode != "info";
         var cam = game.Cam;
         if (cam == null || e == null || e.model == null) {
             Debug.Log("[TKFRAME] " + name + " FAIL no model");
@@ -482,14 +483,23 @@ public class TestDriver : MonoBehaviour
             if (!inside) continue;
             if (z < ownerZ) { ownerZ = z; owner = rr.gameObject.name; mine = rr.transform.IsChildOf(e.model.transform); }
         }
-        bool pass = front && cover >= 5f && mine;
-        Debug.Log("[TKFRAME] " + name + " " + (pass ? "PASS" : "FAIL") +
+        bool pass = front && mine;
+        // Two gates, on purpose (main, 2026-12-30 10:51 EET): a framed close-up has to fill 5% of
+        // the picture, and a gameplay-camera shot only has to be in it at all. A single unit at
+        // gameplay zoom is legitimately small, and a gate that always trips is noise - but leaving
+        // it ungated is how a run of empty fields passed for evidence. Coverage is printed either
+        // way, so the number is on the record even when the shot passes.
+        bool intersects = front && x1 > 0f && x0 < 1f && y1 > 0f && y0 < 1f;
+        if (mode == "frame") pass = pass && cover >= 5f;
+        else if (mode == "presence") pass = pass && intersects;
+        Debug.Log("[TKFRAME] " + name + " " + (pass ? "PASS" : "FAIL") + " mode=" + mode +
                   " subjectRenderers=" + n +
                   " onScreen=" + (vw * 100f).ToString("0") + "x" + (vh * 100f).ToString("0") + "% of frame" +
                   " coverage=" + cover.ToString("1") + "%" +
+                  " inFrame=" + intersects +
                   " centreOwner=" + owner + (mine ? " (the subject)" : " (NOT the subject)"));
-        if (gate) Check("capture " + name + " shows its subject (" + (vw * 100f).ToString("0") + "x" +
-                        (vh * 100f).ToString("0") + "% of frame, centre " + owner + ")", pass);
+        if (gate) Check("capture " + name + " shows its subject (" + mode + ", " + (vw * 100f).ToString("0") + "x" +
+                        (vh * 100f).ToString("0") + "% of frame, coverage " + cover.ToString("1") + "%, centre " + owner + ")", pass);
     }
 
     // ===== creature portraits (Instinct 2026-12-29, for the art handoff) =====
@@ -700,7 +710,7 @@ public class TestDriver : MonoBehaviour
             game.SnapCamForTest(1.0f,e.Pos.x,e.Pos.z);
             yield return new WaitForSeconds(0.3f);
             Capture(prefix+"-"+e.kind+"-cam");
-            FrameCheck(prefix+"-"+e.kind+"-cam",e,false);
+            FrameCheck(prefix+"-"+e.kind+"-cam",e,"presence");
         }
         for(int j=0;j<made.Count;j++) if(made[j]!=null&&made[j].Alive) game.battle.ForceKill(made[j]);
         game.camOverride=false;
@@ -5420,8 +5430,16 @@ public class TestDriver : MonoBehaviour
             bool bowOk=game.battle.UpgradeForge(0,"bow");
             string bowWhy=" forge="+(fb0!=null)+(fb0!=null?" constructT="+fb0.constructT.ToString("F2")+" pending="+fb0.pendingForge:"")+
                           " iron="+game.battle.iron[0]+" elixir="+Mathf.RoundToInt(game.battle.elixirP);
+            // The level lands when the upgrade finishes, and a building only finishes while a
+            // builder hammers it (Battle.cs: the constructT-=dt block is behind
+            // BuilderHammering, which needs siteBuilder and hunterState==1). Setting constructT
+            // to 0.01 and waiting 0.6 s therefore never completed anything: the card was judged
+            // before the worker had even walked over. Wait for the level itself (main,
+            // 2026-12-30 10:51 EET: say which failures are open and why).
+            float bowWait=0f;
+            while(bowWait<30f&&game.battle.bowLvl[0]==bow0){ bowWait+=0.5f; yield return new WaitForSeconds(0.5f); }
+            bowWhy+=" waited="+bowWait.ToString("0.0")+"s";
             if(fb0!=null) fb0.constructT=0.01f;
-            yield return new WaitForSeconds(0.6f);
             Check("bow card upgrade applies (lvl "+bow0+"->"+game.battle.bowLvl[0]+" ok="+bowOk+bowWhy+")",
                 bowOk&&game.battle.bowLvl[0]==bow0+1);
             Tap("ForgeClose");
@@ -6135,6 +6153,18 @@ Capture("05-battle-mid");
             if (ib.model != null)
                 foreach (var t in ib.model.GetComponentsInChildren<Transform>(true))
                     if (t != null && t.name.ToLowerInvariant().StartsWith("anim_")) animParts.Add(t);
+            // A building with no driver is a building nothing will ever move, and the run could
+            // only say "driverParts=-1". Print the part names and whether the driver would claim
+            // each one, so the next log names the reason instead of the symptom (main,
+            // 2026-12-30 10:51 EET).
+            if (idleComp == null) {
+                string names = "";
+                for (int pi = 0; pi < animParts.Count; pi++) {
+                    var pr = animParts[pi].GetComponent<Renderer>();
+                    names += " " + animParts[pi].name + "=" + (pr != null && BuildingIdle.WillDrive(pr) ? "drive" : "skip");
+                }
+                Debug.Log("[TKIDLE] " + idleKind + " has no driver; parts:" + (names.Length > 0 ? names : " none"));
+            }
             var q0 = new Quaternion[animParts.Count];
             var p0 = new Vector3[animParts.Count];
             for (int i = 0; i < animParts.Count; i++) {
@@ -6229,7 +6259,7 @@ Capture("05-battle-mid");
                         game.SnapCamForTest(0.42f,octoB.Pos.x,octoB.Pos.z);
                         yield return new WaitForSeconds(0.25f);
                         Capture("16-octo-walk");
-                        FrameCheck("16-octo-walk",octoB,false);
+                        FrameCheck("16-octo-walk",octoB,"presence");
                     }
                 }
                 Debug.Log("[TKOCTO] walk: leg swing="+(lmax-lmin).ToString("0")+" deg, tentacle swing="+
@@ -6245,12 +6275,12 @@ Capture("05-battle-mid");
                 game.SnapCamForTest(0.42f,octoB.Pos.x,octoB.Pos.z);
                 yield return new WaitForSeconds(0.3f);
                 Capture("16-octo-attack");
-                FrameCheck("16-octo-attack",octoB,false);
+                FrameCheck("16-octo-attack",octoB,"presence");
                 game.battle.Damage(octoB,5f,1,"swordsman");
                 yield return null;
                 yield return null;
                 Capture("16-octo-ink");
-                FrameCheck("16-octo-ink",octoB,false);
+                FrameCheck("16-octo-ink",octoB,"presence");
                 Debug.Log("[TKOCTO] attack and ink captures taken; the ink came through the real Damage path on the octopus");
                 if(foeO!=null) game.battle.ForceKill(foeO);
                 game.camOverride=false;
@@ -6387,12 +6417,17 @@ Capture("05-battle-mid");
         { var fb1=game.battle.FindBuilding(0,"forge");
           if(fb1==null) fb1=game.PlaceBuilding(0,"forge",new Vector3(18f,0,-30f));
           if(fb1!=null){ fb1.constructT=0f; fb1.pendingForge=false; }
+          int armor0=game.battle.armorLvl[0];
           bool fOk=game.battle.UpgradeForge(0,"armor");
           string fWhy=" forge="+(fb1!=null)+(fb1!=null?" constructT="+fb1.constructT.ToString("F2")+" pending="+fb1.pendingForge:"")+
                       " iron="+game.battle.iron[0]+" elixir="+Mathf.RoundToInt(game.battle.elixirP)+" ok="+fOk;
+          // Same as the bow card: wait for the builder to finish the upgrade instead of assuming
+          // that setting constructT to 0.01 completes it.
+          float fWait=0f;
+          while(fWait<30f&&game.battle.armorLvl[0]==armor0){ fWait+=0.5f; yield return new WaitForSeconds(0.5f); }
+          fWhy+=" waited="+fWait.ToString("0.0")+"s";
           if(fb1!=null) fb1.constructT=0.01f;
-          yield return new WaitForSeconds(0.6f);
-          Check("forge armor upgrade (armor "+game.battle.armorLvl[0]+fWhy+")", fOk && game.battle.armorLvl[0]==1); }
+          Check("forge armor upgrade (armor "+game.battle.armorLvl[0]+fWhy+")", fOk && game.battle.armorLvl[0]==armor0+1); }
         game.ShowForgePanel();
         yield return new WaitForSeconds(0.6f);
         Capture("05f-forge-panel");
@@ -6469,8 +6504,15 @@ Capture("05-battle-mid");
             var swordDef=UnitDef.DefsFor(game.playerCiv)[0];
             var barracksB=game.battle.FindBuilding(0,swordDef.buildingKind);
             game.battle.elixirP=9000f;
-            Check("whole battalion training queues 30",
-                game.battle.TryTrain(0,swordDef));
+            // A refusal with no numbers cannot be read (main, 2026-12-30 10:51 EET). Supply, the
+            // barracks queue and the elixir go in the line either way.
+            int qb=0; if(barracksB!=null) foreach(var kv in game.battle.queues) if(kv.Key==barracksB) qb=kv.Value.Count;
+            bool trainOk=game.battle.TryTrain(0,swordDef);
+            Debug.Log("[TKTRAIN] whole battalion TryTrain="+trainOk+" supply="+game.battle.SupplyUsed(0)+"/"+
+                      game.battle.SupplyCap(0)+" queue="+qb+" elixir="+Mathf.RoundToInt(game.battle.elixirP)+
+                      " barracks="+(barracksB!=null?barracksB.kind+"@"+barracksB.Pos.x.ToString("F0")+","+barracksB.Pos.z.ToString("F0"):"none"));
+            Check("whole battalion training queues 30 (ok="+trainOk+" supply="+game.battle.SupplyUsed(0)+"/"+
+                  game.battle.SupplyCap(0)+" queue="+qb+")", trainOk);
             var bat=game.battle.SpawnBattalion(0,swordDef,1,
                 barracksB!=null?barracksB.Pos:new Vector3(-14f,0,-27f),30);
             foreach(var m in bat.members) m.hp=m.maxHp=100000f; // no combat deaths mid-test
@@ -6546,11 +6588,15 @@ Capture("05-battle-mid");
             game.battle.elixirP=9000f;
             int aliveBeforeKill=bat.AliveCount;
             if(doomed!=null) game.battle.ForceKill(doomed);
-            bool replaced=false;
-            for(int wi=0;wi<40&&!replaced;wi++){ yield return new WaitForSeconds(0.5f);
+            bool replaced=false; float rWait=0f;
+            for(int wi=0;wi<40&&!replaced;wi++){ yield return new WaitForSeconds(0.5f); rWait+=0.5f;
                 if(bat.AliveCount==aliveBeforeKill) replaced=true; }
+            Debug.Log("[TKREPLACE] replaced="+replaced+" waited="+rWait.ToString("0.0")+"s supply="+
+                      game.battle.SupplyUsed(0)+"/"+game.battle.SupplyCap(0)+" alive="+bat.AliveCount+
+                      " before="+aliveBeforeKill+" elixir="+Mathf.RoundToInt(game.battle.elixirP));
             Check("dead replaced, joins incomplete battalion (alive="+bat.AliveCount
-                +" before="+aliveBeforeKill+")",
+                +" before="+aliveBeforeKill+" waited="+rWait.ToString("0.0")+"s supply="+
+                game.battle.SupplyUsed(0)+"/"+game.battle.SupplyCap(0)+")",
                 replaced&&bat.AliveCount==aliveBeforeKill);
             // collision/ground audit (Adam: no wall-through, no under-ground)
             Entity probe=null;
@@ -7161,6 +7207,17 @@ Capture("05-battle-mid");
             Capture("10-settings-final");
             TKSettingsScreen.Hide();
             yield return new WaitForSeconds(0.2f);
+        }
+        // The pause button lives on the battle HUD. The walk had left another screen open at this
+        // point (06-pause.png shows the buildings page with an upgrade popup), so the button was
+        // not in the scene at all and both checks read red on a working pause (main, 2026-12-30
+        // 10:51 EET). Return to the battle screen the way a player does, then tap.
+        if(GameObject.Find("PauseButton")==null){
+            Tap("NavItem_home");
+            yield return new WaitForSeconds(0.6f);
+            Debug.Log("[TKPAUSE] pause button was not on screen; tapped NavItem_home, now present="+
+                      (GameObject.Find("PauseButton")!=null)+
+                      " battleHud="+(GameObject.Find("BattleHud")!=null?GameObject.Find("BattleHud").activeSelf.ToString():"none"));
         }
         Tap("PauseButton");
         yield return new WaitForSecondsRealtime(0.5f);
