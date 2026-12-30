@@ -246,6 +246,12 @@ jobs:
           done
           run_pass "checks" 1200 "[TKCHK]" -tkchecks -lang ar
           run_pass "leak" 600 "[TKLEAK]" -tkLeak -tkTenBase -lang en
+          # The chest queue across three launches (main, 2026-12-30 12:02 EET): one earns two chests and
+          # quits, one restarts and opens them, one restarts again and finds the money still there. Three
+          # processes, because a restart is exactly what the check is about.
+          run_pass "chest1" 300 "[TKCHESTL1]" -tkChestGrant -lang en
+          run_pass "chest2" 300 "[TKCHESTL2]" -tkChestOpen -lang en
+          run_pass "chest3" 300 "[TKCHESTL3]" -tkChestAfter -lang en
           if [ "$PASS_FAILED" -ne 0 ]; then
             echo "::error::at least one proof pass produced nothing - see the pass messages above"
             exit 1
@@ -265,6 +271,7 @@ jobs:
           grep -h 'TKCHANNEL\|\[TK\] card\|\[TKCI\]\|\[TKMX\]\|\[TKLEAK\]' proof/proof-*.log > proof/build-lines.txt 2>/dev/null || true
           grep -h 'TKCHK\|TKGROUND\|\[TKTEST\]' proof/*.log > proof/checks-lines.txt 2>/dev/null || true
           grep -h 'TKLEAK' proof/*.log > proof/leak-lines.txt 2>/dev/null || true
+          grep -h 'TKCHESTL1\|TKCHESTL2\|TKCHESTL3\|TKCHEST\]' proof/chest*.log > proof/chest-lines.txt 2>/dev/null || true
           total=$(cat proof/proof31-lines.txt 2>/dev/null | wc -l)
           fails=$(grep -h 'TKPROOF31\] FAIL\|TKTEST\] FAIL' proof/proof-*.log 2>/dev/null | wc -l)
           chk=$(grep -h 'TKCHK' proof/checks.log 2>/dev/null | wc -l)
@@ -300,6 +307,10 @@ jobs:
             proof/checks-lines.txt
             proof/leak.log
             proof/leak-lines.txt
+            proof/chest1.log
+            proof/chest2.log
+            proof/chest3.log
+            proof/chest-lines.txt
           if-no-files-found: warn
           retention-days: 14
 
@@ -348,4 +359,11 @@ jobs:
           if [ "$leak" -eq 0 ]; then
             echo "::warning::no TKLEAK lines: the ten-base leak window did not run (not gating yet)"
           fi
-          echo "proof clean: $total lines, 0 FAIL, checks $chk lines 0 FAIL"
+          # The chest queue is gated too: the FAIL lines are what prove the queue, the pop order and
+          # the payment survived a restart, and an ungated check is a check nobody reads.
+          chestf=$(cat proof/chest1.log proof/chest2.log proof/chest3.log 2>/dev/null | grep -c 'TKTEST\] FAIL' || true)
+          if [ "${chestf:-0}" -ne 0 ]; then
+            echo "::error::${chestf} chest queue FAIL lines"
+            exit 1
+          fi
+          echo "proof clean: $total lines, 0 FAIL, checks $chk lines 0 FAIL, chest queue ${chestf:-0} FAIL"

@@ -25,7 +25,17 @@ public class TestDriver : MonoBehaviour
         bool unitProof = false; bool gfxProof = false; bool behaviourProof = false; bool woundedProof = false;
         bool checks = false;
         bool leak = false;
-        foreach (var a in args) { if (a == "-tkTest") active = true; if (a == "-tkMapShot") mapShot = true; if (a == "-tkFastShot") { mapShot = true; fastShot = true; } if (a == "-tkUnitProof") unitProof = true; if (a == "-tkGfxProof") gfxProof = true; if (a == "-tkBehaviourProof") behaviourProof = true; if (a == "-tkWoundedProof") woundedProof = true; if (a == "-tkchecks") checks = true; if (a == "-tkLeak") leak = true; }
+        bool chestGrant = false, chestOpen = false, chestAfter = false;
+        foreach (var a in args) { if (a == "-tkTest") active = true; if (a == "-tkMapShot") mapShot = true; if (a == "-tkFastShot") { mapShot = true; fastShot = true; } if (a == "-tkUnitProof") unitProof = true; if (a == "-tkGfxProof") gfxProof = true; if (a == "-tkBehaviourProof") behaviourProof = true; if (a == "-tkWoundedProof") woundedProof = true; if (a == "-tkchecks") checks = true; if (a == "-tkLeak") leak = true; if (a == "-tkChestGrant") chestGrant = true; if (a == "-tkChestOpen") chestOpen = true; if (a == "-tkChestAfter") chestAfter = true; }
+        // The chest queue across launches (main, 2026-12-30 12:02 EET). Three tiny launches, no login
+        // and no match: PlayerPrefs is the thing under test, and it only survives if the process ends.
+        if (chestGrant || chestOpen || chestAfter) {
+            outDir = ShotDir();
+            if (chestGrant) StartCoroutine(RunChestGrant());
+            else if (chestOpen) StartCoroutine(RunChestOpen());
+            else StartCoroutine(RunChestAfter());
+            return;
+        }
         // -tkchecks: the state and behaviour checks in their own launch. They spawn units and pin
         // speedMul at 4, so they must never share a process with a capture run. 2026-12-28:
         // CHECK3-6 had never run on the merged tree because nothing ever called them.
@@ -3987,6 +3997,88 @@ public class TestDriver : MonoBehaviour
         sb.Append("units=").Append(total);
         foreach (var kv in counts) sb.Append(' ').Append(kv.Key).Append('=').Append(kv.Value);
         return sb.ToString();
+    }
+
+    // ===== the chest queue across three launches (main, 2026-12-30 12:02 EET, batch item 2) =====
+    // PlayerPrefs lives on disk between player launches, so the only honest way to prove a restart does
+    // not eat a chest is three separate processes: one earns and quits, one reads and opens, one
+    // confirms the money and the empty queue survived. Doing all three in one process proves nothing
+    // about a restart, which is the failure the check exists for.
+    IEnumerator RunChestGrant()
+    {
+        Debug.Log("[TKCHESTL1] ===== launch 1: earn two chests, quit without opening either =====");
+        TKChest.ClearForTest();
+        int q0=TKChest.Count;
+        int iA=TKChest.Grant(true,1200f);   // gold: 18 cups, 260 coins, 1 gem, 2 pieces
+        int iB=TKChest.Grant(false,400f);   // wood:  8 cups, 120 coins, 0 gems, 1 piece
+        Check("chest launch 1 starts from an empty queue (was "+q0+")", q0==0);
+        Check("chest launch 1 queues two without overwriting the first (queued="+TKChest.Count+
+              " first="+TKChest.TierAt(iA)+" second="+TKChest.TierAt(iB)+")",
+              TKChest.Count==2&&TKChest.TierAt(iA)=="gold"&&TKChest.TierAt(iB)=="wood");
+        Check("chest launch 1 head is the chest earned first (head="+TKChest.Tier+" cups="+TKChest.Cups+
+              " coins="+TKChest.Coins+")", TKChest.Tier=="gold"&&TKChest.Cups==18&&TKChest.Coins==260);
+        Debug.Log("[TKCHESTL1] left queued="+TKChest.Count+" head="+TKChest.Tier+" cups="+TKChest.Cups+
+                  " coins="+TKChest.Coins+" - quitting now, nothing opened");
+        CheckSummary("chest-launch-1");
+        yield return new WaitForSeconds(0.6f);
+        Application.Quit();
+    }
+
+    IEnumerator RunChestOpen()
+    {
+        Debug.Log("[TKCHESTL2] ===== launch 2: read what launch 1 left, then open both =====");
+        int n=TKChest.Count;
+        string t0=TKChest.Tier; int cu0=TKChest.Cups, co0=TKChest.Coins;
+        Check("chest launch 2 sees both chests after a restart (queued="+n+")", n==2);
+        Check("chest launch 2 reads the first chest unchanged (tier="+t0+" cups="+cu0+" coins="+co0+")",
+              t0=="gold"&&cu0==18&&co0==260);
+        int oldCups=PlayerPrefs.GetInt("trophies",0), oldCoins=PlayerPrefs.GetInt("coins",0);
+        int sumCups=0, sumCoins=0, sumGems=0;
+        string order="";
+        for(int k=0;k<2;k++){
+            string t=TKChest.Tier; int cu=TKChest.Cups, co=TKChest.Coins, ge=TKChest.Gems;
+            order+=(order.Length>0?",":"")+t;
+            sumCups+=cu; sumCoins+=co; sumGems+=ge;
+            // the same credit the home reveal makes, from the same stored numbers, then the pop
+            PlayerPrefs.SetInt("trophies",PlayerPrefs.GetInt("trophies",0)+cu);
+            PlayerPrefs.SetInt("coins",PlayerPrefs.GetInt("coins",0)+co);
+            PlayerPrefs.SetInt("gems",PlayerPrefs.GetInt("gems",0)+ge);
+            PlayerPrefs.Save();
+            int a,b,c2,d2; TKChest.Take(out a,out b,out c2,out d2);
+            Debug.Log("[TKCHESTL2] opened "+(k+1)+" tier="+t+" cups="+cu+" coins="+co+" gems="+ge+
+                      " queuedNow="+TKChest.Count);
+        }
+        Check("chest launch 2 opened them in the order they were earned ("+order+")", order=="gold,wood");
+        Check("chest launch 2 queue empty after both (queued="+TKChest.Count+" pending="+TKChest.Pending+")",
+              TKChest.Count==0&&!TKChest.Pending);
+        int nowCups=PlayerPrefs.GetInt("trophies",0), nowCoins=PlayerPrefs.GetInt("coins",0);
+        Check("chest launch 2 paid exactly what was stored (cups +"+(nowCups-oldCups)+" of "+sumCups+
+              ", coins +"+(nowCoins-oldCoins)+" of "+sumCoins+")",
+              nowCups-oldCups==sumCups&&nowCoins-oldCoins==sumCoins&&sumCups==26&&sumCoins==380);
+        // what launch 3 has to still find on disk
+        PlayerPrefs.SetInt("chest.probe.cups",nowCups);
+        PlayerPrefs.SetInt("chest.probe.coins",nowCoins);
+        PlayerPrefs.SetInt("chest.probe.gems",PlayerPrefs.GetInt("gems",0));
+        PlayerPrefs.Save();
+        CheckSummary("chest-launch-2");
+        yield return new WaitForSeconds(0.6f);
+        Application.Quit();
+    }
+
+    IEnumerator RunChestAfter()
+    {
+        Debug.Log("[TKCHESTL3] ===== launch 3: the payment and the empty queue survived a second restart =====");
+        Check("chest launch 3 nothing pending after a second restart (queued="+TKChest.Count+")",
+              TKChest.Count==0&&!TKChest.Pending);
+        int wantCups=PlayerPrefs.GetInt("chest.probe.cups",-1), wantCoins=PlayerPrefs.GetInt("chest.probe.coins",-1);
+        int gotCups=PlayerPrefs.GetInt("trophies",0), gotCoins=PlayerPrefs.GetInt("coins",0);
+        Check("chest launch 3 the payment is still in the purse (cups "+gotCups+"/"+wantCups+
+              " coins "+gotCoins+"/"+wantCoins+")", wantCups>0&&gotCups==wantCups&&gotCoins==wantCoins);
+        PlayerPrefs.DeleteKey("chest.probe.cups"); PlayerPrefs.DeleteKey("chest.probe.coins");
+        PlayerPrefs.DeleteKey("chest.probe.gems"); PlayerPrefs.Save();
+        CheckSummary("chest-launch-3");
+        yield return new WaitForSeconds(0.6f);
+        Application.Quit();
     }
 
     // -tkchecks: log in, start a real match, then run the state and behaviour checks in it.

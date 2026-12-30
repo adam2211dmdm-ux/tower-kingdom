@@ -5993,6 +5993,10 @@ public class GameBootstrap : MonoBehaviour
     // before the animation starts, so a player who leaves the screen mid-reveal still has it. The
     // counters only animate up to those numbers: nothing here recomputes a reward.
     bool chestRevealBusy;
+    // the tier of the chest THIS reveal is opening, held from before TKChest.Take() pops it: after
+    // the pop the head is the next chest in the queue, so reading TKChest.Tier mid-reveal would name
+    // the wrong chest's model, sound and title (main, 2026-12-30 12:02 EET).
+    string revealTier="wood";
     float chestLidSign=1f;   // chest v5: which way the lid swings, from the hinge side
 
     public bool ChestRevealBusy { get { return chestRevealBusy; } }
@@ -6001,6 +6005,8 @@ public class GameBootstrap : MonoBehaviour
         if(chestRevealBusy||homeScreen==null||!TKChest.Pending) yield break;
         chestRevealBusy=true;
         int cu=TKChest.Cups, c=TKChest.Coins, g=TKChest.Gems, p=TKChest.Pieces;
+        revealTier=TKChest.Tier;
+        int queuedBefore=TKChest.Count;
         string pk=CurrentBoxKind(), pn=CurrentBoxName();
         int oldCoins=coins, oldGems=gems, oldTrophies=trophies;
         trophies+=cu; coins+=c; gems+=g; if(p>0) AddPieces(playerCiv,pk,p);
@@ -6008,7 +6014,7 @@ public class GameBootstrap : MonoBehaviour
         PlayerPrefs.SetInt("coins",coins); PlayerPrefs.SetInt("gems",gems); PlayerPrefs.Save();
         int paidCups,paidCoins,paidGems,paidPieces;
         TKChest.Take(out paidCups,out paidCoins,out paidGems,out paidPieces);
-        Debug.Log("[TKCHEST] paid tier="+TKChest.Tier+" cups="+paidCups+" coins="+paidCoins+
+        Debug.Log("[TKCHEST] paid tier="+revealTier+" cups="+paidCups+" coins="+paidCoins+
                   " gems="+paidGems+" pieces="+paidPieces+" kind="+pk+" win="+TKChest.FromWin+
                   " wallet cups "+oldTrophies+"->"+trophies+" coins "+oldCoins+"->"+coins+
                   " gems "+oldGems+"->"+gems);
@@ -6022,7 +6028,7 @@ public class GameBootstrap : MonoBehaviour
         // not touched, and the Muse chest model slots into the same stage when it arrives.
         ChestStageBuild(holder);
         var title=UiFactory.Label(holder,"",40,UiFactory.Gold,new Vector2(.5f,.5f),new Vector2(0,250),new Vector2(440,60));
-        UiFactory.SetText(title,Loc.T("chest.title",Loc.T("chest.t_"+TKChest.Tier)));
+        UiFactory.SetText(title,Loc.T("chest.title",Loc.T("chest.t_"+revealTier)));
         var gain=UiFactory.Label(holder,"",30,Color.white,new Vector2(.5f,.5f),new Vector2(0,-230),new Vector2(460,50));
         var kindLine=UiFactory.Label(holder,"",24,new Color(0.82f,0.89f,1f),new Vector2(.5f,.5f),new Vector2(0,-272),new Vector2(460,44));
         UiFactory.SetText(kindLine,p>0?Loc.T("chest.piece",p,pn):"");
@@ -6038,8 +6044,8 @@ public class GameBootstrap : MonoBehaviour
                       " length="+fxLen.ToString("F2")+"s");
         } else Debug.LogError("[TKCHEST] the opening effect has no Animation component - the build did not import its clip, the chest opens without it");
         // the tier's own opening sound, once, starting with the lid burst (Kesho, 2026-12-29)
-        string chestSnd="chest_open_"+TKChest.Tier;
-        var sndClip=Resources.Load<AudioClip>("Audio/sfx_chest_open_"+TKChest.Tier);
+        string chestSnd="chest_open_"+revealTier;
+        var sndClip=Resources.Load<AudioClip>("Audio/sfx_chest_open_"+revealTier);
         bool chestSndOk=!gone&&AudioManager.PlayId(chestSnd);
         Debug.Log("[TKCHEST] opening sound "+chestSnd+" clip="+
                   (sndClip!=null?sndClip.name+" "+sndClip.length.ToString("F2")+"s":"MISSING")+
@@ -6063,7 +6069,12 @@ public class GameBootstrap : MonoBehaviour
         ChestStageDestroy();
         Object.Destroy(dim.gameObject);
         chestRevealBusy=false;
-        Debug.Log("[TKCHEST] reveal closed after "+cu+" cups "+c+" gold "+g+" gems "+p+" pieces, screen="+currentScreen);
+        Debug.Log("[TKCHEST] reveal closed after "+cu+" cups "+c+" gold "+g+" gems "+p+" pieces, screen="+currentScreen+
+                  " queuedBefore="+queuedBefore+" queuedNow="+TKChest.Count);
+        // The chest is a queue, so more than one can be waiting (main, 2026-12-30 12:02 EET). They
+        // open in the order they were earned, one after the other, rather than sitting invisible until
+        // the player happens to leave the home screen and come back.
+        if(!gone&&currentScreen=="home"&&TKChest.Pending) StartCoroutine(HomeChestReveal());
     }
 
     // ---- the reveal's 3D stage (Kesho, 2026-12-29) ----
@@ -6110,7 +6121,7 @@ public class GameBootstrap : MonoBehaviour
         // cubes. Its lid is a separate part (Anim_Open_Lid) and carries no clip, so
         // ChestStageLight still drives the hinge: the part is re-pivoted onto the body's edge and
         // the swing sign is chosen so the far edge lifts instead of sinking into the body.
-        string chestTier=TKChest.Tier;
+        string chestTier=revealTier;
         if(chestTier!="silver"&&chestTier!="gold"&&chestTier!="legendary") chestTier="wood";
         var chestMdl=Resources.Load<GameObject>("Models/ch5/reward-chest-"+chestTier);
         if(chestMdl!=null){
@@ -7075,7 +7086,8 @@ public class GameBootstrap : MonoBehaviour
         // the chest is earned by finishing a match, win or lose (Adam, 2026-12-29): full on a win,
         // half the coins and no pieces on a loss. Decided and stored here, so this screen and the
         // home-screen reveal can only ever show and pay the same numbers.
-        TKChest.Grant(winner==0,battle.matchElapsed);
+        int chestIdx=TKChest.Grant(winner==0,battle.matchElapsed);
+        int walletCups0=trophies, walletCoins0=coins;
         ShowScreen("result");
         var title=resultScreen.transform.Find("Panel/ResultTitle").GetComponent<Text>();
         var cups=resultScreen.transform.Find("Panel/ResultCups").GetComponent<Text>();
@@ -7117,16 +7129,23 @@ public class GameBootstrap : MonoBehaviour
             UiFactory.SetText(cups,Loc.T("res.cups",tierCups));
             UiFactory.SetText(reward,Loc.T("res.flat_reward",coins-oldCoins));
         }
+        // What THIS screen credited, so a second credit is a number in the log instead of an
+        // argument (main, 2026-12-30 12:02 EET: instrument only - the chest is credited here and
+        // the home reveal credits the same stored numbers again, and that is reported, not fixed,
+        // until the owner says which screen pays).
+        Debug.Log("[TKCHEST] result credit cups "+walletCups0+"->"+trophies+" coins "+walletCoins0+"->"+
+                  coins+" chestIndex="+chestIdx+" queued="+TKChest.Count);
         // the stored chest, not a recomputed one: the number on this line is the number the reveal
-        // will pay, whatever the rule does later
+        // will pay, whatever the rule does later. The index is the chest this match earned, because
+        // with a queue the head can still be an older chest waiting to be opened.
         if(chestLine!=null){
-            if(TKChest.Coins>0||TKChest.Gems>0||TKChest.Pieces>0||TKChest.Cups>0)
-                UiFactory.SetText(chestLine,Loc.T("res.chest",TKChest.Cups,TKChest.Coins,TKChest.Gems,
-                    TKChest.Pieces,Loc.T("chest.t_"+TKChest.Tier)));
+            if(TKChest.CoinsAt(chestIdx)>0||TKChest.GemsAt(chestIdx)>0||TKChest.PiecesAt(chestIdx)>0||TKChest.CupsAt(chestIdx)>0)
+                UiFactory.SetText(chestLine,Loc.T("res.chest",TKChest.CupsAt(chestIdx),TKChest.CoinsAt(chestIdx),TKChest.GemsAt(chestIdx),
+                    TKChest.PiecesAt(chestIdx),Loc.T("chest.t_"+TKChest.TierAt(chestIdx))));
             else UiFactory.SetText(chestLine,"");
-            Debug.Log("[TKCHEST] result line shows tier="+TKChest.Tier+" cups="+TKChest.Cups+
-                      " coins="+TKChest.Coins+" gems="+TKChest.Gems+" pieces="+TKChest.Pieces+
-                      " win="+TKChest.FromWin);
+            Debug.Log("[TKCHEST] result line shows tier="+TKChest.TierAt(chestIdx)+" cups="+TKChest.CupsAt(chestIdx)+
+                      " coins="+TKChest.CoinsAt(chestIdx)+" gems="+TKChest.GemsAt(chestIdx)+" pieces="+TKChest.PiecesAt(chestIdx)+
+                      " win="+PlayerPrefs.GetInt("chest.q"+chestIdx+".win",0)+" index="+chestIdx);
         }
         PlayerPrefs.SetInt("trophies",trophies);
         PlayerPrefs.SetInt("coins",coins);
