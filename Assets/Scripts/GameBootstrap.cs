@@ -7611,6 +7611,11 @@ public class GameBootstrap : MonoBehaviour
             // knighthall dark v3 is authored in metres: 8.000 m from the ground to the top, measured
             // from all three LODs (x -4.01..4.01, y 0.000..8.000, z -3.56..3.56). Target height for
             // knighthall is 8.00, so the scale is 1.000 and the hall stands at its drawn size.
+            // khawariq dark v2 is authored in metres: 10.35 x 10.55 x 14.00 measured from every
+            // LOD's vertices, base at 0, centred. Target for dragonroost is 14.00, so the scale
+            // is 1.000 and the dark roost stands at the size it was drawn (main 2026-12-31
+            // 00:58 EET: the same treatment as the two knighthalls).
+            if(kind=="dragonroost") return 14.000f;
             if(kind=="knighthall") return 8.000f;
         }
         switch(kind){

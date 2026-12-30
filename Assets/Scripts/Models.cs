@@ -911,6 +911,13 @@ public static class Models
             // is missing the switch below still answers with the light hall rather than nothing.
             if(kind=="knighthall" && Resources.Load<GameObject>("Models/khd_v3/knighthall-dark_LOD0")!=null)
                 return "khd_v3/knighthall-dark_LOD0";
+            // khawariq dark v2 (Muse, installed on main's word 2026-12-31 00:58 EET): the dark
+            // side gets its own roost instead of the light kh_v7 shared by both. Per-LOD files in
+            // dr_v2, 10.35 x 10.55 x 14.00 measured from every LOD, stone at the darkness grade
+            // #392E40. If the pack is missing the switch below still answers with the light roost
+            // rather than leaving the site empty.
+            if(kind=="dragonroost" && Resources.Load<GameObject>("Models/dr_v2/khawariq-dark_LOD0")!=null)
+                return "dr_v2/khawariq-dark_LOD0";
         }
         switch(kind){
             // dragon roost v7 (Kesho approved, 2026-12-29) replaces v6: the flat light strip across
