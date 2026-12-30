@@ -218,7 +218,12 @@ public class CavalryHorse : MonoBehaviour
             if (r == null) continue;
             if (r.gameObject == src) continue;          // never destroy the carrier root itself
             if (IsRiderPart(r.transform)) continue;
-            Destroy(r.gameObject);
+            // DestroyImmediate, not Destroy (main, 2026-12-30 16:43 EET: Kesho found no rider on
+            // the horse and two horses intersecting at the same spot). Destroy is deferred to the
+            // end of the frame, and MountRider instantiates this carrier in that same frame, so the
+            // first copy of the template still carried the old horse - the second horse, facing the
+            // unit instead of the horse. The template has to be clean the moment it is cached.
+            DestroyImmediate(r.gameObject);
         }
         src.name = "RiderCarrier";
         src.transform.SetParent(null, false);
@@ -256,11 +261,27 @@ public class CavalryHorse : MonoBehaviour
         BattleManager.TintTeam(rider, e.team);   // the rider keeps his own materials, in team colours
         rider.transform.rotation = transform.rotation;   // face the horse's forward, not the bone's axes
         // place him by measurement: his lowest point sits just above the chest bone
-        Bounds b = new Bounds(); bool has = false;
+        // Bounds of the rider's own geometry. A SkinnedMeshRenderer's .bounds is computed from its
+        // bones, and the carrier's parts hang off the old cavalry armature: that reported a 125.6 m
+        // tall rider (run 119, `seat: chest y=0.98 rider bottom was -91.94 top 33.66`), so the seat
+        // placement pushed the real figure ~92 m below the saddle and there was nothing on the
+        // horse to see. localBounds is the authored mesh box and does not depend on the bones.
+        Bounds b = new Bounds(); bool has = false; string parts = "";
         foreach (var r in rider.GetComponentsInChildren<Renderer>(true))
         {
             if (r == null || !r.enabled) continue;
-            if (!has) { b = r.bounds; has = true; } else b.Encapsulate(r.bounds);
+            Bounds rb;
+            var smr = r as SkinnedMeshRenderer;
+            if (smr != null)
+            {
+                var lb = smr.localBounds;
+                Vector3 ls = smr.transform.lossyScale;
+                rb = new Bounds(smr.transform.TransformPoint(lb.center),
+                                new Vector3(Mathf.Abs(lb.size.x * ls.x), Mathf.Abs(lb.size.y * ls.y), Mathf.Abs(lb.size.z * ls.z)));
+            }
+            else rb = r.bounds;
+            if (!has) { b = rb; has = true; } else b.Encapsulate(rb);
+            if (parts.Length < 220) parts += r.gameObject.name + "(" + rb.size.y.ToString("F2") + "m) ";
         }
         if (has)
         {
@@ -277,8 +298,12 @@ public class CavalryHorse : MonoBehaviour
         if (has)
             Debug.Log("[TKHORSE] seat: chest y=" + chest.position.y.ToString("F2") +
                       " rider bottom was " + b.min.y.ToString("F2") +
-                      " top " + b.max.y.ToString("F2") + " -> bottom now " +
-                      (chest.position.y + SeatClear).ToString("F2"));
+                      " top " + b.max.y.ToString("F2") + " height " + b.size.y.ToString("F2") +
+                      " -> bottom now " + (chest.position.y + SeatClear).ToString("F2") +
+                      " boneScale " + chest.lossyScale.x.ToString("F3") + " riderScale " +
+                      rider.transform.lossyScale.x.ToString("F3") + " parts=[" + parts.Trim() + "]");
+        else
+            Debug.LogError("[TKHORSE] " + name + ": the rider has no enabled renderer - nothing to seat");
     }
 
     // the same world-axis trick the old rig used: a rotation about the unit's own right axis,
