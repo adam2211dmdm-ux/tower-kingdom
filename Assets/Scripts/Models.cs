@@ -904,7 +904,9 @@ public static class Models
             // hood, blue scarf at #2E3880 as Mat_Team_scarf_blue, dagger sheathed because the
             // shared clips have no weapon grip
             case "spy":         return "Characters/spy/spy_light_LOD0";
-            case "spy_dark":    return "Characters/Ninja_raw";
+            // Echo's dark spy (approved via main, 2026-12-30 09:51 EET): the head mesh is gone, a
+            // recessed void disc sits behind the hood rim and two ember eyes carry the read
+            case "spy_dark":    return "Characters/spy_dark/spy_dark_LOD0";
             // the doctor is Chad (Kesho via main, 2026-12-30 08:01 EET): a human body of its own,
             // not the peasant every other worker wears. md5-checked on reassembly
             // (506e4ac0184d1af71a4278e2560ea341, 53,963,824 bytes).

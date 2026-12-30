@@ -3603,6 +3603,7 @@ public class BattleManager : MonoBehaviour
             if(mxRole!=null) MixamoWeapons.Dress(model,def.kind); // the swordsman's sword and shield
             TintTeam(model,team,def.kind);
             if(def.kind=="darkcatapult") RedSheetsForDark(model);
+            if(def.kind=="spy"&&team==1) DarkSpyMaterials(model); // the void face and the ember eyes
             // v2.4: shadow-knight shield sphere REMOVED — on Adam's phone it
             // rendered as opaque purple balls hiding the models on the bridge.
             // The 35% damage reduction stays (see Damage()).
@@ -3840,6 +3841,35 @@ public class BattleManager : MonoBehaviour
     // rule does not match these names - they are "teambanner"/"teamcloth", not "bannerred"/
     // "teamred" - and it must not, because it would repaint the player's blue catapult. Matched on
     // the normalised texture name so the separators in a file name cannot break it.
+    // Echo's dark spy (approved via main, 2026-12-30 09:51 EET) does not read unless two of its
+    // materials are built here rather than imported: the head mesh is deleted and the hood holds a
+    // recessed disc that must be UNLIT PURE BLACK (a lit or specular material turns it into a grey
+    // egg), and the two ember eyes must emit (1.0, 0.045, 0.004) at strength 3.6, which is the
+    // only thing that reads as a face at gameplay distance. Both are replaced after TintTeam, so
+    // the team tint cannot touch them.
+    static void DarkSpyMaterials(GameObject model)
+    {
+        if(model==null) return;
+        var voidMat=new Material(Models.SafeMaterial("Unlit/Color"));
+        voidMat.color=Color.black;
+        var eyeMat=new Material(Models.SafeMaterial("Standard"));
+        eyeMat.color=new Color(1f,0.045f,0.004f);
+        eyeMat.EnableKeyword("_EMISSION");
+        eyeMat.SetColor("_EmissionColor",new Color(1f,0.045f,0.004f)*3.6f);
+        int vf=0, ee=0;
+        foreach(var r in model.GetComponentsInChildren<Renderer>(true)){
+            if(r==null) continue;
+            var mats=r.sharedMaterials; bool changed=false;
+            for(int i=0;i<mats.Length;i++){
+                var m=mats[i]; if(m==null) continue;
+                string n=NormName(m.name);
+                if(n.Contains("voidface")){ mats[i]=voidMat; changed=true; vf++; }
+                else if(n.Contains("embereyes")){ mats[i]=eyeMat; changed=true; ee++; }
+            }
+            if(changed) r.sharedMaterials=mats;
+        }
+        Debug.Log("[TKVSPY] dark spy materials: voidFace="+vf+" emberEyes="+ee);
+    }
     static void RedSheetsForDark(GameObject model)
     {
         if(model==null) return;
