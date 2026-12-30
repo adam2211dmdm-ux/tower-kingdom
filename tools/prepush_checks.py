@@ -162,6 +162,28 @@ def duplicate_members(path):
                 seen[name] = kind
     return hits
 
+
+# 3) a member of another class used as if it were local (CS0103). Run 52756039603 lost a whole
+#    window to `game.Cam` written inside CavalryHorse, which has no `game`: TestDriver has that
+#    shorthand and the class next door does not. The rule is narrow on purpose - it only knows the
+#    handful of shorthands that have actually crossed a file boundary - so it cannot cry wolf.
+KNOWN_SHORTHANDS = {
+    'game': ('GameBootstrap.Instance', 'GameBootstrap game', 'public GameBootstrap game', 'GameBootstrap game;'),
+}
+def foreign_shorthands(path):
+    src = strip(open(path, encoding='utf-8', errors='replace').read())
+    hits = []
+    for name, decls in KNOWN_SHORTHANDS.items():
+        used = [i for i, line in enumerate(src.split('\n'), 1) if re.search(r'(?<![\w.])' + name + r'\s*\.', line)]
+        if not used:
+            continue
+        declared = any(d in src for d in decls) or re.search(r'(?<![\w.])' + name + r'\s*[;=]', src) is not None
+        if not declared:
+            for ln in used:
+                hits.append((ln, "'" + name + "' is used here but never declared in this file - CS0103, "
+                                 "compile error (use " + decls[0] + " or pass it in)"))
+    return hits
+
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else 'Assets/Scripts'
     bad = 0
@@ -174,6 +196,9 @@ def main():
                 print(f'{p}:{ln}: yield inside try/catch or try/finally (CS1626 - compile error)')
                 bad += 1
             for ln, msg in duplicate_members(p):
+                print(f'{p}:{ln}: {msg}')
+                bad += 1
+            for ln, msg in foreign_shorthands(p):
                 print(f'{p}:{ln}: {msg}')
                 bad += 1
     if bad:
