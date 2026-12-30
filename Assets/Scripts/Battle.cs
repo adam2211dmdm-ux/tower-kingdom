@@ -794,7 +794,8 @@ public class BattleManager : MonoBehaviour
         // the beast, and only the model tells them apart (2026-12-29)
         string role=Models.MixamoRole(kind,e!=null?e.team:0);
         if(modelName!=null&&modelName.IndexOf("Warrok_dark_beast")>=0) role="beast";
-        string ctrlName=(role!=null&&Models.MixamoReady(role))?"mx_"+role:modelName;
+        // the dark bodies run the light role's controller: same clips, same states
+        string ctrlName=(role!=null&&Models.MixamoReady(role))?"mx_"+Models.MixamoCtrlRole(role):modelName;
         var ctrl=Resources.Load<RuntimeAnimatorController>("Controllers/"+ctrlName);
         if(ctrl!=null) e.anim.runtimeAnimatorController=ctrl;
         e.anim.applyRootMotion=false;

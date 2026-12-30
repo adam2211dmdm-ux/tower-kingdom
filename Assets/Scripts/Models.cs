@@ -854,12 +854,29 @@ public static class Models
     public static string MixamoRole(string kind,int team)
     {
         if(kind=="hero") return team==1?"demon":"hero";
+        // Kesho via main, 2026-12-30 08:02 EET: no body is shared between the kingdoms any more.
+        // The two pairs that used to wear one model are split here; the dark bodies carry the
+        // light roles' controllers (same clips, same states), see MixamoCtrlRole.
+        if(kind=="spy") return team==1?"spy_dark":"spy";
+        if(kind=="worker"||kind=="builder"||kind=="lumberjack"||kind=="miner"||kind=="hunter")
+            return team==1?"worker_dark":"worker";
         return MixamoRole(kind);
+    }
+    // A dark body is driven by its light role's controller: the clip set is the same one the
+    // README lists, so there is no mx_spy_dark or mx_worker_dark to build.
+    public static string MixamoCtrlRole(string role)
+    {
+        if(role=="spy_dark") return "spy";
+        if(role=="worker_dark") return "worker";
+        return role;
     }
     public static string MixamoCharacter(string role)
     {
         switch(role){
-            case "worker":  return "Characters/Peasant_Man_Tpose";
+            // Pete is the light worker and Brute the dark one (main, 2026-12-30 08:02 EET), both raw
+            // Mixamo downloads, md5-checked before they entered the tree
+            case "worker":  return "Characters/Pete_raw";
+            case "worker_dark": return "Characters/Brute_raw";
             // raw Mixamo download with its three packed textures (main, 2026-12-30 07:58 EET): the
             // _Tpose copy was stripped and rewritten, and Unity rejects it as corrupted
             case "knight":  return "Characters/Knight_D_Pelegrini_raw";
@@ -880,7 +897,9 @@ public static class Models
             // raw Mixamo download with three packed 2048 textures (main, 2026-12-30 07:59 EET); the
             // _Tpose copy is the stripped file Unity rejects
             case "hero":        return "Characters/Paladin_J_Nordstrom_raw";
-            case "spy":         return "Characters/Peasant_Girl";
+            // Leonard is the light spy and Ninja the dark one (main, 2026-12-30 08:02 EET)
+            case "spy":         return "Characters/Leonard_raw";
+            case "spy_dark":    return "Characters/Ninja_raw";
             // the doctor is Chad (Kesho via main, 2026-12-30 08:01 EET): a human body of its own,
             // not the peasant every other worker wears. md5-checked on reassembly
             // (506e4ac0184d1af71a4278e2560ea341, 53,963,824 bytes).
@@ -903,7 +922,9 @@ public static class Models
             case "magicarcher": return 1.80f;   // Nightshade now: the same body as the fire mage
             case "firemage":    return 1.80f;
             case "hero":        return 2.00f;
-            case "spy":         return 1.60f;   // the peasant girl, the smallest human
+            case "spy":         return 1.60f;   // Leonard, the smallest human
+            case "spy_dark":    return 1.72f;   // Ninja, hooded and a head taller
+            case "worker_dark": return 2.05f;   // Brute, the same body the dark knight wears
             case "medic":       return 1.80f;
             case "beast":       return 2.66f;   // measured on the pack in Idle; the soldier is 2.13 m
             default: return 1.80f;
@@ -913,7 +934,7 @@ public static class Models
     {
         if(string.IsNullOrEmpty(role)) return false;
         return Resources.Load<GameObject>(MixamoCharacter(role))!=null
-            && Resources.Load<RuntimeAnimatorController>("Controllers/mx_"+role)!=null;
+            && Resources.Load<RuntimeAnimatorController>("Controllers/mx_"+MixamoCtrlRole(role))!=null;
     }
     static bool TryBounds(GameObject go,out Bounds b)
     {
