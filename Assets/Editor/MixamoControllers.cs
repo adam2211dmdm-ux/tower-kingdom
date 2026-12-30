@@ -38,6 +38,12 @@ public static class MixamoControllers
     static readonly Role[] Roles = new Role[]{
         new Role{ ctrl="soldier", prefix="soldier", attack="attack" },
         new Role{ ctrl="paladin", prefix="soldier", attack="attack" },   // the README: same clip set
+        // The knight body is a humanoid Mixamo character and the README's clip table puts it on the
+        // soldier set, the same way the paladin is (main, 2026-12-30 11:01 EET: map the knight to
+        // the soldier clips, it is the documented precedent and not a new default). Until this line
+        // existed there was no mx_knight, so MixamoReady("knight") was false and the knight wore
+        // the dwarf kit model instead of its own body.
+        new Role{ ctrl="knight",  prefix="soldier", attack="attack" },
         new Role{ ctrl="brute",   prefix="brute",   attack="attack" },
         new Role{ ctrl="worker",  prefix="worker",  attack="chop"   },   // README: the chop is the swing
         // second batch (29 Dec): the clip names ARE the role names here, and each role's swing
