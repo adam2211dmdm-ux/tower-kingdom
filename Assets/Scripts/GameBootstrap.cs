@@ -6401,12 +6401,12 @@ public class GameBootstrap : MonoBehaviour
         for(float t=0f;t<0.9f&&!gone;t+=Time.unscaledDeltaTime){
             if(currentScreen!="home"){ gone=true; break; }
             float k=Mathf.Clamp01(t/0.9f);
-            UiFactory.SetText(gain,Loc.T("chest.gain",Mathf.RoundToInt(cu*k),Mathf.RoundToInt(c*k),Mathf.RoundToInt(g*k),Mathf.RoundToInt(p*k)));
+            UiFactory.SetText(gain,Loc.T(g>0?"chest.gain":"chest.gain_nogem",Mathf.RoundToInt(cu*k),Mathf.RoundToInt(c*k),Mathf.RoundToInt(g*k),Mathf.RoundToInt(p*k)));
             ChestStageLight(t);
             yield return null;
         }
         if(!gone){
-            UiFactory.SetText(gain,Loc.T("chest.gain",cu,c,g,p));
+            UiFactory.SetText(gain,g>0?Loc.T("chest.gain",cu,c,g,p):Loc.T("chest.gain_nogem",cu,c,p));
             for(float t=0.9f;t<Mathf.Max(1.6f,fxLen+0.6f);t+=Time.unscaledDeltaTime){
                 if(currentScreen!="home"){ gone=true; break; }
                 ChestStageLight(t);
@@ -7495,8 +7495,11 @@ public class GameBootstrap : MonoBehaviour
         // with a queue the head can still be an older chest waiting to be opened.
         if(chestLine!=null){
             if(TKChest.CoinsAt(chestIdx)>0||TKChest.GemsAt(chestIdx)>0||TKChest.PiecesAt(chestIdx)>0||TKChest.CupsAt(chestIdx)>0)
-                UiFactory.SetText(chestLine,Loc.T("res.chest",TKChest.CupsAt(chestIdx),TKChest.CoinsAt(chestIdx),TKChest.GemsAt(chestIdx),
-                    TKChest.PiecesAt(chestIdx),Loc.T("chest.t_"+TKChest.TierAt(chestIdx))));
+                UiFactory.SetText(chestLine,TKChest.GemsAt(chestIdx)>0
+                    ?Loc.T("res.chest",TKChest.CupsAt(chestIdx),TKChest.CoinsAt(chestIdx),TKChest.GemsAt(chestIdx),
+                        TKChest.PiecesAt(chestIdx),Loc.T("chest.t_"+TKChest.TierAt(chestIdx)))
+                    :Loc.T("res.chest_nogem",TKChest.CupsAt(chestIdx),TKChest.CoinsAt(chestIdx),
+                        TKChest.PiecesAt(chestIdx),Loc.T("chest.t_"+TKChest.TierAt(chestIdx))));
             else UiFactory.SetText(chestLine,"");
             Debug.Log("[TKCHEST] result line shows tier="+TKChest.TierAt(chestIdx)+" cups="+TKChest.CupsAt(chestIdx)+
                       " coins="+TKChest.CoinsAt(chestIdx)+" gems="+TKChest.GemsAt(chestIdx)+" pieces="+TKChest.PiecesAt(chestIdx)+

@@ -2152,6 +2152,10 @@ Add("bn.bldg_attacked","مبنى تحت الهجوم","A building is under attac
         Add("res.lose_reward","-{0} كأس   •   +{1} ذهب","-{0} cups • +{1} gold");
         Add("res.flat_reward","+{0} ذهب","+{0} gold");
         Add("res.chest","صندوق {4}: {0} كأس، {1} ذهب، {2} جوهرة، {3} قطعة","{4} chest: {0} cups, {1} gold, {2} gems, {3} pieces");
+        // Kesho via main, 2026-12-30 20:38 EET: a chest pays no gems any more, so the line drops the
+        // gem segment rather than printing a zero. Kept beside the old key so a chest queued before
+        // the change, which still carries gems, reads correctly.
+        Add("res.chest_nogem","صندوق {3}: {0} كأس، {1} ذهب، {2} قطعة","{3} chest: {0} cups, {1} gold, {2} pieces");
         Add("res.cups","+{0} كأس","+{0} cups");
         // the result screen credits nothing now: the chest pays once, when it opens on the main screen
         Add("res.chest_waiting","صندوق {0} في انتظارك — هيتفتح في الشاشة الرئيسية","{0} chest waiting — it opens on the main screen");
@@ -2161,6 +2165,7 @@ Add("bn.bldg_attacked","مبنى تحت الهجوم","A building is under attac
         Add("chest.t_gold","ذهبي","Gold");
         Add("chest.t_legendary","أسطوري","Legendary");
         Add("chest.gain","+{0} كأس   •   +{1} ذهب   •   +{2} جوهرة   •   +{3} قطعة","+{0} cups   •   +{1} gold   •   +{2} gems   •   +{3} pieces");
+        Add("chest.gain_nogem","+{0} كأس   •   +{1} ذهب   •   +{2} قطعة","+{0} cups   •   +{1} gold   •   +{2} pieces");
         Add("chest.piece","+{0} قطعة {1}","+{0} {1} pieces");
         Add("res.crowns","تيجانك {0} • تيجان العدو {1}","Your crowns {0} • enemy crowns {1}");
         Add("bld.cap","وصلت للحد الأقصى {0} مبنى","You have reached the limit of {0} buildings");

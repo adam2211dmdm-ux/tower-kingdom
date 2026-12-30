@@ -99,13 +99,18 @@ public static class TKChest
         return "legendary";
     }
     // Kesho's final numbers (2026-12-29). Cups are their own currency and smaller than coins.
+    // Gems are ZERO in every tier (Kesho via main, 2026-12-30 20:38 EET): a chest pays cups, coins
+    // and pieces only. Gems are a paid currency whose sink is new kings, a system that does not
+    // exist yet, so a currency nobody can earn cannot pile up. The field stays on the chest so a
+    // chest already queued before this change still pays what it promised.
     public static void ContentsFor(string tier,out int cups,out int coins,out int gems,out int pieces)
     {
+        gems=0;
         switch(tier){
-            case "legendary": cups=30; coins=400; gems=2; pieces=3; return;
-            case "gold":      cups=18; coins=260; gems=1; pieces=2; return;
-            case "silver":    cups=12; coins=180; gems=1; pieces=1; return;
-            default:          cups=8;  coins=120; gems=0; pieces=1; return;   // wood
+            case "legendary": cups=30; coins=400; pieces=3; return;
+            case "gold":      cups=18; coins=260; pieces=2; return;
+            case "silver":    cups=12; coins=180; pieces=1; return;
+            default:          cups=8;  coins=120; pieces=1; return;   // wood
         }
     }
     public static int Grant(bool win,float matchSeconds)
