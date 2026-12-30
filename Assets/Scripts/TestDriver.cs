@@ -6305,10 +6305,27 @@ Capture("05-battle-mid");
             // each one, so the next log names the reason instead of the symptom (main,
             // 2026-12-30 10:51 EET).
             if (idleComp == null) {
+                // Name the reason Build refused each part, not just that it did (main, 2026-12-30
+                // 11:59 EET). WillDrive checks the NAME only; Build also skips a part tagged LOD2,
+                // a part nested inside another driven part, and a glow part with no emission. Those
+                // three are exactly where the two can disagree, so they are printed per part.
                 string names = "";
                 for (int pi = 0; pi < animParts.Count; pi++) {
-                    var pr = animParts[pi].GetComponent<Renderer>();
-                    names += " " + animParts[pi].name + "=" + (pr != null && BuildingIdle.WillDrive(pr) ? "drive" : "skip");
+                    var tr = animParts[pi];
+                    var pr = tr.GetComponent<Renderer>();
+                    int lod = 0;
+                    for (var pt2 = tr; pt2 != null; pt2 = pt2.parent) {
+                        var lc2 = pt2.GetComponent<Models.LodChild>();
+                        if (lc2 != null) { lod = lc2.level; break; }
+                    }
+                    bool nested = false;
+                    for (var pt = tr.parent; pt != null && pt != ib.model.transform; pt = pt.parent)
+                        if (pt.name.ToLowerInvariant().StartsWith("anim_")) { nested = true; break; }
+                    string why = (pr == null || !BuildingIdle.WillDrive(pr)) ? "skip-name"
+                               : lod >= 2 ? "skip-lod" + lod
+                               : nested ? "skip-nested"
+                               : "drive";
+                    names += " " + tr.name + "=" + why + "(lod" + lod + ")";
                 }
                 Debug.Log("[TKIDLE] " + idleKind + " has no driver; parts:" + (names.Length > 0 ? names : " none"));
             }
