@@ -309,13 +309,13 @@ public class CavalryHorse : MonoBehaviour
         if (e == null || e.model == null) return;
         string path = Models.SourceOf(e.model);
         if (string.IsNullOrEmpty(path) || path == "-" || !path.EndsWith("_LOD0")) return;
-        // SourceOf answers with the Resources path INCLUDING the "Models/" prefix, so concatenating
-        // another one asked for Models/Models/hr_v2/... and found nothing - the run at 13:27 logged
-        // "no LOD2 at Models/Models/hr_v2/light/arabian-horse-light_LOD2" and the horse drew LOD0 at
-        // every distance. Same mistake as the dark beast's missing model on 2026-12-30 morning.
-        if (path.StartsWith("Models/")) path = path.Substring("Models/".Length);
+        // SourceOf answers with the Resources path INCLUDING "Models/", so concatenating another one
+        // asked for Models/Models/hr_v2/... and found nothing - the run at 13:27 logged "no LOD2 at
+        // Models/Models/hr_v2/light/arabian-horse-light_LOD2" and the horse drew LOD0 at every
+        // distance. Models.ResPath is the one place that prefixing happens now.
+        path = Models.ResPath(path);
         string stem = path.Substring(0, path.Length - 5);
-        var farPrefab = Resources.Load<GameObject>("Models/" + stem + "_LOD2");
+        var farPrefab = Resources.Load<GameObject>(Models.ResPath(stem + "_LOD2"));
         if (farPrefab == null)
         {
             Debug.Log("[TKHORSE] no LOD2 at Models/" + stem + "_LOD2 - the horse stays on LOD0 at every distance");

@@ -68,6 +68,18 @@ public static class Models
         string p;
         return resolved.TryGetValue(name, out p) && p != null ? p : name;
     }
+    // One place that turns a model name into a Resources path (main, 2026-12-30 15:49 EET).
+    // SourceOf answers with "Models/..." ALREADY IN IT, and three separate callers each prefixed
+    // another "Models/" - the dark beast lost its model that way this morning and the horse lost its
+    // LOD2 that way this afternoon. A caller that builds "Models/" + name by hand is the bug, so the
+    // prefixing lives here and nobody else does it.
+    public static string ResPath(string name)
+    {
+        if (string.IsNullOrEmpty(name)) return name;
+        while (name.StartsWith("Models/Models/")) name = name.Substring("Models/".Length); // prepush:ok - this line IS the fix
+        if (name.StartsWith("Models/") || name.StartsWith("Characters/")) return name;
+        return "Models/" + name;
+    }
     public static string SourceOf(GameObject go)
     {
         if (go == null) return "-";
@@ -394,9 +406,9 @@ public static class Models
         }
         string stem=packed?name.Substring(0,name.Length-5):name;
         if(!packed) return AttachGeneratedLods(go,stem);
-        var p1=Resources.Load<GameObject>("Models/"+stem+"_LOD1");
+        var p1=Resources.Load<GameObject>(ResPath(stem+"_LOD1"));
         if(p1==null) return AttachGeneratedLods(go,stem);
-        var p2=Resources.Load<GameObject>("Models/"+stem+"_LOD2");
+        var p2=Resources.Load<GameObject>(ResPath(stem+"_LOD2"));
         var root=go.transform;
         var levels=new List<Renderer[]>();
         levels.Add(go.GetComponentsInChildren<Renderer>(true));   // LOD0: what the model shipped with

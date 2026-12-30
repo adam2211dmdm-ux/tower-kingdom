@@ -184,6 +184,52 @@ def foreign_shorthands(path):
                                  "compile error (use " + decls[0] + " or pass it in)"))
     return hits
 
+
+# 4) a Resources path with a doubled segment. "Models/Models/..." is never right: it asks for a
+#    folder inside itself and the load silently returns null, which cost two windows today - the dark
+#    beast's model in the morning and the horse's LOD2 in the afternoon. A path is built by
+#    Models.ResPath now, and any literal that doubles a segment is a bug whether or not it compiles.
+DOUBLE_SEGMENT = re.compile(r'"([A-Za-z0-9_]+)/\1/')
+def strip_comments(src):
+    """Blank comments but KEEP string literals - the rule is about what a string says."""
+    out = []
+    i, n = 0, len(src)
+    while i < n:
+        c = src[i]
+        if c == '/' and i + 1 < n and src[i+1] == '/':
+            while i < n and src[i] != '\n':
+                out.append(' '); i += 1
+        elif c == '/' and i + 1 < n and src[i+1] == '*':
+            while i < n and not (src[i] == '*' and i + 1 < n and src[i+1] == '/'):
+                out.append('\n' if src[i] == '\n' else ' '); i += 1
+            out.append('  '); i += 2
+        elif c in '"\'':
+            q = c; out.append(c); i += 1
+            while i < n:
+                if src[i] == '\\':
+                    out.append(src[i]); i += 1
+                    if i < n: out.append(src[i]); i += 1
+                    continue
+                out.append(src[i])
+                if src[i] == q: i += 1; break
+                i += 1
+        else:
+            out.append(c); i += 1
+    return ''.join(out)
+
+def doubled_paths(path):
+    raw = open(path, encoding='utf-8', errors='replace').read()
+    src = strip_comments(raw)
+    raw_lines = raw.split('\n')          # strip_comments keeps line structure, so indexes line up
+    hits = []
+    for i, line in enumerate(src.split('\n'), 1):
+        if i <= len(raw_lines) and 'prepush:ok' in raw_lines[i-1]:
+            continue
+        m = DOUBLE_SEGMENT.search(line)
+        if m:
+            hits.append((i, "path literal repeats a folder ('" + m.group(0) + "') - the load returns null silently"))
+    return hits
+
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else 'Assets/Scripts'
     bad = 0
@@ -201,8 +247,11 @@ def main():
             for ln, msg in foreign_shorthands(p):
                 print(f'{p}:{ln}: {msg}')
                 bad += 1
+            for ln, msg in doubled_paths(p):
+                print(f'{p}:{ln}: {msg}')
+                bad += 1
     if bad:
-        print(f'\n{bad} problem(s). See the list above: each one is a compile error that costs a run.')
+        print(f'\n{bad} problem(s). See the list above: each one costs a whole run if it reaches CI.')
         return 1
     print('prepush checks: clean')
     return 0
