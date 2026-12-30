@@ -1807,6 +1807,9 @@ Add("bn.spy_killed_ours","لقد قتلنا جاسوساً داخل أسوار �
 Add("bn.spy_killed_theirs","انكشف جاسوسك وقتلوه داخل أسوار المدينة","Your spy was found and killed inside the city walls");
 Add("bn.spy_stole","الجاسوس سرق قلب الكريستال، ارجع بيه","The spy stole the crystal heart — bring it back");
 Add("bn.heart_home","وصل قلب الكريستال، درّب المحارب الأخطبوطي من مبنى الخوارق","The crystal heart is home — train the octopus warrior from the dragon roost");
+        // Kesho via main, 2026-12-30 20:34 EET: five octopi is the sink, so the sixth heart has
+        // nowhere to go and the player is told rather than left wondering why the counter stopped.
+        Add("bn.heart_full","القلوب كاملة، الجاسوس رجع من غير قلب","Hearts are full, the spy came back with nothing");
 Add("bn.chest_ours","فتحت الصندوق +{0} إكسير +{1} خشب","You opened the chest +{0} elixir +{1} wood");
 Add("bn.chest_theirs","العدو فتح صندوق الكنز","The enemy opened the treasure chest");
 Add("bn.middle_pile","الصراع على كومة الوسط العملاقة","The fight for the giant middle pile");
