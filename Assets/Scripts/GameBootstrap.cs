@@ -2696,6 +2696,21 @@ public class GameBootstrap : MonoBehaviour
             BattleManager.KingBaseHp*BattleManager.CentralCastleHpMul,0f,
             BattleManager.KingBaseRate,0f,BattleManager.CentralCastleHalfZ);
     }
+    // #392E40, the dark faction's mid stone (Kesho via main, 2026-12-30 19:39 EET)
+    static readonly Color DarkWallStone=new Color(57f/255f,46f/255f,64f/255f,1f);
+    static void DarkWallColour(GameObject go){
+        if(go==null) return;
+        foreach(var r in go.GetComponentsInChildren<Renderer>(true)){
+            if(r==null) continue;
+            var mats=r.materials; bool ch=false;
+            for(int i=0;i<mats.Length;i++){
+                var m=mats[i]; if(m==null||!m.HasProperty("_Color")) continue;
+                var c=m.color; c.r=DarkWallStone.r; c.g=DarkWallStone.g; c.b=DarkWallStone.b;
+                m.color=c; ch=true;
+            }
+            if(ch) r.materials=mats;
+        }
+    }
     void AddStructure(BattleManager bm,int team,string kind,Vector3 pos,float rot,float scale,
                       float hp,float dmg,float rate,float range,float radius,int owner=-1,bool isGate=false)
     {
@@ -2922,7 +2937,17 @@ public class GameBootstrap : MonoBehaviour
         e.MakeBar(e.BarWidth, barY);
         // wall is one stone model for both sides (Adam): pole base sits
         // ON the measured wall top (was fixed 2.6 m, inside the 5 m wall)
-        if(kind=="wall") Models.TeamMark(go,team,e.modelTopY+0.55f);
+        if(kind=="wall"){
+            Models.TeamMark(go,team,e.modelTopY+0.55f);
+            // The dark faction's wall (Kesho via main, 2026-12-30 19:39 EET: language B, black stone
+            // and bone). stone_wall carries no texture and no vertex colours - it is six material
+            // colours - so a dark wall is a colour, not a model. #392E40 is measured off the dark
+            // faction reference art, the mid stone tone with the violet bias, kept above black so
+            // the bevels still read on a phone. Light side untouched: wallCiv is 0 for the light
+            // player and for the CPU's light side, and this never runs.
+            int wallCiv=team==0?playerCiv:1-playerCiv;
+            if(wallCiv==1) DarkWallColour(go);
+        }
         if(kind=="hospital") Models.TeamMark(go,team,e.modelTopY+0.55f); // Instinct 188278#8: single hospital model, team colour from banner
         // Instinct 188292: a 5v5 frame must read as 5v5 - ten kings, ten
         // team flags, gold central castle. Kings carried no flag at all
