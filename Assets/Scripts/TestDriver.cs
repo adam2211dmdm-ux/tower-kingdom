@@ -3968,6 +3968,39 @@ public class TestDriver : MonoBehaviour
                 yield return new WaitForSeconds(0.15f);
             }
         }
+        // ===== the creature building, measured in game (main, 2026-12-30 23:25 EET) =====
+        // Muse is about to build the dark roost and needs to know what size to build to. The rect
+        // says 10.974 x 11.654 and the model's body measures 10.35 x 10.55 x 14.03 at authored
+        // size, but the code scales it by target 14 / raw 7.3036 = 1.9169, so what stands on the
+        // field may be twice the model. This prints the number instead of arguing about it.
+        {
+            string drName=Models.Building("dragonroost",1,0);
+            float drScale=GameBootstrap.BuildingScale("dragonroost",0);
+            Vector3 drAt=ClearFxSpot("creature building");
+            var drGo=Models.Spawn(drName,game.battle.world,drAt,Models.ModelYawOffset("dragonroost",drName),drScale);
+            if(drGo==null) CheckAbsent("creature building measured","the model did not load: "+drName);
+            else {
+                yield return new WaitForSeconds(0.4f);
+                var drRends=drGo.GetComponentsInChildren<Renderer>(true);
+                Bounds drb=new Bounds(drGo.transform.position,Vector3.one); bool drFirst=true;
+                foreach(var drr in drRends){
+                    if(drr==null) continue;
+                    if(drFirst){ drb=drr.bounds; drFirst=false; } else drb.Encapsulate(drr.bounds);
+                }
+                Vector2 drRect=GameBootstrap.BuildingHalfExtents("dragonroost",0);
+                Debug.Log("[TKROOST] loaded="+drGo.name+" civ0="+drName+" civ1="+Models.Building("dragonroost",1,1)+
+                          " scale="+drScale.ToString("F4")+" targetH="+GameBootstrap.BuildingTargetHeight("dragonroost").ToString("F2")+
+                          " rawConst="+GameBootstrap.BuildingRawHeight("dragonroost",0).ToString("F4")+
+                          " height="+drb.size.y.ToString("F2")+"m footprint="+drb.size.x.ToString("F2")+"x"+drb.size.z.ToString("F2")+
+                          " rect="+(drRect.x*2f).ToString("F3")+"x"+(drRect.y*2f).ToString("F3"));
+                game.camOverride=false;
+                game.SnapCamForTest(1.0f,drAt.x+6f,drAt.z);
+                yield return new WaitForSeconds(0.7f);
+                Capture("50-creature-building-gameplay");
+                Object.Destroy(drGo);
+                yield return new WaitForSeconds(0.15f);
+            }
+        }
         // ===== the port, eight yaws (Kesho, 2026-12-29) =====
         // The port cannot simply be turned half round: its jetty crosses the shore into the water,
         // and a port whose pier stands on land is wrong. So every yaw is photographed from the same
