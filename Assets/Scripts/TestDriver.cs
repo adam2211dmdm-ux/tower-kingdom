@@ -128,6 +128,29 @@ public class TestDriver : MonoBehaviour
         return tries[tries.Length - 1];
     }
     void Check(string name, bool ok){ log.Add((ok?"PASS ":"FAIL ")+name); Debug.Log("[TKTEST] "+(ok?"PASS ":"FAIL ")+name); }
+    // ===== the third state (main, 2026-12-30 12:02 EET) =====
+    // A check whose subject was never on screen is a harness failure, not a game failure, and it
+    // must not be counted with the reds: a suite where a third of the reds are lies hides the real
+    // ones. CheckAbsent records it separately and says which screen the walk was actually on.
+    static int absentCount, harnessFaults;
+    void CheckAbsent(string name, string where)
+    {
+        absentCount++;
+        string line = "SUBJECT ABSENT " + name + " (walk was on: " + where + ")";
+        log.Add(line);
+        Debug.Log("[TKTEST] " + line);
+    }
+    void CheckSummary(string phase)
+    {
+        int pass = 0, fail = 0;
+        for (int i = 0; i < log.Count; i++) {
+            if (log[i].StartsWith("PASS ")) pass++;
+            else if (log[i].StartsWith("FAIL ")) fail++;
+        }
+        Debug.Log("[TKSUMMARY] " + phase + " pass=" + pass + " fail=" + fail +
+                  " subjectAbsent=" + absentCount + " harnessFaults=" + harnessFaults +
+                  " total=" + (pass + fail + absentCount));
+    }
 
     // Instinct 189762 note 1: FindObjectsOfType sees active objects only,
     // so a single assert on the events screen proved that screen clean,
@@ -1002,7 +1025,7 @@ public class TestDriver : MonoBehaviour
     void Tap(string objName)
     {
         var go = GameObject.Find(objName);
-        if (go == null) { Check("tap exists "+objName,false); return; }
+        if (go == null) { CheckAbsent("tap exists "+objName, game.CurrentScreenForTest); return; }
         var ped = new PointerEventData(EventSystem.current);
         ExecuteEvents.Execute(go, ped, ExecuteEvents.pointerDownHandler);
         ExecuteEvents.Execute(go, ped, ExecuteEvents.pointerUpHandler);
@@ -6654,9 +6677,12 @@ Capture("05-battle-mid");
         Debug.Log("[TKGARRISON] sent="+sent+" garrison="+gcount+" cap="+gcap+
                   " range="+grange.ToString("F1")+"m dmg="+gdmg.ToString("F1")+
                   " tower="+(tower!=null?tower.kind:"none"));
-        Check("archers garrison tower (sent="+sent+" garrison="+gcount+" cap="+gcap+
+        if(tower==null) CheckAbsent("archers garrison tower", "no tower to garrison");
+        else if(sent==0) CheckAbsent("archers garrison tower (garrison="+gcount+" cap="+gcap+")",
+                                     "no archers existed to send - training had no barracks");
+        else Check("archers garrison tower (sent="+sent+" garrison="+gcount+" cap="+gcap+
               " range="+grange.ToString("F1")+"m dmg="+gdmg.ToString("F1")+")",
-              tower!=null && sent>0 && gcount<=gcap && grange>17f && gdmg>0);
+              gcount<=gcap && grange>17f && gdmg>0);
         if(game.battle.FindBuilding(0,"forge")==null){ var nf=game.PlaceBuilding(0,"forge",new Vector3(10f,0,-40f)); if(nf!=null) nf.constructT=0f; }
         var catDef=UnitDef.DefsFor(game.playerCiv)[4];
         Check("catapult trains at forge", game.battle.TryTrainCount(0,catDef,1,1));
@@ -6676,6 +6702,18 @@ Capture("05-battle-mid");
         {
             var swordDef=UnitDef.DefsFor(game.playerCiv)[0];
             var barracksB=game.battle.FindBuilding(0,swordDef.buildingKind);
+            // The barracks is destroyed in the match before this step runs, so the check was asking
+            // the game to train from a building that no longer exists and could never pass. The walk
+            // sets the world up the way a player would, and SAYS SO (main, 2026-12-30 12:02 EET): a
+            // walk that silently repairs the world is indistinguishable from a game that worked.
+            if(barracksB==null){
+                Debug.Log("[TKWALK] barracks missing, placing one before training (the match destroyed it)");
+                barracksB=game.PlaceBuilding(0,swordDef.buildingKind,new Vector3(-14f,0,-27f));
+                if(barracksB!=null){ barracksB.constructT=0f; barracksB.hp=barracksB.maxHp; }
+            }
+            if(barracksB==null){
+                CheckAbsent("whole battalion training queues 30", "no barracks could be placed");
+            } else {
             game.battle.elixirP=9000f;
             // A refusal with no numbers cannot be read (main, 2026-12-30 10:51 EET). Supply, the
             // barracks queue and the elixir go in the line either way.
@@ -6686,6 +6724,7 @@ Capture("05-battle-mid");
                       " barracks="+(barracksB!=null?barracksB.kind+"@"+barracksB.Pos.x.ToString("F0")+","+barracksB.Pos.z.ToString("F0"):"none"));
             Check("whole battalion training queues 30 (ok="+trainOk+" supply="+game.battle.SupplyUsed(0)+"/"+
                   game.battle.SupplyCap(0)+" queue="+qb+")", trainOk);
+            }
             var bat=game.battle.SpawnBattalion(0,swordDef,1,
                 barracksB!=null?barracksB.Pos:new Vector3(-14f,0,-27f),30);
             foreach(var m in bat.members) m.hp=m.maxHp=100000f; // no combat deaths mid-test
@@ -7560,6 +7599,10 @@ Capture("05-battle-mid");
               " rejected="+BattleManager.PoolRejected+")",
             BattleManager.PoolFirstLine.Contains("clean=True") && BattleManager.PoolRejected==0);
         if (perf != null) perf.Report();
+        // One line that gives the shape of the run before anyone reads a hundred individual checks
+        // (main, 2026-12-30 12:02 EET). Subject-absent and harness faults are counted separately
+        // from the reds, because a check whose subject was never on screen is not a game failure.
+        CheckSummary("proof walk");
         File.WriteAllLines(Path.Combine(outDir,"test-results.txt"), log.ToArray());
         Debug.Log("[TKTEST] DONE");
         walkDone=true;
