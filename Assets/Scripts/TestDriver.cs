@@ -6948,6 +6948,88 @@ Capture("05-battle-mid");
                 yield return new WaitForSeconds(0.5f);
                 game.camOverride = false;
             }
+            // ===== wizard effects v1 (Echo, approved via main 2026-12-30 10:51 EET) =====
+            // One named check per effect, so a camera failure and an FX failure read side by side
+            // without interpretation (main's condition on shipping these in this window). They are
+            // spawned at the open field the other effects use, which is nowhere near the unit
+            // captures, and every instance is destroyed before the walk continues.
+            {
+                Vector3 wzAt = ClearFxSpot("wizard fx");
+                float wgy = BattleManager.GroundHeightAt(wzAt.x, wzAt.z);
+                var wzBase = new Vector3(wzAt.x, wgy, wzAt.z);
+
+                var cast = WizardFx.Spawn(WizardFxInstance.Kind.Cast, wzBase + Vector3.up * 1.1f, Quaternion.identity, null);
+                yield return new WaitForSeconds(0.08f);
+                float castPeak = 0f;
+                if (cast != null) castPeak = WizardFxInstance.AlphaAt(WizardFxInstance.Kind.Cast, 6f);
+                Debug.Log("[TKWIZ] cast spawned=" + (cast != null) + " parts=" + (cast != null ? cast.PartCount : 0) +
+                          " missingTexture=" + (cast != null ? cast.MissingTexture : -1) +
+                          " frames=" + WizardFxInstance.FramesFor(WizardFxInstance.Kind.Cast).ToString("0") +
+                          " peakAlpha=" + castPeak.ToString("F2") +
+                          " frameNow=" + (cast != null ? cast.Frame.ToString("F0") : "-"));
+                game.camOverride = true;
+                game.camOverridePos = new Vector3(wzBase.x + 2.2f, wgy + 1.6f, wzBase.z - 2.6f);
+                game.camOverrideLook = wzBase + Vector3.up * 1.1f;
+                yield return new WaitForSeconds(0.10f);
+                Capture("45-wizard-cast");
+                Check("wizard cast plays (parts=" + (cast != null ? cast.PartCount : 0) +
+                      " missingTexture=" + (cast != null ? cast.MissingTexture : -1) +
+                      " peakAlpha=" + castPeak.ToString("F2") + ")",
+                      cast != null && cast.PartCount > 0 && cast.MissingTexture == 0 && castPeak > 0.9f);
+                if (cast != null) Destroy(cast.gameObject);
+
+                var proj = WizardFx.Spawn(WizardFxInstance.Kind.Projectile, wzBase + new Vector3(-3f, 1.3f, 0f), Quaternion.identity, null);
+                Vector3 pStart = wzBase + new Vector3(-3f, 1.3f, 0f);
+                float travelled = 0f;
+                if (proj != null) {
+                    for (int pf = 0; pf < 12; pf++) {
+                        proj.transform.position += new Vector3(0.35f, 0f, 0f);
+                        yield return new WaitForSeconds(0.04f);
+                    }
+                    travelled = Vector3.Distance(pStart, proj.transform.position);
+                    game.camOverridePos = proj.transform.position + new Vector3(-1.4f, 1.1f, -2.8f);
+                    game.camOverrideLook = proj.transform.position;
+                    yield return new WaitForSeconds(0.10f);
+                }
+                Capture("45-wizard-projectile");
+                Debug.Log("[TKWIZ] projectile spawned=" + (proj != null) + " parts=" + (proj != null ? proj.PartCount : 0) +
+                          " missingTexture=" + (proj != null ? proj.MissingTexture : -1) +
+                          " travelled=" + travelled.ToString("F2") + "m alpha=" +
+                          WizardFxInstance.AlphaAt(WizardFxInstance.Kind.Projectile, 10f).ToString("F2"));
+                Check("wizard projectile flies (parts=" + (proj != null ? proj.PartCount : 0) +
+                      " travelled=" + travelled.ToString("F2") + "m missingTexture=" + (proj != null ? proj.MissingTexture : -1) + ")",
+                      proj != null && proj.PartCount > 0 && proj.MissingTexture == 0 && travelled > 3.0f);
+                if (proj != null) Destroy(proj.gameObject);
+
+                var imp = WizardFx.Spawn(WizardFxInstance.Kind.Impact, wzBase + Vector3.up * 1.0f, Quaternion.identity, null);
+                float spread = 0f;
+                if (imp != null) {
+                    yield return new WaitForSeconds(0.14f);          // ~f8, the shards at full reach
+                    foreach (var it in imp.GetComponentsInChildren<Transform>(true))
+                        if (it.name.StartsWith("Anim_") && it.name.Contains("Shard"))
+                            spread = Mathf.Max(spread, Vector3.Distance(it.localPosition, Vector3.zero));
+                    game.camOverridePos = new Vector3(wzBase.x + 3.2f, wgy + 2.6f, wzBase.z - 4.0f);
+                    game.camOverrideLook = wzBase + Vector3.up * 1.0f;
+                    yield return new WaitForSeconds(0.06f);
+                }
+                Capture("45-wizard-impact");
+                Debug.Log("[TKWIZ] impact spawned=" + (imp != null) + " parts=" + (imp != null ? imp.PartCount : 0) +
+                          " shards=" + (imp != null ? imp.ShardCount : 0) + " sparks=" + (imp != null ? imp.SparkCount : 0) +
+                          " missingTexture=" + (imp != null ? imp.MissingTexture : -1) +
+                          " spread=" + spread.ToString("F2") + "m alphaAt6=" +
+                          WizardFxInstance.AlphaAt(WizardFxInstance.Kind.Impact, 6f).ToString("F2"));
+                Check("wizard impact bursts (parts=" + (imp != null ? imp.PartCount : 0) +
+                      " shards=" + (imp != null ? imp.ShardCount : 0) + " spread=" + spread.ToString("F2") + "m)",
+                      imp != null && imp.PartCount > 0 && imp.ShardCount > 0 && spread > 0.8f && imp.MissingTexture == 0);
+                if (imp != null) Destroy(imp.gameObject);
+                game.camOverride = false;
+                yield return new WaitForSeconds(0.15f);   // Destroy lands at the end of the frame
+                // and nothing of the FX is left standing for the entity captures that follow
+                int liveWiz = 0;
+                foreach (var lw in Object.FindObjectsByType<WizardFxInstance>(FindObjectsSortMode.None)) liveWiz++;
+                Debug.Log("[TKWIZ] instances left after the FX proof=" + liveWiz);
+                Check("wizard fx leaves nothing behind (instances=" + liveWiz + ")", liveWiz == 0);
+            }
             // ===== building scale (field pass, Kesho, 2026-12-29) =====
             // The game does NOT normalise a model to its target height: Models.Spawn sets
             // localScale = one * (target / raw) (Models.cs:194, GameBootstrap.cs:6733), where raw is

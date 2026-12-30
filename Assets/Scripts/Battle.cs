@@ -3808,6 +3808,11 @@ public class BattleManager : MonoBehaviour
         string t = src.mainTexture != null ? NormName(src.mainTexture.name) : "";
         bool named = n.Contains("team") || n.Contains("tabard") || n.Contains("banner") || n.Contains("cloth")
                   || t.Contains("tabard") || t.Contains("banner") || t.Contains("cloth");
+        // Wizard effects v1 (approved via main, 2026-12-30 10:51 EET) are additive glow cards whose
+        // colour IS the effect - a 25% team tint would wash the cast, the trail and the burst into
+        // one colour. They are not units and no path tints them today; this keeps that true if one
+        // ever does.
+        if (n.Contains("wizard") || t.Contains("wizard")) named = true;
         if (named && exemptLogged.Add(src.name))
             Debug.Log("[TKTINT] material keeps its own colour: " + src.name);
         return named;
