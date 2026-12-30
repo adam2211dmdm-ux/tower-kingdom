@@ -924,6 +924,14 @@ public class BattleManager : MonoBehaviour
             if(ch) r.sharedMaterials=mats;
         }
     }
+    // true when the model carries at least one renderer: a spawned prefab with no renderer is an
+    // invisible unit, which is the failure this exists to catch
+    public static bool HasAnyRenderer(GameObject go)
+    {
+        if(go==null) return false;
+        foreach(var r in go.GetComponentsInChildren<Renderer>(true)) if(r!=null) return true;
+        return false;
+    }
     public void SwapModel(Entity e,string modelName,float scale)
     {
         scale*=ModelHeightCompensation(modelName);
@@ -934,6 +942,24 @@ public class BattleManager : MonoBehaviour
         // v2.3 orientation audit: no 180 yaw for enemy (hero/dragon/octo
         // came backwards); facing is the entity transform's job.
         e.model=Models.Spawn(modelName,e.transform,Vector3.zero,0,scale);
+        // A unit must never stand on the battlefield invisible (main, 2026-12-30 20:56 EET). If the
+        // resolved model loads nothing, or loads something with no renderer on it, fall back to the
+        // light model for the same kind and say so loudly, with the kind, the team, the civ and the
+        // name that failed. If the dark path is what resolves to nothing the fallback never fires
+        // and the line explains why; if it is not, the unit is still visible. Either way it is not
+        // an empty object standing in the field.
+        if(e.model==null || !HasAnyRenderer(e.model)){
+            string fallback=Models.UnitModel(e.kind,0);
+            Debug.LogError("[TKFALLBACK] unit model resolved to nothing kind="+e.kind+" team="+e.team+
+                           " civ="+CivOf(e.team)+" asked="+(modelName==null?"<null>":modelName)+
+                           " fallback="+fallback);
+            if(e.model!=null){ Destroy(e.model); e.model=null; }
+            modelName=fallback;
+            e.model=Models.Spawn(modelName,e.transform,Vector3.zero,0,scale);
+            if(e.model==null || !HasAnyRenderer(e.model))
+                Debug.LogError("[TKFALLBACK] the fallback loaded nothing too kind="+e.kind+
+                               " fallback="+fallback+" - the unit will be invisible");
+        }
         e.spawnT=1f; e.modelBaseScale=1f; e.modelInnerScale=scale; e.fogModelRef=null; e.fogVisApplied=false;
         if(old!=null) Destroy(old);
         if(e.model!=null){
@@ -3781,6 +3807,23 @@ public class BattleManager : MonoBehaviour
         // entity transform's job (FaceToward); the model always spawns at 0.
         float innerScale=(0.95f+0.04f*(lvl-1))*ModelHeightCompensation(modelName);
         var model=Models.Spawn(modelName,go.transform,Vector3.zero,0,innerScale);
+        // A unit must never stand on the battlefield invisible (main, 2026-12-30 20:56 EET). Same
+        // guard as SwapModel, on the fresh-spawn path: if the resolved model loads nothing, or
+        // loads something with no renderer, fall back to the light model for the kind and log the
+        // kind, team, civ and the name that failed.
+        if(model==null || !HasAnyRenderer(model)){
+            string fallback=Models.UnitModel(def.kind,0);
+            Debug.LogError("[TKFALLBACK] unit model resolved to nothing kind="+def.kind+" team="+team+
+                           " civ="+CivOf(team)+" asked="+(modelName==null?"<null>":modelName)+
+                           " fallback="+fallback);
+            if(model!=null){ Destroy(model); model=null; }
+            modelName=fallback;
+            innerScale=(0.95f+0.04f*(lvl-1))*ModelHeightCompensation(modelName);
+            model=Models.Spawn(modelName,go.transform,Vector3.zero,0,innerScale);
+            if(model==null || !HasAnyRenderer(model))
+                Debug.LogError("[TKFALLBACK] the fallback loaded nothing too kind="+def.kind+
+                               " fallback="+fallback+" - the unit will be invisible");
+        }
         e.model=model; e.modelInnerScale=innerScale;
         if(model!=null){
             // a Mixamo character is fitted to its role's height and stood on the ground point

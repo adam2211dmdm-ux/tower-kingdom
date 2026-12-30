@@ -239,6 +239,18 @@ public class TestDriver : MonoBehaviour
         }
         return exact;
     }
+    // the screenHeight= number out of a horse LOD line, or -1 when the line carries none
+    static float PctFromLodLine(string line)
+    {
+        if (string.IsNullOrEmpty(line)) return -1f;
+        int i = line.IndexOf("screenHeight=");
+        if (i < 0) return -1f;
+        int j = line.IndexOf('%', i);
+        if (j < 0) return -1f;
+        float v;
+        return float.TryParse(line.Substring(i + 13, j - (i + 13)), System.Globalization.NumberStyles.Float,
+                              System.Globalization.CultureInfo.InvariantCulture, out v) ? v : -1f;
+    }
     // which LOD level is on, how many of its renderers are enabled, and its triangles
     string LodState(LODGroup lg)
     {
@@ -1104,8 +1116,16 @@ public class TestDriver : MonoBehaviour
                     HudForEntityShot(false);
                     string farLine=ch.LodLine();
                     Debug.Log("[TKHORSE] far zoom 2.1 -> "+farLine);
-                    Check("horse draws LOD0 pinched in and LOD2 zoomed out ("+nearLine+" | "+farLine+")",
-                          nearLine.Contains("lod=LOD0")&&farLine.Contains("lod=LOD2"));
+                    // the tokens alone are not enough: the number has to move with the camera, or
+                    // the line can read LOD0/LOD2 while its measurement is a literal (it printed
+                    // "screenHeight=2%" at both zooms until 2026-12-30 20:56 EET because
+                    // ToString("2") is not a format). 14.0% is the arithmetic at 15.7 m, 3.2% at
+                    // 67.9 m, so a near reading under 8% or a far reading over 5% is a broken gauge.
+                    float nearPct=PctFromLodLine(nearLine), farPct=PctFromLodLine(farLine);
+                    Check("horse draws LOD0 pinched in and LOD2 zoomed out ("+nearLine+" | "+farLine+
+                          ", near="+nearPct.ToString("0.0")+"% far="+farPct.ToString("0.0")+"%)",
+                          nearLine.Contains("lod=LOD0")&&farLine.Contains("lod=LOD2")&&
+                          nearPct>=8f&&farPct<=5f&&nearPct>farPct*2f);
                 }
             }
             game.camOverride=false;
@@ -7855,6 +7875,9 @@ Capture("05-battle-mid");
                       impObserved && impParts > 0 && impShards > 0 && spread > 0.8f && impMissing == 0);
                 if (imp != null) Destroy(imp.gameObject);
                 game.camOverride = false;
+                // nothing of the FX survives its spell: sweep every live instance and log how many
+                // had to be swept, so the next run shows the count this leak was costing
+                WizardFx.KillAll();
                 yield return new WaitForSeconds(0.15f);   // Destroy lands at the end of the frame
                 // and nothing of the FX is left standing for the entity captures that follow
                 int liveWiz = 0;

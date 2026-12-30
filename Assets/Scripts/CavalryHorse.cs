@@ -56,6 +56,7 @@ public class CavalryHorse : MonoBehaviour
     // things that are both cheap and only buys a threshold to argue about.
     class LodPart { public SkinnedMeshRenderer smr; public Mesh near; public Mesh far; }
     readonly List<LodPart> lodParts = new List<LodPart>();
+    SkinnedMeshRenderer lodBody;   // the renderer the screen-height verdict is measured on
     bool lodFar; string lodDrawn = "none";
     float clipOffset;            // the ground compensation currently applied, in metres
     bool reported;
@@ -389,6 +390,30 @@ public class CavalryHorse : MonoBehaviour
             lodParts.Add(part); matched++;
         }
         Destroy(tmp);
+        // The instrument measures the horse's BODY, not whichever renderer happened to come first:
+        // a run reported mesh=Tack_BitBar, a 12 cm bit bar, so the screen-height verdict described
+        // the tack and not the horse (main, 2026-12-30 20:56 EET). Named part first, then the
+        // largest renderer, then whatever there is, and the choice is printed so the line is
+        // self-describing.
+        lodBody = null;
+        foreach (var p in lodParts)
+            if (p.smr != null && CleanName(p.smr.gameObject.name).IndexOf("body", System.StringComparison.OrdinalIgnoreCase) >= 0)
+            { lodBody = p.smr; break; }
+        if (lodBody == null)
+        {
+            float best = -1f;
+            foreach (var p in lodParts)
+            {
+                if (p.smr == null) continue;
+                var sz = p.smr.bounds.size; float v = sz.x * sz.y * sz.z;
+                if (v > best) { best = v; lodBody = p.smr; }
+            }
+        }
+        if (lodBody == null && lodParts.Count > 0) lodBody = lodParts[0].smr;
+        Debug.Log("[TKHORSE] LOD instrument measures part=" +
+                  (lodBody != null ? CleanName(lodBody.gameObject.name) : "none") +
+                  " mesh=" + (lodBody != null && lodBody.sharedMesh != null ? lodBody.sharedMesh.name : "none") +
+                  " - the body, not the tack");
         Debug.Log("[TKHORSE] LOD meshes: " + matched + " of " + own.Length +
                   " skinned renderers have a far mesh; swap at " + (HorseLodSwap * 100f).ToString("0") +
                   "% of screen height (confirmed by main 2026-12-30 14:03 EET)");
@@ -397,28 +422,52 @@ public class CavalryHorse : MonoBehaviour
     public string LodLine()
     {
         if (lodParts.Count == 0) return "lod=single mesh (" + (lodDrawn == "none" ? "no far mesh" : lodDrawn) + ")";
-        return "lod=" + (lodFar ? "LOD2" : "LOD0") + " screenHeight=" + (lastLodPct * 100f).ToString("2") +
+        // measure when asked, never report a frame from before the camera moved: the near capture
+        // and the far capture are the same horse under two cameras, and the number has to follow
+        // the camera or the verdict describes the wrong moment
+        float now = MeasurePct();
+        if (now >= 0f) lastLodPct = now;
+        // ToString("2") is not a format - it prints the literal "2", so every run so far reported
+        // "screenHeight=2%" at both zooms whatever the horse actually measured (2026-12-30 20:56 EET)
+        return "lod=" + (lodFar ? "LOD2" : "LOD0") + " screenHeight=" + (lastLodPct * 100f).ToString("0.0") +
                "% threshold=" + (HorseLodSwap * 100f).ToString("0") + "% mesh=" + lodDrawn +
+               " body=" + (lodBody != null ? CleanName(lodBody.gameObject.name) : "none") +
                " parts=" + lodParts.Count;
     }
     float lastLodPct;
-    void UpdateLod()
+    // how much of the frame height the horse's body covers right now, or -1 when the camera cannot
+    // see it. One function, so the frame loop and the proof line cannot measure different things.
+    float MeasurePct()
     {
-        if (lodParts.Count == 0) return;
         var g = GameBootstrap.Instance;
-        if (g == null || g.Cam == null) return;
+        if (g == null || g.Cam == null) return -1f;
         var cam = g.Cam;
         var b = new Bounds(transform.position, Vector3.one);
-        bool first = true;
-        foreach (var r in GetComponentsInChildren<Renderer>(true))
+        if (lodBody != null && lodBody.enabled)
         {
-            if (r == null || !r.enabled) continue;
-            if (first) { b = r.bounds; first = false; } else b.Encapsulate(r.bounds);
+            // the body alone: the tack is a 12 cm part and would drag the measured height off
+            b = lodBody.bounds;
+        }
+        else
+        {
+            bool first = true;
+            foreach (var r in GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == null || !r.enabled) continue;
+                if (first) { b = r.bounds; first = false; } else b.Encapsulate(r.bounds);
+            }
         }
         Vector3 a = cam.WorldToViewportPoint(new Vector3(b.center.x, b.min.y, b.center.z));
         Vector3 c = cam.WorldToViewportPoint(new Vector3(b.center.x, b.max.y, b.center.z));
-        if (a.z <= 0f || c.z <= 0f) return;
-        lastLodPct = Mathf.Abs(c.y - a.y);
+        if (a.z <= 0f || c.z <= 0f) return -1f;
+        return Mathf.Abs(c.y - a.y);
+    }
+    void UpdateLod()
+    {
+        if (lodParts.Count == 0) return;
+        float measured = MeasurePct();
+        if (measured < 0f) return;
+        lastLodPct = measured;
         bool wantFar = lastLodPct < HorseLodSwap;
         if (wantFar == lodFar && lodDrawn != "none") return;
         lodFar = wantFar;
@@ -428,9 +477,10 @@ public class CavalryHorse : MonoBehaviour
             if (p.smr == null) continue;
             p.smr.sharedMesh = wantFar ? p.far : p.near;
         }
-        lodDrawn = lodParts.Count > 0 && lodParts[0].smr != null && lodParts[0].smr.sharedMesh != null
-                 ? lodParts[0].smr.sharedMesh.name : "none";
-        Debug.Log("[TKHORSE] lod -> " + (wantFar ? "LOD2" : "LOD0") + " at " + (lastLodPct * 100f).ToString("2") +
+        lodDrawn = lodBody != null && lodBody.sharedMesh != null ? lodBody.sharedMesh.name
+                 : (lodParts.Count > 0 && lodParts[0].smr != null && lodParts[0].smr.sharedMesh != null
+                    ? lodParts[0].smr.sharedMesh.name : "none");
+        Debug.Log("[TKHORSE] lod -> " + (wantFar ? "LOD2" : "LOD0") + " at " + (lastLodPct * 100f).ToString("0.0") +
                   "% of screen height (swap at " + (HorseLodSwap * 100f).ToString("0") + "%) body mesh=" + lodDrawn);
     }
 

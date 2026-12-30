@@ -93,7 +93,11 @@ public class WizardFxInstance : MonoBehaviour
     void Update()
     {
         if (!playing) return;
-        t += Time.deltaTime;
+        // unscaled, so a slow-mo or paused capture cannot freeze an effect on the field
+        t += Time.unscaledDeltaTime;
+        // A spell effect that outlives its spell is a leak (main, 2026-12-30 20:56 EET): one hard
+        // ceiling on the wall clock ends it whatever the frame path did.
+        if (t > LifeFor(kind) + 1f) { playing = false; Destroy(gameObject); return; }
         float f = t * Fps;
         Apply(f);
         float frames = FramesFor(kind);
@@ -188,6 +192,22 @@ public static class WizardFx
         return k == WizardFxInstance.Kind.Cast ? "wz_v1/wizard_cast_LOD0"
              : k == WizardFxInstance.Kind.Projectile ? "wz_v1/wizard_projectile_LOD0"
              : "wz_v1/wizard_impact_LOD0";
+    }
+
+    // A spell effect that outlives its spell is a leak (main, 2026-12-30 20:56 EET). Whatever
+    // spawned one, this ends it, and says how many it had to end so a run can show the number.
+    public static int KillAll()
+    {
+        int n = 0;
+        foreach (var fx in Object.FindObjectsByType<WizardFxInstance>(FindObjectsSortMode.None))
+        {
+            if (fx == null) continue;
+            n++;
+            Object.Destroy(fx.gameObject);
+        }
+        if (n > 0) Debug.LogWarning("[TKWIZ] swept " + n + " live wizard fx instance(s) that outlived their spell");
+        else Debug.Log("[TKWIZ] swept 0 live wizard fx instances");
+        return n;
     }
 
     public static WizardFxInstance Spawn(WizardFxInstance.Kind k, Vector3 pos, Quaternion rot, Transform parent)
