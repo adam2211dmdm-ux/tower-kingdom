@@ -1122,6 +1122,9 @@ public class BattleManager : MonoBehaviour
         Burst(e.Pos,new Color(1f,0.55f,0.15f),50);
         AudioManager.PlayId("cbt_dragon_roar"); game.ShakeCamera(0.3f);
         if(team==0) game.ShowBanner(Loc.T("bn.dragon"));
+        // voice (Kesho 2026-12-30 07:10 EET via main): the enemy's dragon is the warning; the
+        // player's own dragon is already answered by the banner.
+        if(team==1) VoiceAlerts.Say("dragon");
         return e;
     }
 
@@ -1194,6 +1197,7 @@ public class BattleManager : MonoBehaviour
             if(spotted && e.hunterState!=2){
                 Damage(e,9999f,foe,"spy");
                 if(e.team==0) game.ShowBanner(Loc.T("bn.spy_killed_ours"));
+                if(e.team==0) VoiceAlerts.Say("spy"); // voice (Kesho 2026-12-30 07:10 EET via main): our spy was caught
                 else game.ShowBanner(Loc.T("bn.spy_killed_theirs"));
                 AudioManager.PlayId("cbt_spy_killed"); continue;
             }
@@ -5639,6 +5643,10 @@ public class BattleManager : MonoBehaviour
             if(t.kind=="hunter") game.ShowAlert(Loc.T("bn.hunters_attacked"),t.Pos,t);
             else if(t.kind=="king") game.ShowAlert(Loc.T("bn.king_attacked"),t.Pos,t);
             else if(!t.isUnit) game.ShowAlert(Loc.T("bn.bldg_attacked"),t.Pos,t);
+            // voice (Kesho 2026-12-30 07:10 EET via main): the two alarms that have a recorded
+            // line. The building alarm has none, so it stays silent here.
+            if(t.kind=="king") VoiceAlerts.Warn("king");
+            else if(t.kind=="tower") VoiceAlerts.Warn("tower");
         }
         if(t.kind=="hunter" && t.Alive) t.hunterState=3; // flee to hut
         // shadow knight energy shield absorbs part of every hit
@@ -6072,6 +6080,7 @@ public class BattleManager : MonoBehaviour
                     if(h.team==0&&h.Alive&&h.kind=="hunter"){ raidSpot=h; break; }
                 if(raidSpot==null) raidSpot=FindBuilding(0,"hunterhut");
                 game.ShowAlert(Loc.T("bn.wave"),raidSpot!=null?raidSpot.Pos:new Vector3(-8.7f,0,10f),raidSpot);
+                VoiceAlerts.Warn("wave"); // voice (Kesho 2026-12-30 07:10 EET via main)
                 return;
             }
         }
@@ -6110,6 +6119,7 @@ public class BattleManager : MonoBehaviour
             if(ordered){
                 aiPlanNext=rangedDef; aiPlanLane=pushLane; aiPlanTarget=pushTarget;
                 game.ShowAlert(Loc.T("bn.wave"),pushTarget!=null?pushTarget.Pos:new Vector3(pushLane*16.5f,0,8f));
+                VoiceAlerts.Warn("wave"); // voice (Kesho 2026-12-30 07:10 EET via main)
             } else if(swarmDef!=null && elixirC>=260f){
                 AiTrainAttack(swarmDef,pushLane,pushTarget);
             }
@@ -6601,6 +6611,9 @@ public class BattleManager : MonoBehaviour
     {
         if(over) return;
         over=true; running=false;
+        // voice (Kesho 2026-12-30 07:10 EET via main): the result line. A draw has no clip, so
+        // it stays silent rather than borrowing one.
+        if(winner==0) VoiceAlerts.Say("win"); else if(winner==1) VoiceAlerts.Say("lose");
         // 187080: a release with no subsequent attack order before match end
         // is reported as none, not silently dropped.
         if(cpuRecallAwaitAttack){

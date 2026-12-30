@@ -68,6 +68,9 @@ public static class AudioManager
 
     static AudioSource[] voc = new AudioSource[2];
     static int vocIx;
+    // rank of the line now playing, so a warning can cut an acknowledgement (Kesho 2026-12-30
+    // 07:10 EET via main: a warning interrupts, an acknowledgement never queues)
+    static int vocRank;
 
     static AudioSource tapSrc;                 // Instinct 188627: the one building-tap voice
     static AudioSource[] loop = new AudioSource[LoopVoices];
@@ -445,7 +448,14 @@ public static class AudioManager
         SoundDef d = AudioCatalog.All[ix];
         float now = Time.unscaledTime;
         if (now - lastPlay[ix] < d.minInterval) return false;
-        if (VoiceBusy()) return false;    // a line never cuts another line
+        if (VoiceBusy())
+        {
+            // A line never queues. A higher-ranked line cuts the one playing; anything else is
+            // dropped. The catalogue carries the rank: acknowledgements 4, warnings and the
+            // single lines 6.
+            if (d.priority <= vocRank) return false;
+            for (int i = 0; i < voc.Length; i++) if (voc[i] != null) voc[i].Stop();
+        }
 
         AudioSource s = voc[vocIx];
         vocIx = (vocIx + 1) % voc.Length;
@@ -455,6 +465,7 @@ public static class AudioManager
         s.volume = Mathf.Clamp01(d.gain * volumeScale * volVoice * volMaster);
         s.Play();
         lastPlay[ix] = now;
+        vocRank = d.priority;
         return true;
     }
 

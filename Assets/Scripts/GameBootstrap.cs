@@ -7848,7 +7848,9 @@ public class GameBootstrap : MonoBehaviour
         if(enemy!=null&&selected.Count>0){
             // v2.5 Adam: tap enemy = explicit ATTACK order (the only march)
             battle.OrderAttackUnits(new System.Collections.Generic.List<Entity>(selected),enemy);
-            AudioManager.PlayId("unt_attack_order"); return;
+            AudioManager.PlayId("unt_attack_order");
+            VoiceAlerts.Ack("attack"); // voice (Kesho 2026-12-30 07:10 EET via main)
+            return;
         }
         // 2026-12-27 Adam phone test (188342): after selecting soldiers the
         // selection hung forever - tapping a building was swallowed as a
@@ -7900,7 +7902,9 @@ public class GameBootstrap : MonoBehaviour
                 selected.Clear(); selected.Add(own);
                 if(selBuilding!=null) SelectBuilding(null);
                 RefreshSelectionRings(); RefreshSelectionLabel();
-                AudioManager.PlayId("unt_select"); return;
+                AudioManager.PlayId("unt_select");
+                VoiceAlerts.Ack("select"); // voice (Kesho 2026-12-30 07:10 EET via main)
+                return;
             }
             Battalion bat=battle.BattalionOf(own);
             bool full=bat!=null&&bat.def!=null&&BattleManager.IsBattalionKind(bat.def)
@@ -7912,7 +7916,9 @@ public class GameBootstrap : MonoBehaviour
             } else selected.Add(own);
             if(selBuilding!=null) SelectBuilding(null); // one selection at a time: no stale building panel over soldiers
             RefreshSelectionRings(); RefreshSelectionLabel();
-            AudioManager.PlayId("unt_select"); return;
+            AudioManager.PlayId("unt_select");
+            VoiceAlerts.Ack("select"); // voice (Kesho 2026-12-30 07:10 EET via main)
+            return;
         }
         if(selected.Count>0){
             // 188569 (Adam literal): ground tap = move order AND cancel
@@ -7920,6 +7926,7 @@ public class GameBootstrap : MonoBehaviour
             battle.OrderUnits(new System.Collections.Generic.List<Entity>(selected),wp);
             selected.Clear();
             AudioManager.PlayId("unt_move_order");
+            VoiceAlerts.Ack("move"); // voice (Kesho 2026-12-30 07:10 EET via main)
             RefreshSelectionRings(); RefreshSelectionLabel();
         } else SelectBuilding(null);
     }
@@ -7968,6 +7975,7 @@ public class GameBootstrap : MonoBehaviour
         if(selected.Count<count&&bat.leader!=null&&bat.leader.Alive) selected.Add(bat.leader);
         RefreshSelectionRings(); RefreshSelectionLabel();
         AudioManager.PlayId("unt_move_order");
+        VoiceAlerts.Ack("move"); // voice (Kesho 2026-12-30 07:10 EET via main)
     }
     public void SuppressCardClick(){ suppressCardClickUntil=Time.time+0.6f; }
     void RefreshSelectionRings()
