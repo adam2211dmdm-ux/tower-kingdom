@@ -259,7 +259,22 @@ public class BuildingIdle : MonoBehaviour
         go.transform.SetParent(e.model.transform, false);
         var bi = go.AddComponent<BuildingIdle>();
         bi.Build(e);
-        if (bi.parts == null || bi.parts.Length == 0) Destroy(go); // nothing to drive: no component
+        if (bi.parts == null || bi.parts.Length == 0)
+        {
+            // A building that carries Anim_ parts and gets no driver stands dead, and until now it
+            // said nothing: every run since 2026-12-30 logs "archery has no driver" and the log
+            // never says why (found in the overnight review, 22:21 EET). Build keeps a part only
+            // when its type word is known, it is not LOD2, it is not nested inside another driven
+            // part, and a glow part has emission or a glow scale to pulse. This line names the
+            // kind and how many Anim_ parts it was looking at, so the next run answers it.
+            int animNamed = 0;
+            foreach (var tr in e.model.GetComponentsInChildren<Transform>(true))
+                if (tr != null && tr.name.ToLowerInvariant().StartsWith("anim_")) animNamed++;
+            if (animNamed > 0)
+                Debug.LogWarning("[TKIDLE] " + e.kind + " carries " + animNamed +
+                                 " Anim_ part(s) but Build kept none, so the building has no idle motion");
+            Destroy(go); // nothing to drive: no component
+        }
     }
 
     // ---- motion table ----
