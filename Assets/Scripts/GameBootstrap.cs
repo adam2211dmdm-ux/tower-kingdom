@@ -7806,8 +7806,11 @@ public class GameBootstrap : MonoBehaviour
             // otherwise kept routing units through a wall built after the
             // field was cached.
             battle.InvalidatePaths();
-            if(kind=="wall")
-                ClearDecorTreesIn(pos,new Vector2(e.footprintHalfX,e.footprintHalfZ));
+            // Instinct 186578 cleared the decor trees under a WALL, because a tree piercing the row
+            // read as a bug. Kesho, 2026-12-30 22:19 EET: the same is true of a hall with a tree
+            // through it, so every building clears what it lands on. A rock is not cleared - it is
+            // a solid boulder and CanBuildAt refuses to put a building on one.
+            ClearDecorTreesIn(pos,new Vector2(e.footprintHalfX,e.footprintHalfZ));
             // Instinct 188614: placement = ONE DustBurst pulse, diameter
             // 2.5 m, + shake 0.06 m / 0.12 s + heavy thud (TryPlaceAt).
             // Adam's team (team 0) only for the shake; wall pieces get the
@@ -7829,6 +7832,13 @@ public class GameBootstrap : MonoBehaviour
         if(buildMenu!=null) buildMenu.SetActive(false);
         if(ghost!=null) Destroy(ghost);
         ghost=Models.Spawn(Models.Building(placingGate&&Models.HasGate?"gate":kind,0,playerCiv),world,new Vector3(0,0,-14f),0,BuildingScale(kind,playerCiv));
+        // coloured from the moment it appears, not only once a finger has moved it: the same two
+        // colours through the same TintGhost path the drag uses, and it only ever touches a
+        // preview object (main, 2026-12-30 22:19 EET)
+        if(ghost!=null){
+            bool ghostValid=CanBuildAt(0,placingKind,new Vector3(0,0,-14f));
+            TintGhost(ghost,ghostValid?new Color(0.6f,1f,0.6f,0.7f):new Color(1f,0.45f,0.45f,0.7f));
+        }
         ShowBanner(Loc.T(placingGate?"bld.gate.drag":kind=="wall"?"bld.wall.drag":"bld.tap_ground"));
         AudioManager.PlayId("ui_click");
     }
@@ -7853,6 +7863,9 @@ public class GameBootstrap : MonoBehaviour
     // touching allowed, passage waived), never a circle. The radius a
     // wall entity carries is its depth half, 0.8, so nothing reading
     // e.radius can believe the old 1.7 m circle again.
+    // Why the last CanBuildAt said no, in words a log line can carry: Kesho asked what stops a
+    // building, and "bad spot" does not say which test refused (main, 2026-12-30 22:19 EET).
+    public string lastPlaceRefusal="";
     public static float PlaceRadius(string kind,int civ){
         if(kind=="king") return 2.4f;
         if(kind=="wall") return 0.8f;
@@ -7873,7 +7886,8 @@ public class GameBootstrap : MonoBehaviour
     // closed until placement carries the owner (lobby slice).
     public bool CanBuildAt(int team,string kind,Vector3 pos,float rotY=0f,int owner=-1)
     {
-        if(!battle.CanPlaceType(team,kind)) return false;   // v3.9.2 Adam: the per-type cap, in the one place placement is judged
+        lastPlaceRefusal="";
+        if(!battle.CanPlaceType(team,kind)){ lastPlaceRefusal="type-cap"; return false; }   // v3.9.2 Adam: the per-type cap, in the one place placement is judged
         float sign=team==0?-1f:1f;
         int civ=team==0?playerCiv:1-playerCiv;
         float r=PlaceRadius(kind,civ); // the radius the entity will actually carry
@@ -7899,7 +7913,7 @@ public class GameBootstrap : MonoBehaviour
                 bool maskOk=battle.IsTenBase&&owner>=0
                     ? battle.MaskBuildableOwner(owner,pos.x+sx*half.x,sampleZ)
                     : battle.MaskBuildable(team,pos.x+sx*half.x,sampleZ);
-                if(!maskOk) return false;
+                if(!maskOk){ lastPlaceRefusal="ground (sea, river, bridge or map edge)"; return false; }
             }
         if(kind=="port"&&!battle.IsTenBase){
             // 2026-12-28 (Kesho rule 2): the port is the one building allowed to touch water, and
@@ -7911,17 +7925,36 @@ public class GameBootstrap : MonoBehaviour
             // may not stand 40 m inland with its pilings on dry grass. The seaward edge of its rect
             // (half 5.314) has to reach past the shore, which leaves a band 6 m to 1 m from the map
             // edge. Anything further in is refused, and the proof probe below tests exactly that.
-            if(sign*pos.z<BattleManager.MapHalfZ-6.0f) return false;   // seaward edge must reach the sea
-            if(sign*pos.z>BattleManager.MapHalfZ-1.0f) return false;   // and still on the island
+            if(sign*pos.z<BattleManager.MapHalfZ-6.0f){ lastPlaceRefusal="port not at the sea"; return false; }   // seaward edge must reach the sea
+            if(sign*pos.z>BattleManager.MapHalfZ-1.0f){ lastPlaceRefusal="port off the island"; return false; }   // and still on the island
         }
-        if(kind=="fishery" && !battle.IsTenBase && sign*pos.z>BattleManager.RiverHalf+7.1f) return false; // the fishery stays on the river (1v1; no river in 5v5)
+        if(kind=="fishery" && !battle.IsTenBase && sign*pos.z>BattleManager.RiverHalf+7.1f){ lastPlaceRefusal="fishery off the river"; return false; } // the fishery stays on the river (1v1; no river in 5v5)
         if(kind=="waterworks"){
             // v3.9.8 Adam: the station moved from the river bank to the rim behind the base, because
             // its channel now runs out to the sea. Both bounds come from the castle's own z, which is
             // 46+BaseShift, so nothing here is a new number.
             float castleZ=46f+BattleManager.BaseShift;
-            if(sign*pos.z<castleZ) return false;                    // behind the castle, on the sea side
-            if(sign*pos.z>BattleManager.MapHalfZ-4f) return false;  // and still inside the field
+            if(sign*pos.z<castleZ){ lastPlaceRefusal="waterworks in front of the castle"; return false; }                    // behind the castle, on the sea side
+            if(sign*pos.z>BattleManager.MapHalfZ-4f){ lastPlaceRefusal="waterworks outside the field"; return false; }  // and still inside the field
+        }
+        // Kesho, 2026-12-30 22:19 EET: a hall planted through scenery reads as a bug. Trees and
+        // rocks are not entities - they live in one flat list of circles (Battle.obstacles,
+        // Vector4 x/y/z/radius). A TREE is not refused: the game already answers it by clearing the
+        // decor trees the footprint covers, which was wall-only until tonight and is now every
+        // building (Instinct 186578, PlaceBuilding). A ROCK is refused, because it is a solid
+        // boulder the player can see and walk around and there is nothing to clear it with: the
+        // circle radius is what tells them apart, the same 0.4 m test ClearDecorTreesIn uses for a
+        // trunk. Same cost class as the entity loop below and the only scenery list there is.
+        for(int oi=0;oi<battle.obstacles.Count;oi++){
+            var ob=battle.obstacles[oi];
+            if(ob.w<0.4f) continue;   // a tree trunk: the tree goes when the building lands
+            float ox=Mathf.Abs(pos.x-ob.x)-half.x, oz=Mathf.Abs(pos.z-ob.z)-half.y;
+            float od=Mathf.Sqrt(Mathf.Max(ox,0f)*Mathf.Max(ox,0f)+Mathf.Max(oz,0f)*Mathf.Max(oz,0f));
+            if(od<ob.w){
+                lastPlaceRefusal="rock at "+ob.x.ToString("F1")+","+ob.z.ToString("F1")+
+                                 " r="+ob.w.ToString("F2")+"m, gap="+od.ToString("F2")+"m";
+                return false;
+            }
         }
         foreach(var e in battle.entities){
             if(e.isUnit||!e.Alive) continue;
@@ -7934,13 +7967,13 @@ public class GameBootstrap : MonoBehaviour
                 // (10.025x1.6), so touching pieces at 10.025 m centres
                 // have rect gap 0.000; reject real interpenetration
                 // beyond a 2 cm float tolerance.
-                if(RectGap(pos,half,e.Pos,eh)<-0.02f) return false;
+                if(RectGap(pos,half,e.Pos,eh)<-0.02f){ lastPlaceRefusal="overlaps wall "+e.kind; return false; }
             } else {
                 // measured rects (wall vs everything else included),
                 // same walkable passage between them
-                if(RectGap(pos,half,e.Pos,eh)<BuildPassage) return false;
+                if(RectGap(pos,half,e.Pos,eh)<BuildPassage){ lastPlaceRefusal="too close to "+e.kind+" (gap "+RectGap(pos,half,e.Pos,eh).ToString("0.00")+"m, needs "+BuildPassage.ToString("0.0")+"m)"; return false; }
             }
-            if(e.team!=team&&BattleManager.SurfaceDistance(pos,e)<7f) return false; // too close to enemy
+            if(e.team!=team&&BattleManager.SurfaceDistance(pos,e)<7f){ lastPlaceRefusal="too close to an enemy building"; return false; } // too close to enemy
         }
         return true;
     }
@@ -7950,7 +7983,11 @@ public class GameBootstrap : MonoBehaviour
         // v3.9.2 Adam: say which building hit its own cap, not just a number that reads like the side total
         if(!battle.CanPlaceType(0,placingKind)){ ShowBanner(Loc.T("bld.cap_type",BattleManager.TypeCap(placingKind),Loc.T("bld."+placingKind+".name"))); AudioManager.PlayId("bld_place_invalid"); return; }
         bool valid = CanBuildAt(0,placingKind,worldPos);
-        if(!valid){ ShowBanner(placingKind=="waterworks"?Loc.T("bld.river"):Loc.T("bld.bad_spot")); AudioManager.PlayId("bld_place_invalid"); return; }
+        if(!valid){
+            // which test refused, so a refusal in a run says why instead of "bad spot"
+            Debug.Log("[TKPLACE] refused "+placingKind+" at "+worldPos.x.ToString("F1")+","+worldPos.z.ToString("F1")+
+                      " reason="+lastPlaceRefusal);
+            ShowBanner(placingKind=="waterworks"?Loc.T("bld.river"):Loc.T("bld.bad_spot")); AudioManager.PlayId("bld_place_invalid"); return; }
         if(placingKind!="wall"&&!battle.CanPlaceMore(0)){ ShowBanner(Loc.T("bld.cap",BattleManager.BuildCapPerSide)); AudioManager.PlayId("bld_place_invalid"); return; }
         // Kesho 2026-12-29: elixir is never taken for a building that did not appear. The
         // check that ran when the ghost went up (StartPlacing) is not enough by itself - the

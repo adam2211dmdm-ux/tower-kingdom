@@ -6550,9 +6550,49 @@ Capture("05-battle-mid");
         Check("cannot build in enemy land", !game.CanBuildAt(0,"hospital",new Vector3(0,0,16f)));
         // scale-fix: probe point moved - (3,-21) is now inside the measured
         // footprint of the hospital placed at (6,-14) earlier in this test
-        Check("can build in own land", game.CanBuildAt(0,"hospital",new Vector3(30f,0,-21f)));
+        // (30,-21) can now be inside a rock's circle, because a building may no longer be put on
+        // one (Kesho, 2026-12-30 22:19 EET). If a rock is what refuses it, the line says so and the
+        // probe moves, so this check still answers its own question - own land is buildable - and
+        // does not fail on a boulder.
+        bool ownLandBuildable=game.CanBuildAt(0,"hospital",new Vector3(30f,0,-21f));
+        if(!ownLandBuildable&&game.lastPlaceRefusal.StartsWith("rock at")){
+            Debug.Log("[TKPLACE] own-land probe moved: "+game.lastPlaceRefusal);
+            ownLandBuildable=game.CanBuildAt(0,"hospital",new Vector3(30f,0,-27f));
+        }
+        Check("can build in own land", ownLandBuildable);
         Check("cpu cannot build in player land", !game.CanBuildAt(1,"hospital",new Vector3(0,0,-16f)));
         Check("cannot build in river", !game.CanBuildAt(0,"hospital",new Vector3(0,0,0f)) && !game.CanBuildAt(0,"hospital",new Vector3(5f,0,-3.8f)));
+        // Kesho, 2026-12-30 22:19 EET: a hall planted through scenery reads as a bug. A tree is
+        // answered by clearing it under the building, a rock by refusing the spot. Both are proved
+        // here against the real decor and the real obstacle list, not against a remembered spot.
+        {
+            Vector3 tp=Vector3.zero; bool treeFound=false;
+            foreach(var tpz in game.DecorTreePositions())
+                if(tpz.z<-14f&&tpz.z>-80f&&Mathf.Abs(tpz.x)<50f){ tp=tpz; treeFound=true; break; }
+            if(!treeFound) CheckAbsent("a building clears the trees under it","no decor tree in the player half");
+            else {
+                var treeHalf=new Vector2(2.245f,2.540f);   // the farm's own rect
+                int treesBefore=game.DecorTreesActiveIn(tp,treeHalf);
+                var farmOnTree=game.PlaceBuilding(0,"farm",new Vector3(tp.x,0,tp.z));
+                int treesAfter=game.DecorTreesActiveIn(tp,treeHalf);
+                Debug.Log("[TKPLACE] farm on a tree at "+tp.x.ToString("F1")+","+tp.z.ToString("F1")+
+                          " treesBefore="+treesBefore+" treesAfter="+treesAfter+" placed="+(farmOnTree!=null));
+                Check("a building clears the decor trees under it ("+treesBefore+" -> "+treesAfter+")",
+                      farmOnTree!=null&&treesBefore>0&&treesAfter==0);
+                if(farmOnTree!=null) game.battle.RemoveEntityForTest(farmOnTree);
+            }
+            Vector3 rp=Vector3.zero; bool rockFound=false;
+            foreach(var ob in game.battle.obstacles)
+                if(ob.w>=1.0f&&ob.z<-14f&&Mathf.Abs(ob.x)<40f){ rp=new Vector3(ob.x,0,ob.z); rockFound=true; break; }
+            if(!rockFound) CheckAbsent("a rock refuses a building","no rock obstacle in the player half");
+            else {
+                bool rockOk=game.CanBuildAt(0,"farm",rp);
+                Debug.Log("[TKPLACE] farm on a rock at "+rp.x.ToString("F1")+","+rp.z.ToString("F1")+
+                          " allowed="+rockOk+" reason="+game.lastPlaceRefusal);
+                Check("a building is refused on a rock and the reason names it ("+game.lastPlaceRefusal+")",
+                      !rockOk&&game.lastPlaceRefusal.StartsWith("rock at"));
+            }
+        }
         // each point is printed: on the 150 x 225 map a coordinate that was open sea on the old
         // 120 x 180 map can be land, and a bare false tells us neither which point nor why
         // The probes are the map edge, not remembered coordinates. BuildBuildMask marks land
