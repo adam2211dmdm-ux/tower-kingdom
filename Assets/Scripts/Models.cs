@@ -53,6 +53,27 @@ public static class Models
         var m = SafeMaterial(shaderName); m.color = color; return m;
     }
     static Dictionary<string,GameObject> cache = new Dictionary<string,GameObject>();
+
+    // WHAT AN INSTANCE REALLY CAME FROM (main, 2026-12-30 10:48 EET). Every Mixamo FBX imports
+    // with its mesh object named after the armature - all of them are called "Fluid" - so a check
+    // that compares the spawned object's name compares nothing and reads red for a good model.
+    // The asset path is the only stable identity, so Spawn stamps it on the instance and the
+    // proof reads it back. resolved[name] is the path Load actually used, so a fallback shows up
+    // here as the file it fell back to instead of the file that was asked for.
+    // top-level (below), because Unity only adds a MonoBehaviour that is not nested
+    static Dictionary<string,string> resolved = new Dictionary<string,string>();
+    public static string ResolvedPath(string name)
+    {
+        if (string.IsNullOrEmpty(name)) return "-";
+        string p;
+        return resolved.TryGetValue(name, out p) && p != null ? p : name;
+    }
+    public static string SourceOf(GameObject go)
+    {
+        if (go == null) return "-";
+        var ms = go.GetComponentInChildren<ModelSource>(true);
+        return ms != null && !string.IsNullOrEmpty(ms.path) ? ms.path : "-";
+    }
     // A building's distinctive face has to look at the player, not away from him. The gameplay
     // camera stands on the -x/-z side of the point it looks at, so a model whose front faces +z
     // shows its plain back all match (Kesho, 2026-12-29). The forge is the one that reads wrong:
@@ -95,8 +116,8 @@ public static class Models
             if(go!=null){ cache[name]=go; return go; }
         }
         // the Mixamo characters live at Resources/Characters/<name>, not under Models
-        go = name.StartsWith("Characters/") ? Resources.Load<GameObject>(name)
-                                            : Resources.Load<GameObject>("Models/"+name);
+        string used = name.StartsWith("Characters/") ? name : "Models/"+name;
+        go = Resources.Load<GameObject>(used);
         // v2.8 Adam: no silent substitution. A name that cannot be resolved is
         // printed with what was wanted and what it got, every time, so a cliff
         // can never quietly become a boulder again. The fallback still runs, but
@@ -105,12 +126,46 @@ public static class Models
             string fb=FallbackFor(name);
             if(fb!=null){
                 go=Resources.Load<GameObject>("Models/"+fb);
-                if(go!=null) Debug.LogError("MODEL FALLBACK: wanted '"+name+"' got '"+fb+"' (real model missing from Resources/Models)");
+                if(go!=null){ used="Models/"+fb; Debug.LogError("MODEL FALLBACK: wanted '"+name+"' got '"+fb+"' (real model missing from Resources/Models)"); }
             }
         }
         if (go == null) Debug.LogError("MODEL MISSING: "+name);
+        resolved[name]=used;
         cache[name] = go;
         return go;
+    }
+    // ===== what is actually inside an imported body (main, 2026-12-30 10:48 EET) =====
+    // The two Tpose files load with zero renderers while their neighbours load fine, and a guess
+    // costs a window. This prints the numbers that separate them: how many transforms the file
+    // has, how many meshes, how many submeshes, the path the geometry sits under, and whether the
+    // skinned renderer is there at all. Castle_Guard_01_raw is the working control.
+    public static void MeshDiagnostics(string name)
+    {
+        var go = Load(name);
+        if (go == null){ Debug.Log("[TKMESH] "+name+" LOAD=NULL"); return; }
+        var all = go.GetComponentsInChildren<Transform>(true);
+        var smr = go.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+        var mf  = go.GetComponentsInChildren<MeshFilter>(true);
+        int subs = 0; long verts = 0;
+        for (int i = 0; i < smr.Length; i++) if (smr[i] != null && smr[i].sharedMesh != null){ subs += smr[i].sharedMesh.subMeshCount; verts += smr[i].sharedMesh.vertexCount; }
+        for (int i = 0; i < mf.Length; i++)  if (mf[i]  != null && mf[i].sharedMesh  != null){ subs += mf[i].sharedMesh.subMeshCount;  verts += mf[i].sharedMesh.vertexCount; }
+        string path = "none";
+        if (smr.Length > 0 && smr[0] != null) path = NodePath(go.transform, smr[0].transform);
+        else if (mf.Length > 0 && mf[0] != null) path = NodePath(go.transform, mf[0].transform);
+        var rs = go.GetComponentsInChildren<Renderer>(true);
+        Debug.Log("[TKMESH] "+name+" asset="+ResolvedPath(name)+
+                  " nodes="+all.Length+" skinned="+smr.Length+" meshFilters="+mf.Length+
+                  " renderers="+rs.Length+" submeshes="+subs+" verts="+verts+
+                  " geometryUnder="+path);
+    }
+    static string NodePath(Transform root, Transform t)
+    {
+        if (t == null) return "none";
+        var s = t.name;
+        var p = t.parent;
+        int guard = 0;
+        while (p != null && p != root && guard++ < 32){ s = p.name+"/"+s; p = p.parent; }
+        return s;
     }
     // the substitution table, in one place so the boot audit and the loader agree
     public static string FallbackFor(string name)
@@ -196,6 +251,7 @@ public static class Models
         var prefab = Load(name);
         if (prefab == null) return null;
         var go = Object.Instantiate(prefab, parent);
+        var src = go.AddComponent<ModelSource>(); src.requested = name; src.path = ResolvedPath(name);
         go.transform.localPosition = pos; // local: previews/units attach correctly
         // Blender pivot models import lying on their backs in Unity: stand them up
         // LOCAL rotation: setting world rotation here flipped the model
@@ -894,8 +950,8 @@ public static class Models
             // raw Mixamo download, reassembled from main's two parts and md5-checked
             // (5cc66d39206dfc70e55be214dbce718e, 25,610,752 bytes) before it entered the tree
             case "archer":      return "Characters/Erika_Archer_raw";
-            case "magicarcher": return "Characters/Nightshade_Tpose";
-            case "firemage":    return "Characters/Nightshade_Tpose";
+            case "magicarcher": return "Characters/Nightshade_J_Friedrich";
+            case "firemage":    return "Characters/Nightshade_J_Friedrich";
             // raw Mixamo download with three packed 2048 textures (main, 2026-12-30 07:59 EET); the
             // _Tpose copy is the stripped file Unity rejects
             case "hero":        return "Characters/Paladin_J_Nordstrom_raw";
@@ -917,6 +973,10 @@ public static class Models
             // the dark doctor (Echo, approved via main 2026-12-30 08:43 EET): its own body on a
             // 65-bone Maynard rig, red tabard and cuffs named Mat_Team_* so the tint leaves them
             case "medic_dark":  return "Characters/doctor/doctor_dark_LOD0";
+            // Nightshade_Tpose is the stripped copy - 1.4 MB, no .meta, and it loads with zero
+            // renderers exactly like the other _Tpose copies Unity rejects. Nightshade_J_Friedrich
+            // is the raw download with its textures (16.1 MB, .meta present), so both mages wear
+            // that (main's rule for every body: the raw Mixamo file, never the _Tpose copy).
             case "beast":       return "Models/wb_v1/Warrok_dark_beast";   // dark creature, 2026-12-29
             default: return null;
         }
@@ -2124,4 +2184,15 @@ Add("bn.bldg_attacked","مبنى تحت الهجوم","A building is under attac
         if(string.IsNullOrEmpty(s)) return s;
         return Rtl?ArabicShaper.Shape(s):s;
     }
+}
+
+// The imported file a spawned model came from (main, 2026-12-30 10:48 EET). Every Mixamo FBX
+// imports with its mesh object named after the armature, so every body is called "Fluid" and a
+// check that compares that name compares nothing. Models.Spawn stamps this on the instance, and
+// the proof reads the asset path back. Top-level on purpose: Unity will not AddComponent a
+// MonoBehaviour that is nested inside another class.
+public class ModelSource : MonoBehaviour
+{
+    public string path;
+    public string requested;
 }

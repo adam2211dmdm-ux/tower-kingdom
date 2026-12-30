@@ -1172,7 +1172,19 @@ public class BattleManager : MonoBehaviour
             // (main, 2026-12-30 08:07 EET). Peasant_Man.fbx imports clean.
             SwapModel(e,"Characters/Peasant_Man",1.15f);
             AttachDocArms(e.model,e.team);
-        } else SwapModel(e,beastInBuild?"Models/wb_v1/Warrok_dark_beast":"octo_warrior",1f);
+        } else {
+            SwapModel(e,beastInBuild?"Models/wb_v1/Warrok_dark_beast":"octo_warrior",1f);
+            // The Warrok pack is authored in centimetres, so the body arrived 294 m tall and read
+            // as a grey wall beside a soldier (main, 2026-12-30 10:48 EET: do not hand-scale it,
+            // run it through the same normalisation the characters use). FitMixamo is that
+            // normalisation: it measures the body, scales it to the role height and stands it on
+            // the entity's ground point. The check that follows it lives in the proof.
+            if(beastInBuild&&e.model!=null){
+                float bk=Models.FitMixamo(e.model,e.model.transform,Models.MixamoHeight("beast"));
+                Debug.Log("[TKBEAST] normalised to "+Models.MixamoHeight("beast").ToString("F2")+
+                          "m, scale="+bk.ToString("F4"));
+            }
+        }
         e.MakeBar(1.6f,2.6f);
         Burst(e.Pos,new Color(0.6f,0.3f,1f),40); AudioManager.PlayId("cbt_octo_arrive");
         if(team==0) game.ShowBanner(CivOf(team)==1?Loc.T("bn.reaper"):Loc.T("bn.octo"));
