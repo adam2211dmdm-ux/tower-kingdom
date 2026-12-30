@@ -903,7 +903,10 @@ public static class Models
             // the doctor is Chad (Kesho via main, 2026-12-30 08:01 EET): a human body of its own,
             // not the peasant every other worker wears. md5-checked on reassembly
             // (506e4ac0184d1af71a4278e2560ea341, 53,963,824 bytes).
-            case "medic":       return "Characters/Chad_raw";
+            // the doctor is Echo's modelled body (Kesho via main, 2026-12-30 08:22 EET): 43 mixamorig
+            // bones on the Peasant_Man skeleton, its own tabard material at #2E3880, no animation
+            // baked - the shared clip set drives it. Chad stays in the tree as the dark fallback.
+            case "medic":       return "Characters/doctor/doctor_light_LOD0";
             case "beast":       return "Models/wb_v1/Warrok_dark_beast";   // dark creature, 2026-12-29
             default: return null;
         }
