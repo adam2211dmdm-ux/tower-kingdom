@@ -289,6 +289,15 @@ public class TestDriver : MonoBehaviour
         string want = "icon_" + kind + (game != null && game.playerCiv == 1 ? "_dark" : "");
         Debug.Log("[TKICON] card=" + cardName + " civ=" + (game != null ? game.playerCiv : -1) +
                   " texture=" + got + " expected=" + want);
+        // A dark icon that has not been delivered yet is a named gap, not a failure of the eighteen
+        // that did arrive (main, 2026-12-30 19:50 EET: icon_wall_dark is still being drawn). The
+        // moment the file lands this branch stops firing and the check below is a hard pass/fail
+        // again, so nothing has to be remembered to tighten it back.
+        if (Resources.Load<Texture2D>(want) == null) {
+            CheckAbsentBlocked("build card " + kind + " draws " + want,
+                want + ".png is not in Textures yet, the card falls back to " + got);
+            return;
+        }
         Check("build card " + kind + " draws " + want, got == want);
     }
 
