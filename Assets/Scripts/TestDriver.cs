@@ -644,14 +644,9 @@ public class TestDriver : MonoBehaviour
             // check. This prints whichever units are up, and says so when none are.
             DumpBodies(where);
         }
-    // Bodies named at the MOMENT OF A CAPTURE, not once per run (main, 2026-12-30 16:53 EET:
-    // Kesho found a purple figure and a white shielded soldier in one frame, and the audit named
-    // neither). The old dump ran once, early, when only the builder, the cook and the deer were
-    // alive, so every soldier that ever appears on screen was invisible to it - the same defect the
-    // magicarcher check had. This runs at every capture, so whoever is in the frame is in the log.
-    // Two flags now, not one: WHITE (no map and every channel near 1) is the builder/cook defect,
-    // and VIOLET (no map and blue well above green) is the purple figure, which the white test can
-    // never catch because its red and green are not near 1.
+        Debug.Log("[TKUNITMAT] " + where + " units=" + units + " suspect=" + suspect +
+                  " (a suspect now means a near-white renderer with no main texture)");
+    }
     void DumpBodies(string where)
     {
         if (game == null || game.battle == null) return;
@@ -690,9 +685,7 @@ public class TestDriver : MonoBehaviour
         }
         Debug.Log("[TKBODY] " + where + " liveUnits=" + live + " flaggedBodies=" + flagged);
     }
-        Debug.Log("[TKUNITMAT] " + where + " units=" + units + " suspect=" + suspect +
-                  " (a suspect now means a near-white renderer with no main texture)");
-    }
+
     // The pink blob beside the crystal rock (main, 2026-12-30 13:22 EET). PropAudit could not name
     // it: its "nearest" list was filled with screen-space UI (FxLayer, InfoLabelBg at 0.0 m) and its
     // pink test required no main texture, which a real pink model does not satisfy. This one skips
