@@ -4308,8 +4308,14 @@ public class GameBootstrap : MonoBehaviour
         return c==0||c==1;
     }
     void RefreshFactionLock(){
-        bool locked=CivLocked();
-        if(changeFactionRt!=null) changeFactionRt.gameObject.SetActive(!locked);
+        // The link is ALWAYS shown (main, 2026-12-30 16:23 EET: the Arabic menu was missing
+        // "غير الفصيل" and an Arabic player could not reach the faction screen). It was hidden
+        // whenever CivLocked() was true, which is every run after the first faction choice - so the
+        // link existed only on a fresh install. A "Change faction" link that disappears the first
+        // time you use it cannot be used. If locking is deliberate design it needs a different
+        // affordance, not a vanishing row.
+        bool locked=false;
+        if(changeFactionRt!=null) changeFactionRt.gameObject.SetActive(true);
         // v3.9 Muse: the column reorders with the control, in the one place that already decides
         // whether it is shown, so the two states cannot disagree.
         //   showing : arena 630-670, control 670-728, mode 728-768, Green kingdom 768-798
@@ -4317,9 +4323,12 @@ public class GameBootstrap : MonoBehaviour
         // Only these two rows move, by the control's own 58 units. Sizes never change, the arena
         // row and the Campaign button above it never move, and the hit areas travel with the
         // labels because TappableLine puts them on the label's own rect.
-        float dy=locked?-58f:0f;
-        if(modeText!=null) modeText.rectTransform.anchoredPosition=new Vector2(100f+504f*0.5f,-(728f+dy+40f*0.5f));
-        if(howText1!=null) howText1.rectTransform.anchoredPosition=new Vector2(100f+504f*0.5f,-(768f+dy+30f*0.5f));
+        // The row positions live here, not only in BuildHome, because this runs after the build and
+        // used to overwrite them with the old 728/768 numbers - the one-tier rhythm was silently
+        // undone at runtime. 710 and 750 now, the same 40 px steps as the other three rows.
+        float dy=locked?-40f:0f;
+        if(modeText!=null) modeText.rectTransform.anchoredPosition=new Vector2(100f+504f*0.5f,-(710f+dy+40f*0.5f));
+        if(howText1!=null) howText1.rectTransform.anchoredPosition=new Vector2(100f+504f*0.5f,-(750f+dy+40f*0.5f));
     }
     public void CycleArena()
     {
