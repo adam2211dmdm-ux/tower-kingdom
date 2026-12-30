@@ -130,6 +130,12 @@ public class GameBootstrap : MonoBehaviour
     int TopCellCap(string kind){
         switch(kind){
             case "gold":  return battle.GoldCap(0);
+            // Kesho via main, 2026-12-30 20:35 EET: wood, iron and fish now have ceilings, so their
+            // cells take the full mark at the top exactly as elixir does. Three lines, no new UI:
+            // the row already draws a cap colour for any kind whose cap is above zero.
+            case "wood":  return BattleManager.WoodCap;
+            case "iron":  return BattleManager.IronCap;
+            case "fish":  return BattleManager.FishCap;
             case "mana":  return Mathf.RoundToInt(BattleManager.ManaCap);
             case "water": return Mathf.FloorToInt(battle.WaterCap(0));
             case "meat":  return battle.MeatCap(0);

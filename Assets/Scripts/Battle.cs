@@ -538,6 +538,14 @@ public class BattleManager : MonoBehaviour
     public const float ChestGold = 350f;  public const int ChestWood = 60;
     public const int LumberTick = 12;     public const int IronTick = 10;  public const int IronGoldTick = 25;
     public const int FishTick = 14;       public const float MealTick = 24f;
+    // Kesho via main, 2026-12-30 20:35 EET: every resource has a ceiling, so nothing climbs all
+    // match. These are a few minutes of production, not a match's worth: wood 400 is about seven
+    // minutes of one sawmill, iron 250 about twelve of one forge, fish 400 about two of a fishery.
+    // At the cap the worker finishes the trip he is on and does not set out again, and the fishery
+    // stops casting. Nothing is deleted and nothing is sold - the counter is full and the man
+    // stands down, which is a thing the player can see rather than a number that quietly vanishes.
+    public const int WoodCap = 400;       public const int IronCap = 250;
+    public const int FishCap = 400;
     // Kesho via main, 2026-12-30 20:34 EET: meals are a stock that fills and stops, not a number
     // that climbs all match. Nothing consumes them above this.
     public const float MealCap = 500f;
@@ -1565,6 +1573,10 @@ public class BattleManager : MonoBehaviour
             if(node!=null && Mathf.Abs(node.pos.z)<3f && e.team==0)
                 game.ShowAlert(Loc.T("bn.middle_pile"),node.pos);
             if(e.kind=="miner" && e.hunterState==0 && (e.team==0?elixirP:elixirC)>=GoldCap(e.team)){ e.SetAnim(0); continue; } // gold store full
+            // Kesho via main, 2026-12-30 20:35 EET: at the cap he stands down at his own building
+            // instead of walking out for a load he cannot deposit.
+            bool storeFull=e.kind=="lumberjack"?wood[e.team]>=WoodCap:iron[e.team]>=IronCap;
+            if(storeFull && e.hunterState==0){ MoveToward(e,homeB.Pos,dt); e.SetAnim(0); continue; }
             if(e.hunterState==0){ MoveToward(e,workSpot,dt);
                 if(Vector3.Distance(e.Pos,workSpot)<1.2f){ e.hunterState=1;
                     // Instinct 188697 point 5: a lumberjack bound to a sawmill /
@@ -1593,7 +1605,8 @@ public class BattleManager : MonoBehaviour
                 Vector3 homePos=homeB.Pos;
                 MoveToward(e,homePos,dt); // carry log / iron back to his building (188480)
                 if(Vector3.Distance(e.Pos,homePos)<2.6f){
-                    if(e.kind=="lumberjack") wood[e.team]+=LumberTick; else { iron[e.team]+=IronTick;
+                    if(e.kind=="lumberjack") wood[e.team]=Mathf.Min(WoodCap,wood[e.team]+LumberTick);
+                    else { iron[e.team]=Mathf.Min(IronCap,iron[e.team]+IronTick);
                         if(e.team==0) elixirP=Mathf.Min(GoldCap(0),elixirP+IronGoldTick); else elixirC=Mathf.Min(GoldCap(1),elixirC+IronGoldTick); } // visible gold mining
                     game.ShowCoinPopup(homeB.Pos+Vector3.up*3f,
                         e.kind=="lumberjack"?Loc.T("bn.wood_tick",LumberTick):Loc.T("bn.iron_tick",IronTick,IronGoldTick),e.team,false); // 189760: wood/iron say their word, no coin beside them
@@ -6620,14 +6633,19 @@ public class BattleManager : MonoBehaviour
             var home=WorkHome(e,"fishery"); if(home==null){ e.SetAnim(0); continue; } // unbound only; bound fisherman died with his fishery (188686)
             float sign=e.team==0?-1f:1f;
             var spot=new Vector3(home.Pos.x,0,sign*(RiverHalf+0.8f)); // river bank / sea shore
-            if(e.hunterState==0){ MoveToward(e,spot,dt);
+            if(e.hunterState==0){
+                // Kesho via main, 2026-12-30 20:35 EET: a full fish store stops him setting out.
+                // He finishes the trip he is on; the deposit below is clamped so a full store can
+                // never be overrun by the one load in flight.
+                if(fish[e.team]>=FishCap){ MoveToward(e,home.Pos,dt); e.SetAnim(0); continue; }
+                MoveToward(e,spot,dt);
                 if(Vector3.Distance(e.Pos,spot)<1.0f){ e.hunterState=1; e.stateT=5f; } }
             else if(e.hunterState==1){ e.SetAnim(2); e.stateT-=dt; // cast net / rod
                 if(rng.NextDouble()<dt*3) SplashFx(spot+new Vector3(0,0.2f,-sign*1.2f),10);
                 if(e.stateT<=0) e.hunterState=2; }
             else { MoveToward(e,home.Pos,dt);
                 if(Vector3.Distance(e.Pos,home.Pos)<2.6f){
-                    fish[e.team]+=FishTick;
+                    fish[e.team]=Mathf.Min(FishCap,fish[e.team]+FishTick);
                     game.ShowCoinPopup(home.Pos+Vector3.up*3f,Loc.T("bn.fish_tick",FishTick),e.team,false); // 189760: fish is not coin
                     e.hunterState=0; game.RefreshBattleHud(); } }
         }
