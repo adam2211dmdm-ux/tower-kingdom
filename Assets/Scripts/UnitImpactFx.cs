@@ -169,6 +169,7 @@ public static class UnitImpactFx
         return false;
     }
 
+    public static int Played;   // proof: how many impacts this run actually spawned on the hit path
     public static bool Has(string kind) { Spec s; return SpecFor(kind, out s); }
 
     // Where the existing impacts already play: the attack's own hit point on the target.
@@ -184,6 +185,7 @@ public static class UnitImpactFx
         fx.Setup(s.frames, s.peak, s.mid, s.midA);
         fx.Build();
         fx.Begin();
+        Played++;
         Debug.Log("[TKIMPACT] " + kind + " played at " + pos.x.ToString("F1") + "," + pos.y.ToString("F1") + "," + pos.z.ToString("F1") +
                   " parts=" + fx.PartCount + " missingTexture=" + fx.MissingTexture);
         return fx;

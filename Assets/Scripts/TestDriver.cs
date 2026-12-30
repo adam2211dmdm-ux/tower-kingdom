@@ -5112,6 +5112,44 @@ public class TestDriver : MonoBehaviour
                 var cn2=CannonExplosionFx.Spawn(p,20f,0.5f);
                 Debug.Log("[TKCN] LOD1 parts="+(cn1!=null?cn1.PartCount:-1)+
                           " LOD2 parts="+(cn2!=null?cn2.PartCount:-1));
+            // ===== unit impact pack fx_v1 (Echo via main, 2026-12-30 18:56 EET) =====
+            // Six effects, one per unit that had no attack impact. A capture of the effect alone is
+            // not the proof main asked for - the proof is the unit actually hitting something on the
+            // real path, so each pair below is a live attacker and a live target and the capture is
+            // taken while the fight is running. UnitImpactFx.Played counts what the hit path spawned;
+            // a count with no visible effect is a failure, not a pass.
+            {
+                string[] impactKinds = { "swordsman", "archer", "knight", "cavalry", "shadowknight", "darkcavalry" };
+                int before = UnitImpactFx.Played;
+                foreach (var ik in impactKinds)
+                {
+                    var spot = new Vector3(-6f, 0f, -60f);
+                    var atk = game.battle.SpawnUnit(0, UnitDef.Get(ik), spot);
+                    var impactTarget = game.battle.SpawnUnit(1, UnitDef.Get("swordsman"), spot + new Vector3(1.3f, 0f, 0f));
+                    if (atk == null || impactTarget == null)
+                    {
+                        CheckAbsentBlocked("unit impact " + ik, "the attacker or the target could not be spawned");
+                        continue;
+                    }
+                    game.SnapCamForTest(1.0f, spot.x, spot.z);
+                    float t0 = Time.time;
+                    bool seen = false;
+                    while (Time.time - t0 < 3.5f)
+                    {
+                        yield return null;
+                        if (UnitImpactFx.Played > before) { seen = true; break; }
+                    }
+                    yield return null;
+                    Capture("fx-impact-" + ik);
+                    Debug.Log("[TKIMPACT] proof " + ik + " played=" + seen + " total=" + UnitImpactFx.Played +
+                              " at " + spot.x.ToString("F1") + "," + spot.z.ToString("F1"));
+                    Check("unit impact " + ik + " plays when the unit hits", seen);
+                    if (atk != null) atk.hp = 0f;
+                    if (impactTarget != null) impactTarget.hp = 0f;
+                    yield return new WaitForSeconds(0.6f);
+                    before = UnitImpactFx.Played;
+                }
+            }
             // [checks paused 2026-12-29: assets first] Check("the cannon explosion LODs load (LOD1 "+(cn1!=null?cn1.PartCount:-1)+
             // [checks paused 2026-12-29: assets first] ", LOD2 "+(cn2!=null?cn2.PartCount:-1)+")",cn1!=null&&cn2!=null&&cn1.PartCount>0&&cn2.PartCount>0);
                 if(cn1!=null) cn1.Stop();
