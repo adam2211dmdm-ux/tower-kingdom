@@ -287,6 +287,7 @@ public class TestDriver : MonoBehaviour
         File.WriteAllBytes(Path.Combine(outDir, name+".png"), tex.EncodeToPNG());
         Destroy(tex); Destroy(rt);
         log.Add("SHOT "+name);
+        DumpBodies(name);   // whoever is in this frame is named in the log, not whoever was up at boot
         // every frame says where the camera stood and what it was pointed at (2026-12-29): two
         // captures came back as a bare surface and a picture cannot say whether that was the ground,
         // a cliff or the inside of a mesh. The position makes the next one answerable from the log.
@@ -636,32 +637,56 @@ public class TestDriver : MonoBehaviour
             // three happened to be alive at a capture, so the line never appeared and the white
             // bodies stayed unnamed. A check that only answers when the dice fall right is not a
             // check. This prints whichever units are up, and says so when none are.
-            if (!bodyDumped) {
-                bodyDumped = true;
-                foreach (var u in game.battle.entities) {
-                    if (u == null || !u.isUnit || u.model == null) continue;
-                    var urs = u.model.GetComponentsInChildren<Renderer>(true);
-                    int uno = 0;
-                    for (int i = 0; i < urs.Length; i++) {
-                        var ur = urs[i];
-                        if (ur == null) continue;
-                        var um = ur.material != null ? ur.material : ur.sharedMaterial;
-                        if (um == null || um.mainTexture == null) uno++;
-                    }
-                    var r0 = urs.Length > 0 ? urs[0] : null;
-                    var m0 = r0 != null ? (r0.material != null ? r0.material : r0.sharedMaterial) : null;
-                    var s0 = r0 as SkinnedMeshRenderer;
-                    Debug.Log("[TKBODY] kind=" + u.kind + " model=" + Models.SourceOf(u.model) +
-                              " renderers=" + urs.Length + " noTexture=" + uno +
-                              " at " + u.Pos.x.ToString("F0") + "," + u.Pos.z.ToString("F0") +
-                              " | r0 mesh=" + (s0 != null && s0.sharedMesh != null ? s0.sharedMesh.name : (r0 != null ? r0.gameObject.name : "NONE")) +
-                              " mat=" + (m0 != null ? m0.name : "NULL") +
-                              " shader=" + (m0 != null && m0.shader != null ? m0.shader.name : "NULL") +
-                              " mainTexture=" + (m0 != null && m0.mainTexture != null ? m0.mainTexture.name : "NULL") +
-                              " colour=" + (m0 != null ? m0.color.ToString() : "-"));
-                }
-            }
+            DumpBodies(where);
         }
+    // Bodies named at the MOMENT OF A CAPTURE, not once per run (main, 2026-12-30 16:53 EET:
+    // Kesho found a purple figure and a white shielded soldier in one frame, and the audit named
+    // neither). The old dump ran once, early, when only the builder, the cook and the deer were
+    // alive, so every soldier that ever appears on screen was invisible to it - the same defect the
+    // magicarcher check had. This runs at every capture, so whoever is in the frame is in the log.
+    // Two flags now, not one: WHITE (no map and every channel near 1) is the builder/cook defect,
+    // and VIOLET (no map and blue well above green) is the purple figure, which the white test can
+    // never catch because its red and green are not near 1.
+    static readonly System.Collections.Generic.HashSet<string> bodiesDumpedAt =
+        new System.Collections.Generic.HashSet<string>();
+    void DumpBodies(string where)
+    {
+        if (game == null || game.battle == null) return;
+        if (!bodiesDumpedAt.Add(where)) return;   // one dump per capture, not one per frame
+        int live = 0, flagged = 0;
+        foreach (var u in game.battle.entities) {
+            if (u == null || !u.isUnit || u.model == null) continue;
+            live++;
+            var urs = u.model.GetComponentsInChildren<Renderer>(true);
+            int uno = 0; string first = "", flags = "";
+            for (int i = 0; i < urs.Length; i++) {
+                var ur = urs[i];
+                if (ur == null) continue;
+                var um = ur.material != null ? ur.material : ur.sharedMaterial;
+                if (um == null) continue;
+                if (um.mainTexture == null) uno++;
+                Color c = um.color;
+                bool white = um.mainTexture == null && c.r > 0.75f && c.g > 0.75f && c.b > 0.75f;
+                bool violet = um.mainTexture == null && c.b > c.g + 0.15f && c.b > 0.4f;
+                if (first.Length == 0) {
+                    var smr = ur as SkinnedMeshRenderer;
+                    first = "mesh=" + (smr != null && smr.sharedMesh != null ? smr.sharedMesh.name : ur.gameObject.name) +
+                            " mat=" + um.name + " shader=" + (um.shader != null ? um.shader.name : "NULL") +
+                            " texture=" + (um.mainTexture != null ? um.mainTexture.name : "NULL") +
+                            " colour=" + c.ToString();
+                }
+                if ((white || violet) && flags.Length < 260)
+                    flags += "[" + (violet ? "VIOLET" : "WHITE") + " " + ur.gameObject.name + " " + um.name +
+                             " colour=" + c.ToString() + "]";
+            }
+            if (flags.Length > 0) flagged++;
+            Debug.Log("[TKBODY] " + where + " kind=" + u.kind + " model=" + Models.SourceOf(u.model) +
+                      " renderers=" + urs.Length + " noTexture=" + uno +
+                      " at " + u.Pos.x.ToString("F0") + "," + u.Pos.z.ToString("F0") +
+                      " | r0 " + (first.Length > 0 ? first : "none") + (flags.Length > 0 ? " FLAGS " + flags : ""));
+        }
+        Debug.Log("[TKBODY] " + where + " liveUnits=" + live + " flaggedBodies=" + flagged);
+    }
         Debug.Log("[TKUNITMAT] " + where + " units=" + units + " suspect=" + suspect +
                   " (a suspect now means a near-white renderer with no main texture)");
     }
