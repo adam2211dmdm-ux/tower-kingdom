@@ -263,6 +263,16 @@ public class TestDriver : MonoBehaviour
     // panel covered a third of the frame, and a HitNum label sat over the middle of it. Entity shots
     // are taken with it off and it is put back afterwards, so the frames the proof shows are of the
     // subject. Screen captures that exist to prove the HUD are not affected.
+    // The unit upgrade popup is modal: anything photographed while it is open is a picture of the
+    // popup. It covered most of run 52787370438's captures, including the one named
+    // builder-building. A capture that needs the world closes it first.
+    void CloseUpgradePopup()
+    {
+        if (game == null) return;
+        var up = game.UnitUpgradePopupForTest;
+        if (up != null) Destroy(up);
+    }
+
     void HudForEntityShot(bool hide)
     {
         if (game == null) return;
@@ -2280,12 +2290,53 @@ public class TestDriver : MonoBehaviour
             Debug.Log("[TKPROOF31] " + (onSite && t2 < tkT1 - 0.5f ? "PASS" : "FAIL") +
                 " builder timer decrements while hammering hammering=" + onSite + " waited=" + tkWaited.ToString("F1") +
                 "s constructT " + tkT1.ToString("F2") + "->" + t2.ToString("F2"));
+            CloseUpgradePopup();
             Capture("tk31-builder-building");
-            if (tkSite != null) tkSite.constructT = 0f;
         } catch (System.Exception ex) {
             Debug.Log("[TKPROOF31] FAIL builder building check exception " + ex.GetType().Name + ": " + ex.Message);
         }
-
+        // main, 19:06 EET: two pictures this proof owed and did not have.
+        // 1) a builder mid-hammer, with the camera on him. The frame called builder-building was the
+        //    unit upgrade popup, so nothing in run 52787370438 proved a builder was ever on screen.
+        // No try/catch around these: a yield is not allowed inside one, and a caught exception here
+        // would have hidden the picture rather than produced it.
+        {
+            var tkB = tkSite != null ? tkSite.siteBuilder : null;
+            if (tkB == null || tkB.model == null)
+                CheckAbsent("builder mid-hammer capture", "no builder claimed the site");
+            else {
+                CloseUpgradePopup();
+                game.camOverride = true;
+                Vector3 bLook;
+                game.camOverridePos = ClearCamSpot(tkB.Pos + Vector3.up * 1.0f, Vector3.forward, 6.5f, 3.2f,
+                                                   out bLook, tkB.model.transform);
+                game.camOverrideLook = bLook;
+                yield return new WaitForSeconds(0.4f);
+                Debug.Log("[TKPROOF31] builder mid-hammer: hammering=" + game.battle.BuilderHammering(tkSite) +
+                          " hunterState=" + tkB.hunterState + " animState=" + tkB.animState +
+                          " pos=" + tkB.Pos.x.ToString("F1") + "," + tkB.Pos.z.ToString("F1"));
+                Capture("tk31-builder-midhammer");
+                FrameCheck("tk31-builder-midhammer", tkB, "frame");
+                game.camOverride = false;
+            }
+        }
+        // 2) the completion moment: the dust, the 0.25 s gold flash and bld_complete all fire on the
+        //    frame constructT reaches 0, so it is photographed on that frame rather than after it.
+        {
+            var done = tkSite;
+            if (done == null) CheckAbsent("building complete capture", "no site under construction");
+            else {
+                done.constructT = 0.05f;
+                float waited = 0f;
+                while (done != null && done.constructT > 0f && waited < 3f) { yield return null; waited += Time.deltaTime; }
+                yield return null;                       // the frame the completion block runs on
+                CloseUpgradePopup();
+                Capture("tk31-building-complete");
+                FrameCheck("tk31-building-complete", done, "presence");
+                Debug.Log("[TKPROOF31] INFO building complete: kind=" + done.kind +
+                          " constructT=" + done.constructT.ToString("F2") + " waited=" + waited.ToString("F2") + "s");
+            }
+        }
         // 6) Camera (189081 / 189001 P1): real ClampPan / pinch step /
         // TouchOnControl via the test-only hooks in GameBootstrap (the
         // pinch formula was extracted verbatim; the touch handler calls
