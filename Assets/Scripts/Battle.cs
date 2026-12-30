@@ -5687,6 +5687,13 @@ public class BattleManager : MonoBehaviour
             p.onHit=(t,d,team)=>{
                 if(magic){ Burst(t.Pos+Vector3.up*1.1f,new Color(0.75f,0.4f,1f),12); MagicSwirl(t.Pos+Vector3.up*0.6f,new Color(0.8f,0.45f,1f),16); }
                 if(siege) CatapultImpact(t.Pos+Vector3.up*(t.isUnit?1.0f:1.6f),d); // stone impact, scaled to the hit
+                // Unit impact pack fx_v1 (Echo via main, 2026-12-30 18:56 EET): the six units that had
+                // no attack impact of their own now play one, here, on the same path as the stone
+                // impact and the magic bursts - not a second system. Origin is the hit point on the
+                // target, which is what the pack was built around.
+                if(UnitImpactFx.Has(fk))
+                    UnitImpactFx.Spawn(fk,t.Pos+Vector3.up*(t.isUnit?1.0f:1.6f),
+                        Quaternion.LookRotation((t.Pos-from.Pos).sqrMagnitude>0.01f?(t.Pos-from.Pos):Vector3.forward),null);
                 AudioManager.PlayId(magic?"cbt_magic_cast"
                     :fk=="dragon"?"cbt_dragon_fire"
                     :(fk=="catapult"||fk=="darkcatapult")?"cbt_catapult_impact"
