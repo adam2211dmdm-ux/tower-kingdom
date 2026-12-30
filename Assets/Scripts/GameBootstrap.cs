@@ -7584,6 +7584,11 @@ public class GameBootstrap : MonoBehaviour
             case "waterworks": case "archery": case "knighthall": return 8f;
             case "hospital": case "barracks": case "forge": return 9f;
             case "cookhouse": return 8.32f; // cookhouse v4, authored height: it stands at its own size
+            // bowworkshop: target = the model's own authored height, so the scale is 1.000 and
+            // nothing is corrected. Main 2026-12-31 00:52 EET, choosing the model over the 9 m
+            // default: at 9 m it would need an 11.93 x 9.70 rect on a 3.40 x 3.40 rig, at 3.973
+            // it stands as drawn between the fishery (4.54) and the barracks (9.00).
+            case "bowworkshop": return 3.973f;
             case "princess": case "dragonroost": return 14f;
             case "king": return 28.3f; // unchanged
             default: return 9f;
@@ -7615,6 +7620,9 @@ public class GameBootstrap : MonoBehaviour
             case "sawmill": return 4.4325f;
             case "forge": return 9.02f;     // forge v7, authored in metres (build-v7.log DIMS: 13.01 x 14.59 x 9.02)
             case "cookhouse": return 8.32f;   // cookhouse v4, authored in metres
+            // bowworkshop, measured off the cleaned model (Muse 2026-12-31, origins baked,
+            // 5.269 x 4.285 x 3.973, identical world bounds before and after).
+            case "bowworkshop": return 3.973f;
             case "hunterhut": return 4.1704f;
             case "port": return 8.70f;   // port v3, authored in metres: plume top 8.70 m above the ground datum
             case "barracks": return 2.1205f;
@@ -7682,7 +7690,12 @@ public class GameBootstrap : MonoBehaviour
             case "king": return new Vector2(17f,15f);
             case "princess": return new Vector2(3.540f,3.974f);
             case "hospital": return new Vector2(5.382f,5.672f);
-            case "sawmill": return new Vector2(5.005f,5.905f);
+            // sawmill v10 at its 7.50 target: the model is 13.77 x 11.29 authored, so at the
+            // 0.942 scale it stands 12.97 x 10.63 and the old 10.01 x 11.81 rect left 2.96 m of
+            // its own width outside. The chute reaches x 5.05 and the water-wheel frame 6.55 -
+            // structure, not scenery, so the rect grows and the target stays (main 2026-12-31
+            // 00:52 EET). z clears: 11.82 of rect against 10.63 of model.
+            case "sawmill": return new Vector2(6.490f,5.910f);
             case "forge": return new Vector2(4.633f,4.043f);
             case "cookhouse": return new Vector2(4.600f,3.975f); // cookhouse v4: 9.20 x 7.95
             case "hunterhut": return new Vector2(5.126f,2.958f);
@@ -7708,6 +7721,9 @@ public class GameBootstrap : MonoBehaviour
             // the model's own size is the correct size (Kesho via main, 2026-12-29).
             case "elixirmine": return new Vector2(8.430f,8.270f);
             case "meatstore": return new Vector2(1.776f,2.107f);
+            // bowworkshop: the model at scale 1.000 is 5.269 x 4.285, so this rect is its own
+            // half extents (main 2026-12-31 00:52 EET, option B).
+            case "bowworkshop": return new Vector2(2.640f,2.150f);
             case "waterworks": return new Vector2(3.165f,2.195f); // waterworks v3: 6.33 x 4.39
             case "fishery": return new Vector2(2.104f,2.284f);
             case "farm": return new Vector2(2.245f,2.540f); // farm v5: 4.49 x 5.08

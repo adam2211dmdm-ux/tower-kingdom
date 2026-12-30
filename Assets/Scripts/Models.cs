@@ -981,7 +981,7 @@ public static class Models
             case "farm": return "farm_v5/farm_v5";
             // waterworks v3 (2026-12-28, Muse, Kesho approved): replaces the windmill the station
             // used to borrow, which read as a farm building with a waterfall attached.
-            case "waterworks": return "ww_v3/ww_v3";
+            case "waterworks": return "ww_v3/ww_v3_LOD0";
             // fishery v5 (2026-12-29, Muse, Kesho approved): a real fish farm - two netted
             // ponds, boats, drying rack, hanging fish - instead of the plain house the
             // fishery used to borrow. Authored in metres to the existing code rect
