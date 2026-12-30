@@ -410,9 +410,12 @@ public class TestDriver : MonoBehaviour
                 if(rr==null||!rr.enabled) continue;
                 if(subject!=null&&rr.transform.IsChildOf(subject)) continue;   // the subject is not an obstruction
                 var b=rr.bounds;
-                if(b.size.x>60f||b.size.y>60f||b.size.z>60f) continue;      // terrain, water, sky
+                // no size skip here either (2026-12-30): the 60 m cap kept the terrain out and also
+                // let every base wall through. The ground, the water and the sky are excluded by
+                // name instead, which is what the cap was really doing.
                 string nm=rr.gameObject.name.ToLowerInvariant();
-                if(nm.Contains("fx")||nm.Contains("hit")||nm.Contains("sword")||nm.Contains("terrain")) continue;
+                if(nm.Contains("fx")||nm.Contains("hit")||nm.Contains("sword")||nm.Contains("terrain")
+                   ||nm.Contains("water")||nm.Contains("sky")||nm.Contains("ground")) continue;
                 if(b.Contains(p)) return true;
             }
         }
@@ -534,24 +537,16 @@ public class TestDriver : MonoBehaviour
         }
         float vw = Mathf.Max(0f, x1 - x0), vh = Mathf.Max(0f, y1 - y0);
         float cover = front ? vw * vh * 100f : 0f;
-        // which renderer is the one the centre of the frame is actually looking at
-        string owner = "none"; float ownerZ = 99999f; bool mine = false;
-        var all = UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None);
-        for (int i = 0; i < all.Length; i++) {
-            var rr = all[i];
-            if (rr == null || !rr.enabled) continue;
-            // The HUD is not in the world and must never own the centre of a camera check (main,
-            // 2026-12-30 13:22 EET): a HitNum label sitting over the middle of the frame failed a
-            // swordsman capture. Anything under a Canvas is skipped here.
-            if (rr.GetComponentInParent<Canvas>() != null) continue;
-            var rb = rr.bounds;
-            if (rb.size.x > 60f || rb.size.y > 60f || rb.size.z > 60f) continue;
-            bool inside = false; float z = 0f;
-            Vector3 v = cam.WorldToViewportPoint(rb.center);
-            if (v.z > 0f && v.x > 0.36f && v.x < 0.64f && v.y > 0.36f && v.y < 0.64f) { inside = true; z = v.z; }
-            if (!inside) continue;
-            if (z < ownerZ) { ownerZ = z; owner = rr.gameObject.name; mine = rr.transform.IsChildOf(subject.transform); }
-        }
+        // What is actually in front of the subject down the middle of the frame, asked with the same
+        // ray the camera search asks (main, 2026-12-30 19:06 EET). A capture that photographs a wall
+        // has to fail and say which wall, not pass because the subject's projected bounds happened
+        // to be large. Nothing in front of the subject means the subject owns the centre.
+        float ownerD;
+        var ownerR = CentreOwner(cam.transform.position,
+                                 cam.transform.position + cam.transform.forward * 200f,
+                                 subject.transform, out ownerD);
+        string owner = ownerR != null ? ownerR.gameObject.name : "clear";
+        bool mine = ownerR == null;
         bool pass = front && mine;
         // The gate is on-screen HEIGHT, not area (main, 2026-12-30 11:54 EET): a 2 m unit at
         // gameplay distance fills about a fifth of the frame's height and only 1.8% of its area,
@@ -569,14 +564,15 @@ public class TestDriver : MonoBehaviour
                   " height=" + hPct.ToString("0.0") + "%" +
                   " area=" + cover.ToString("0.0") + "%" +
                   " inFrame=" + intersects +
-                  " centreOwner=" + owner + (mine ? " (the subject)" : " (NOT the subject)"));
+                  " centre=" + (mine ? "clear, the subject owns it" : "OWNED BY " + owner + " at " + ownerD.ToString("F1") + "m in front"));
         if (gate) {
             if (!pass && camFallback)
                 CheckAbsentBlocked("capture " + name + " shows its subject (" + mode + ", height " +
                                    hPct.ToString("0.0") + "%)", camBlocker);
             else
                 Check("capture " + name + " shows its subject (" + mode + ", " + (vw * 100f).ToString("0") + "x" +
-                      hPct.ToString("0") + "% of frame, height " + hPct.ToString("0.0") + "%, centre " + owner + ")", pass);
+                      hPct.ToString("0") + "% of frame, height " + hPct.ToString("0.0") + "%, centre " +
+                      (mine ? "the subject" : owner + " in front") + ")", pass);
         }
     }
 
@@ -1146,24 +1142,50 @@ public class TestDriver : MonoBehaviour
     // 2026-12-30 13:22 EET). A flag, a rock or a banner between the camera and the subject is a
     // failed candidate, not a verdict on the capture: the search keeps looking instead of settling
     // for a spot with a clear sight line but someone else in the middle of the picture.
-    string CentreBlocker(Vector3 pos, Vector3 look, Transform subject, out float hitDist)
+    // One answer to "what is in the middle of this picture", used BOTH to choose a camera and to
+    // judge the capture (main, 2026-12-30 19:06 EET: a capture that silently photographs masonry is
+    // worse than no capture). The old pair disagreed: the search asked a ray question while the
+    // frame check asked which renderer's bounds CENTRE projected into the middle of the picture -
+    // and a wall standing off to one side can win that. Run 52787370438 accepted a camera and then
+    // failed the frame it took, which is the worst of both. Now there is one ray and one answer.
+    //
+    // The 60 m size skip is gone from both: it was there to keep the ground and the sky out, and it
+    // also removed every base wall - the exact geometry that filled those frames.
+    static Renderer[] _camRs; static float _camRsT = -99f;
+    static Renderer[] CamRenderers()
     {
-        hitDist=float.MaxValue; string who="none";
-        if(subject==null) return who;
-        var ray=new Ray(pos,(look-pos).normalized);
-        float subjectD=Vector3.Distance(pos,subject.position);
-        var all=UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None);
-        for(int i=0;i<all.Length;i++){
-            var rr=all[i];
-            if(rr==null||!rr.enabled) continue;
-            if(rr.transform.IsChildOf(subject)) continue;
-            if(rr.GetComponentInParent<Canvas>()!=null) continue;
-            var rb=rr.bounds;
-            if(rb.size.x>60f||rb.size.y>60f||rb.size.z>60f) continue;
+        if (_camRs == null || Time.time - _camRsT > 1f)
+        {
+            _camRs = UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None);
+            _camRsT = Time.time;
+        }
+        return _camRs;
+    }
+    static bool NotSceneryBlocker(Renderer rr)
+    {
+        string nm = rr.gameObject.name.ToLowerInvariant();
+        if (nm.Contains("terrain") || nm.Contains("water") || nm.Contains("sky")) return true;
+        if (nm.Contains("ground")) return true;
+        if (nm.Contains("fx") || nm.Contains("hit")) return true;
+        return false;
+    }
+    Renderer CentreOwner(Vector3 pos, Vector3 look, Transform subject, out float hitDist)
+    {
+        hitDist = float.MaxValue; Renderer who = null;
+        var ray = new Ray(pos, (look - pos).normalized);
+        float subjectD = subject != null ? Vector3.Distance(pos, subject.position) : float.MaxValue;
+        var all = CamRenderers();
+        for (int i = 0; i < all.Length; i++)
+        {
+            var rr = all[i];
+            if (rr == null || !rr.enabled) continue;
+            if (subject != null && rr.transform.IsChildOf(subject)) continue;   // the subject is not an obstruction
+            if (rr.GetComponentInParent<Canvas>() != null) continue;
+            if (NotSceneryBlocker(rr)) continue;
             float hit;
-            if(!rb.IntersectRay(ray,out hit)) continue;
-            if(hit>subjectD) continue;
-            if(hit<hitDist){ hitDist=hit; who=rr.gameObject.name; }
+            if (!rr.bounds.IntersectRay(ray, out hit)) continue;
+            if (hit > subjectD) continue;                                       // behind the subject is not in front of it
+            if (hit < hitDist) { hitDist = hit; who = rr; }
         }
         return who;
     }
@@ -1174,57 +1196,73 @@ public class TestDriver : MonoBehaviour
     {
         look=target+Vector3.up*Mathf.Max(0.9f,height*0.45f);
         camFallback=false; camBlocker="none";
-        Vector3 dd=dir; dd.y=0f; dd=dd.sqrMagnitude>1e-4f?dd.normalized:new Vector3(0.3f,0f,0.95f);
-        Vector3[] dirs=new Vector3[]{ dd, -dd, new Vector3(dd.z,0f,-dd.x), new Vector3(-dd.z,0f,dd.x) };
-        int cand=0; string lastWhy="";
+        // Eight bearings, two heights, three distances: the old 4x2 grid gave up on a site hemmed in
+        // by its neighbours and fell back to a fixed lifted camera, which is where the wall frames
+        // came from. The candidates are RANKED now instead of first-accept: among the ones whose
+        // centre is clear, the closest to the subject wins, because that is the biggest picture of it.
+        Vector3[] dirs=new Vector3[8];
+        for(int k=0;k<8;k++){
+            float a=k*Mathf.PI/4f;
+            dirs[k]=new Vector3(Mathf.Cos(a),0f,Mathf.Sin(a));
+        }
+        int cand=0; string lastWhy=""; Vector3 bestPos=Vector3.zero; float bestScore=-1e9f; bool bestClear=false;
         for(int k=0;k<dirs.Length;k++){
             for(int up=0;up<2;up++){
-                cand++;
-                float d=dist+up*3f, h=height+up*3f;
-                Vector3 pos=target+dirs[k]*d+Vector3.up*h;
-                string why="";
-                if(pos.y<BattleManager.GroundHeightAt(pos.x,pos.z)+1.0f) why="below ground";
-                Vector3 p=pos; p.y=0f;
-                bool clear=true;
-                foreach(var e in game.battle.entities){
-                    if(e==null||e.isUnit||!e.Alive) continue;
-                    Vector3 c=e.Pos; c.y=0f;
-                    Vector3 off=c-p; off.y=0f;
-                    if(off.sqrMagnitude<16f){ clear=false; why="camera inside "+e.kind; break; }
-                    Vector3 seg=target-pos; seg.y=0f;
-                    float len=seg.magnitude;
-                    if(len>0.5f){
-                        float t=Mathf.Clamp01(Vector3.Dot(off,seg)/(len*len));
-                        if(t>0.05f&&t<0.95f){
-                            Vector3 perp=off-seg*t; perp.y=0f;
-                            if(perp.sqrMagnitude<25f){ clear=false; why=e.kind+" in the sight line"; break; }
+                for(int far=0;far<3;far++){
+                    cand++;
+                    float d=dist+far*2.5f, h=height+up*2.5f;
+                    Vector3 pos=target+dirs[k]*d+Vector3.up*h;
+                    string why="";
+                    if(pos.y<BattleManager.GroundHeightAt(pos.x,pos.z)+1.0f) why="below ground";
+                    Vector3 p=pos; p.y=0f;
+                    bool clear=why.Length==0;
+                    if(clear) foreach(var e in game.battle.entities){
+                        if(e==null||e.isUnit||!e.Alive) continue;
+                        Vector3 c=e.Pos; c.y=0f;
+                        Vector3 off=c-p; off.y=0f;
+                        if(off.sqrMagnitude<9f){ clear=false; why="camera inside "+e.kind; break; }
+                        Vector3 seg=target-pos; seg.y=0f;
+                        float len=seg.magnitude;
+                        if(len>0.5f){
+                            float t=Mathf.Clamp01(Vector3.Dot(off,seg)/(len*len));
+                            if(t>0.05f&&t<0.95f){
+                                Vector3 perp=off-seg*t; perp.y=0f;
+                                if(perp.sqrMagnitude<25f){ clear=false; why=e.kind+" in the sight line"; break; }
+                            }
                         }
                     }
-                }
-                // 2026-12-28 (run 25): a bank or a rock is not a building, so the checks above let
-                // it through and the swordsman close-up came out as a grey wall. Sample the sight
-                // line against the ground itself, which is arithmetic, not a collider.
-                if(clear){
-                    for(int q=1;q<=4;q++){
-                        Vector3 sp=Vector3.Lerp(pos,look,q/5f);
-                        if(BattleManager.GroundHeightAt(sp.x,sp.z)>sp.y-0.15f){ clear=false; why="ground across the sight line"; break; }
+                    if(clear){
+                        for(int q=1;q<=4;q++){
+                            Vector3 sp=Vector3.Lerp(pos,look,q/5f);
+                            if(BattleManager.GroundHeightAt(sp.x,sp.z)>sp.y-0.15f){ clear=false; why="ground across the sight line"; break; }
+                        }
                     }
+                    // the centre ray first: it is one IntersectRay per renderer, while the sight-line
+                    // sampler below is eight bounds tests per renderer. Most candidates die here.
+                    float hd=float.MaxValue; string owner="none";
+                    if(clear&&subject!=null){
+                        var ob=CentreOwner(pos,look,subject,out hd);
+                        if(ob!=null){ clear=false; owner=ob.gameObject.name; why="centre would be owned by "+owner+" at "+hd.ToString("F1")+"m"; }
+                    }
+                    if(clear&&SightBlockedByGeometry(pos,look,subject)){ clear=false; why="geometry across the sight line"; }
+                    // score: a clear centre beats everything; among clear ones the nearest camera wins,
+                    // and among blocked ones the one whose blocker is furthest away.
+                    float score = clear ? (1000f - d) : -hd;
+                    if(score>bestScore){ bestScore=score; bestPos=pos; bestClear=clear; }
+                    if(cand<=12)
+                        Debug.Log("[TKCAM] candidate "+cand+" dir="+k+" up="+up+" far="+far+" pos="+pos.x.ToString("F1")+","+pos.y.ToString("F1")+","+pos.z.ToString("F1")+
+                                  " "+(clear?"ACCEPT":"REJECT "+why));
+                    if(why.Length>0) lastWhy=why;
                 }
-                // 2026-12-28 (run 26): the swordsman close-up came out as a grey boulder filling the
-                // frame. A rock is not a building and stands above the ground, so neither test above
-                // can see it, and the scenery ships without colliders. The sight line is tested
-                // against renderer bounds instead, which needs no collider.
-                if(clear&&SightBlockedByGeometry(pos,look,subject)){ clear=false; why="geometry across the sight line"; }
-                // centre ownership is part of CHOOSING the camera, not only of judging the capture
-                if(clear&&subject!=null){
-                    float hd; string blocker=CentreBlocker(pos,look,subject,out hd);
-                    if(blocker!="none"){ clear=false; why="centre would be owned by "+blocker+" at "+hd.ToString("F1")+"m"; }
-                }
-                Debug.Log("[TKCAM] candidate "+cand+" dir="+k+" up="+up+" pos="+pos.x.ToString("F1")+","+pos.y.ToString("F1")+","+pos.z.ToString("F1")+
-                          " "+(clear?"ACCEPT":"REJECT "+why));
-                if(clear) return pos;
-                if(why.Length>0) lastWhy=why;
             }
+        }
+        if(bestClear){ Debug.Log("[TKCAM] "+cand+" candidates, clear centre at "+bestPos.x.ToString("F1")+","+bestPos.y.ToString("F1")+","+bestPos.z.ToString("F1")); return bestPos; }
+        // nothing had a clear centre: use the least-blocked candidate rather than a fixed camera
+        if(bestScore>-1e8f){
+            camFallback=true; camBlocker=lastWhy.Length>0?lastWhy:"no candidate tried";
+            Debug.Log("[TKCAM] no clear centre after "+cand+" candidates, nearest blocker "+camBlocker+
+                      "; best of a bad set at "+bestPos.x.ToString("F1")+","+bestPos.y.ToString("F1")+","+bestPos.z.ToString("F1"));
+            return bestPos;
         }
         // The fallback used to sit 18 m up and 7 m back, which for a 2 m unit is a speck on a
         // surface. It now backs off along the view axis and lifts the pitch, and it is never
