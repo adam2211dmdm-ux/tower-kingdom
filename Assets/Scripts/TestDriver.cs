@@ -253,6 +253,16 @@ public class TestDriver : MonoBehaviour
         return sb.ToString();
     }
 
+    // The HUD is not part of an entity capture (main, 2026-12-30 13:22 EET): the top bar and the army
+    // panel covered a third of the frame, and a HitNum label sat over the middle of it. Entity shots
+    // are taken with it off and it is put back afterwards, so the frames the proof shows are of the
+    // subject. Screen captures that exist to prove the HUD are not affected.
+    void HudForEntityShot(bool hide)
+    {
+        if (game == null) return;
+        game.SetBattleHudVisible(!hide);
+    }
+
     void Capture(string name)
     {
         var cam = game.Cam;
@@ -959,12 +969,16 @@ public class TestDriver : MonoBehaviour
             if(team==1&&e.kind=="hero")
                 Debug.Log("[TKHERO] dark hero model="+Models.SourceOf(e.model)+" controller="+ctrlName+
                           " humanoid="+humanoid+" size="+size.ToString("F2")+"m");
+            HudForEntityShot(true);
             Capture(prefix+"-"+e.kind+"-close");
+            HudForEntityShot(false);
             FrameCheck(prefix+"-"+e.kind+"-close",e);
             game.camOverride=false;
             game.SnapCamForTest(1.0f,e.Pos.x,e.Pos.z);
             yield return new WaitForSeconds(0.3f);
+            HudForEntityShot(true);
             Capture(prefix+"-"+e.kind+"-cam");
+            HudForEntityShot(false);
             FrameCheck(prefix+"-"+e.kind+"-cam",e,"presence");
         }
         for(int j=0;j<made.Count;j++) if(made[j]!=null&&made[j].Alive) game.battle.ForceKill(made[j]);
@@ -5501,7 +5515,9 @@ public class TestDriver : MonoBehaviour
                 game.camOverride=false;
                 game.SnapCamForTest(1.0f,mp.x,mp.z);
                 yield return new WaitForSeconds(0.4f);
+                HudForEntityShot(true);
                 Capture("tk32-"+mk[mi]+"-gameplay-zoom1");
+                HudForEntityShot(false);
                 // What is actually in that frame, by name (Kesho via main, 2026-12-30 10:54 EET:
                 // two units came out pure white in T-pose and a pale pink blob sat on the grass, and
                 // neither could be named from the picture). One line for the units, one for the
@@ -6517,7 +6533,9 @@ Capture("05-battle-mid");
                 game.camOverridePos = ClearCamSpot(new Vector3(rgx, rgy + 0.9f, rgz), Vector3.forward, 3.1f, 1.5f, out rlook, rgo.transform);
                 game.camOverrideLook = rlook;
                 yield return new WaitForSeconds(0.35f);
+                HudForEntityShot(true);
                 Capture("33-" + roleKind + "-" + (rciv == 0 ? "light" : "dark"));
+                HudForEntityShot(false);
                 FrameCheckGo("33-" + roleKind + "-" + (rciv == 0 ? "light" : "dark"), rgo);
                 game.camOverride = false;
                 Object.Destroy(rgo);

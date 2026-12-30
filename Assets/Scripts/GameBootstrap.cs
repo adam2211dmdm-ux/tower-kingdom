@@ -5842,6 +5842,10 @@ public class GameBootstrap : MonoBehaviour
         return SwipeToGround(to-from,CamFwdXZ(),camZoom,Screen.height);
     }
     public bool BattleHudVisible { get { return battleHud!=null && battleHud.activeSelf; } }
+    // The proof takes entity captures with the HUD off (main, 2026-12-30 13:22 EET): a HitNum label
+    // over the middle of the frame must not be able to fail a camera check, and the top bar covered
+    // a third of the picture the check is about.
+    public void SetBattleHudVisible(bool v){ if(battleHud!=null) battleHud.SetActive(v); }
     public bool CivVisible { get { return civScreen!=null && civScreen.activeSelf; } }
     public bool CanvasOk { get { return canvas!=null && canvas.gameObject.activeSelf; } }
     // v2.7: the rig sits 19*zoom behind the pan point in x and 15*zoom in z, so
