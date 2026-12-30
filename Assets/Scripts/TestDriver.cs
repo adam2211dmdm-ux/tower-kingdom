@@ -267,6 +267,14 @@ public class TestDriver : MonoBehaviour
     {
         if (game == null) return;
         game.SetBattleHudVisible(!hide);
+        // 2026-12-30: the unit upgrade popup was open over most of run 52787370438's captures. The
+        // frame named tk31-builder-building is the popup, not a builder, and the swordsman close-up
+        // is a wall behind it. A modal window is part of the HUD for a capture, so it goes with it.
+        if (hide)
+        {
+            var up = game.UnitUpgradePopupForTest;
+            if (up != null) Destroy(up);
+        }
     }
 
     void Capture(string name)
@@ -7572,15 +7580,32 @@ Capture("05-battle-mid");
                 yield return new WaitForSeconds(0.15f);
                 Capture("21-fx-catapult-impact");
 
-                // the three authored ground effects, side by side at the play camera (Echo's pack,
-                // approved 2026-12-29): walk dust, hoof dust, ground strike
-                var gWalk = GroundFx.Play("walk_dust", new Vector3(-6f, 0f, -38f), 1f, 0.50f);
-                var gHoof = GroundFx.Play("hoof_dust", new Vector3(0f, 0f, -38f), 1f, 0.40f);
-                var gStrike = GroundFx.Play("ground_strike", new Vector3(6f, 0f, -38f), 1f, 0.50f);
+                // the three authored ground effects, side by side (Echo's pack, approved 2026-12-29):
+                // walk dust, hoof dust, ground strike.
+                // 2026-12-30 (main, 19:06 EET): the first version played them at y=0 and photographed
+                // whatever the camera happened to be facing. In run 52787370438 that was a wall in the
+                // Arabic pass and the defeat panel in the English one, so the only thing "proved" was
+                // that the prefabs loaded - the call-site mistake again. The camera is now chosen for
+                // this shot, the effects stand on the ground they are played on, and each one has to
+                // pass its own frame check or the capture is a named failure.
+                float gy = BattleManager.GroundHeightAt(0f, -38f);
+                Vector3 gTarget = new Vector3(0f, gy, -38f);
+                Vector3 gLook;
+                game.camOverride = true;
+                game.camOverridePos = ClearCamSpot(gTarget, Vector3.forward, 9f, 4.5f, out gLook);
+                game.camOverrideLook = gLook;
+                yield return new WaitForSeconds(0.25f);
+                var gWalk = GroundFx.Play("walk_dust", new Vector3(-6f, BattleManager.GroundHeightAt(-6f, -38f), -38f), 1f, 0.50f);
+                var gHoof = GroundFx.Play("hoof_dust", new Vector3(0f, BattleManager.GroundHeightAt(0f, -38f), -38f), 1f, 0.40f);
+                var gStrike = GroundFx.Play("ground_strike", new Vector3(6f, BattleManager.GroundHeightAt(6f, -38f), -38f), 1f, 0.50f);
                 yield return new WaitForSeconds(0.16f);
                 Debug.Log("[TKFXAUDIT] ground-fx walk=" + (gWalk != null) + " hoof=" + (gHoof != null) +
-                          " strike=" + (gStrike != null) + " (authored models, gameplay camera)");
+                          " strike=" + (gStrike != null) + " at ground y=" + gy.ToString("F2") +
+                          " (authored models, camera chosen for the shot)");
                 Capture("21-fx-grounddust");
+                FrameCheckGo("21-fx-grounddust-hoof", gHoof, "presence");
+                FrameCheckGo("21-fx-grounddust-walk", gWalk, "presence");
+                FrameCheckGo("21-fx-grounddust-strike", gStrike, "presence");
                 yield return new WaitForSeconds(0.5f);
                 game.camOverride = false;
             }
