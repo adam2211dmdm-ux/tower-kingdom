@@ -538,6 +538,11 @@ public class BattleManager : MonoBehaviour
     public const float ChestGold = 350f;  public const int ChestWood = 60;
     public const int LumberTick = 12;     public const int IronTick = 10;  public const int IronGoldTick = 25;
     public const int FishTick = 14;       public const float MealTick = 24f;
+    // Kesho via main, 2026-12-30 20:32 EET: the cookhouse can cook fish on its own when there is
+    // no meat, so a fishery has somewhere to send what it catches. 16 fish for 12 meals is a
+    // quarter of the mixed recipe's meals per fish, so it is always the worse deal and always the
+    // fallback - the mixed recipe is tested first and wins whenever meat is in the store.
+    public const int FishOnlyCost = 16;   public const int FishOnlyMeals = 12;
     public const int GoldenDeerMult = 5;
     public const float ManaCap = 100f;   // the mana bar the HUD shows out of, and the clamp in the regen loop
     public const int CastleT2Gold = 700;  public const int CastleT2Wood = 80;
@@ -6623,10 +6628,20 @@ public class BattleManager : MonoBehaviour
             c.stateT-=dt;
             if(c.stateT<=0){
                 c.stateT=6f;
+                // Kesho via main, 2026-12-30 20:32 EET: fish alone is a FALLBACK, never a choice.
+                // Mixed is 8 meat + 8 fish for 24 meals - 3 meals a fish and 3 a meat. Fish alone
+                // is 16 fish for 12 meals - 0.75 a fish, a quarter of the mixed rate. So starving
+                // the hunters is never rewarded, and because the mixed recipe is tested FIRST the
+                // player never has to choose: while meat is in the store, mixed always runs.
                 if(meat[c.team]>=8 && fish[c.team]>=8){
                     meat[c.team]-=8; fish[c.team]-=8; meals[c.team]+=MealTick;
                     Burst(c.Pos+Vector3.up*2.2f,new Color(1f,0.75f,0.35f),14);
                     if(c.team==0) game.ShowCoinPopup(c.Pos+Vector3.up*3.2f,Loc.T("bn.meal_tick",Mathf.RoundToInt(MealTick)),0,false); // 189760: meals are not coin
+                    game.RefreshBattleHud();
+                } else if(fish[c.team]>=FishOnlyCost){
+                    fish[c.team]-=FishOnlyCost; meals[c.team]+=FishOnlyMeals;
+                    Burst(c.Pos+Vector3.up*2.2f,new Color(0.55f,0.82f,0.92f),10);
+                    if(c.team==0) game.ShowCoinPopup(c.Pos+Vector3.up*3.2f,Loc.T("bn.meal_tick",FishOnlyMeals),0,false);
                     game.RefreshBattleHud();
                 }
             }
