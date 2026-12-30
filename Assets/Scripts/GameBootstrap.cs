@@ -3340,6 +3340,20 @@ public class GameBootstrap : MonoBehaviour
         if(currentScreen=="shop"&&shopStatusText!=null)
             UiFactory.SetText(shopStatusText,Loc.T("civ.upg_running",UpgName(upgKind),left));
     }
+    // Proof only (Kesho via main, 2026-12-30 20:13 EET): a run cannot sit through an eight hour
+    // wait, so the stored deadline is moved into the past and the ordinary resolve is called. This
+    // is the same path a real app takes when it is opened after the timestamp has passed, not a
+    // shortcut around it - ResolveUpgrade does not know or care who moved the clock, which is
+    // exactly why the proof is worth anything.
+    public void ForceUpgradeDueForTest()
+    {
+        LoadUpgradeJob();
+        if(string.IsNullOrEmpty(upgKind)) return;
+        upgEnd=NowEpoch()-1;
+        upgStart=upgEnd-60;
+        SaveUpgradeJob();
+        Debug.Log("[TKUPG] forced due kind="+upgKind+" end="+upgEnd+" (proof only)");
+    }
     public bool TryUpgrade(string kind)
     {
         // Instinct 1897xx (Kesho): buildings have no out-of-match upgrade at all - a building's

@@ -4603,6 +4603,22 @@ public class TestDriver : MonoBehaviour
         game.AddPieces(0,"swordsman",GameBootstrap.PiecesForLevel(lvlBefore));
         bool upgraded = game.TryUpgrade("swordsman");
         Check("upgrade works or maxed", upgraded || lvlBefore>=5);
+        if(upgraded){
+            // Kesho via main, 2026-12-30 20:13 EET: the level does not land when the coins are
+            // taken any more. The card shows the wait, the level is still the old one, and the
+            // popup now opens at the END of the wait, not the start.
+            Check("level held while the wait runs (lvl="+game.LevelOfKind(0,"swordsman")+")",
+                game.LevelOfKind(0,"swordsman")==lvlBefore);
+            Capture("02j-upgrade-countdown");
+            Debug.Log("[TKUPG] job stored="+PlayerPrefs.GetString("upg_job",""));
+            // the offline path, without waiting: the deadline is moved into the past and the
+            // resolve the app runs at launch is called on it
+            game.ForceUpgradeDueForTest();
+            bool landedOffline=game.ResolveUpgrade();
+            yield return new WaitForSeconds(0.2f);
+            Check("offline completion lands the level (lvl "+lvlBefore+"->"+game.LevelOfKind(0,"swordsman")+", resolved="+landedOffline+")",
+                landedOffline && game.LevelOfKind(0,"swordsman")==lvlBefore+1);
+        }
         // the upgrade popup, caught mid-count and after it lands (Kesho, 2026-12-29)
         if(upgraded){
             var upPopup=game.UnitUpgradePopupForTest;
@@ -7960,8 +7976,18 @@ Capture("05-battle-mid");
             int stLvl0=game.LevelOfKind(game.playerCiv,"swordsman");
             bool stOk2=game.TryUpgrade("swordsman");
             yield return new WaitForSeconds(0.4f);
-            Check("upgrade goes through with gold + pieces (lvl "+stLvl0+"->"+game.LevelOfKind(game.playerCiv,"swordsman")+")",
-                stOk2&&game.LevelOfKind(game.playerCiv,"swordsman")==stLvl0+1);
+            Check("upgrade starts with gold + pieces (ok="+stOk2+")", stOk2);
+            // Kesho via main, 2026-12-30 20:13 EET: one upgrade at a time across the whole roster
+            bool stSecond=game.TryUpgrade("swordsman");
+            string stBusyMsg=game.BannerTextForTest;
+            Check("a second upgrade is refused while one runs (ok="+stSecond+" banner='"+stBusyMsg+"')",
+                !stSecond && stBusyMsg.Length>0);
+            Capture("11-upgrade-busy");
+            game.ForceUpgradeDueForTest();
+            bool stLanded=game.ResolveUpgrade();
+            yield return new WaitForSeconds(0.3f);
+            Check("upgrade lands after the wait (lvl "+stLvl0+"->"+game.LevelOfKind(game.playerCiv,"swordsman")+")",
+                stLanded&&game.LevelOfKind(game.playerCiv,"swordsman")==stLvl0+1);
             PlayerPrefs.SetInt("pieces_"+game.playerCiv+"_swordsman",stPieces0);
             // the buildings tab: details only, no upgrade, no price, no level on the card
             game.ShowScreen("buildings");
