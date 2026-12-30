@@ -5071,7 +5071,14 @@ public class GameBootstrap : MonoBehaviour
             // render below stays the fallback, so a kind with no icon file yet shows
             // its model rather than an empty frame. No kind exceptions: every menu
             // kind maps to Textures/icon_<kind> exactly as in the catalogue.
-            var buildIcon=Resources.Load<Texture2D>("Textures/icon_"+UiFactory.IconKind(isGateCard?"gate":kind));
+            // Faction-aware from 2026-12-30 (main, 19:34 EET): a dark player asks for
+            // icon_<kind>_dark first, and a missing dark icon is invisible - it falls straight
+            // through to the same icon_<kind> the light player loads. With playerCiv 0 the dark
+            // lookup never happens, so the light path is the same file it always was, and a kind
+            // with no icon at all still falls through to the 3D render below.
+            string iconPath="Textures/icon_"+UiFactory.IconKind(isGateCard?"gate":kind);
+            var buildIcon=playerCiv==1?Resources.Load<Texture2D>(iconPath+"_dark"):null;
+            if(buildIcon==null) buildIcon=Resources.Load<Texture2D>(iconPath);
             if(buildIcon!=null){
                 // fit inside the 180x96 portrait box keeping the icon's aspect (a
                 // square flat icon lands at 96x96, same square-cell idea as the
