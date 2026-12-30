@@ -5647,6 +5647,7 @@ public class BattleManager : MonoBehaviour
             // line. The building alarm has none, so it stays silent here.
             if(t.kind=="king") VoiceAlerts.Warn("king");
             else if(t.kind=="tower") VoiceAlerts.Warn("tower");
+            else if(!t.isUnit) VoiceAlerts.Warn("building"); // the line main supplied 2026-12-30 07:33 EET
         }
         if(t.kind=="hunter" && t.Alive) t.hunterState=3; // flee to hut
         // shadow knight energy shield absorbs part of every hit
