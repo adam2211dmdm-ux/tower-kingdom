@@ -116,7 +116,12 @@ public static class Models
             if(go!=null){ cache[name]=go; return go; }
         }
         // the Mixamo characters live at Resources/Characters/<name>, not under Models
-        string used = name.StartsWith("Characters/") ? name : "Models/"+name;
+        // A name that already carries its own "Models/" root is used as it is (main, 2026-12-30
+        // 11:57 EET): the beast is spawned as "Models/wb_v1/Warrok_dark_beast", and prepending the
+        // folder again asked for "Models/Models/wb_v1/Warrok_dark_beast", which does not exist - so
+        // the dark creature has been spawning with no model at all, in every run, and the log said
+        // MODEL MISSING while the editor audit loaded the same file fine.
+        string used = (name.StartsWith("Characters/") || name.StartsWith("Models/")) ? name : "Models/"+name;
         go = Resources.Load<GameObject>(used);
         // v2.8 Adam: no silent substitution. A name that cannot be resolved is
         // printed with what was wanted and what it got, every time, so a cliff

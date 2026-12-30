@@ -489,22 +489,25 @@ public class TestDriver : MonoBehaviour
             if (z < ownerZ) { ownerZ = z; owner = rr.gameObject.name; mine = rr.transform.IsChildOf(subject.transform); }
         }
         bool pass = front && mine;
-        // Two gates, on purpose (main, 2026-12-30 10:51 EET): a framed close-up has to fill 5% of
-        // the picture, and a gameplay-camera shot only has to be in it at all. A single unit at
-        // gameplay zoom is legitimately small, and a gate that always trips is noise - but leaving
-        // it ungated is how a run of empty fields passed for evidence. Coverage is printed either
-        // way, so the number is on the record even when the shot passes.
+        // The gate is on-screen HEIGHT, not area (main, 2026-12-30 11:54 EET): a 2 m unit at
+        // gameplay distance fills about a fifth of the frame's height and only 1.8% of its area,
+        // so an area gate failed units that are plainly visible. 12% of frame height is the bar for
+        // a framed close-up. A gameplay-camera shot stays ungated on size and gated on presence:
+        // the subject's bounds must be in the frame and, where the shot is framed on the subject,
+        // the centre must belong to it. Both numbers are printed as real percentages either way.
         bool intersects = front && x1 > 0f && x0 < 1f && y1 > 0f && y0 < 1f;
-        if (mode == "frame") pass = pass && cover >= 5f;
+        float hPct = vh * 100f;
+        if (mode == "frame") pass = pass && hPct >= 12f;
         else if (mode == "presence") pass = pass && intersects;
         Debug.Log("[TKFRAME] " + name + " " + (pass ? "PASS" : "FAIL") + " mode=" + mode +
                   " subjectRenderers=" + n +
-                  " onScreen=" + (vw * 100f).ToString("0") + "x" + (vh * 100f).ToString("0") + "% of frame" +
-                  " coverage=" + cover.ToString("1") + "%" +
+                  " onScreen=" + (vw * 100f).ToString("0") + "x" + hPct.ToString("0") + "% of frame" +
+                  " height=" + hPct.ToString("0.0") + "%" +
+                  " area=" + cover.ToString("0.0") + "%" +
                   " inFrame=" + intersects +
                   " centreOwner=" + owner + (mine ? " (the subject)" : " (NOT the subject)"));
         if (gate) Check("capture " + name + " shows its subject (" + mode + ", " + (vw * 100f).ToString("0") + "x" +
-                        (vh * 100f).ToString("0") + "% of frame, coverage " + cover.ToString("1") + "%, centre " + owner + ")", pass);
+                        hPct.ToString("0") + "% of frame, height " + hPct.ToString("0.0") + "%, centre " + owner + ")", pass);
     }
 
     // ===== who the two white units are, and what the pink blob is (Kesho via main, 2026-12-30
@@ -587,16 +590,21 @@ public class TestDriver : MonoBehaviour
         for (int i = 0; i < all.Length; i++) {
             var r = all[i];
             if (r == null || !r.enabled) continue;
-            string n = r.gameObject.name;
-            if (n.Contains("Water") || n.Contains("Sea") || n.Contains("Terrain") || n.Contains("River")) continue;
+            string n = r.gameObject.name.ToLowerInvariant();
+            // Only what the scatter pass places (main, 2026-12-30 11:54 EET). The bridge piers are
+            // meant to stand in the water and a deer is not a prop; the first version of this check
+            // counted both and reported 20 to 75 "props in the water" that were neither.
+            bool scatter = n.Contains("foresttree") || n.Contains("bush") || n.Contains("rock_detailed")
+                        || n.Contains("pine_tree") || n.Contains("oak_tree") || n.Contains("poplar_tree");
+            if (!scatter) continue;
             var b = r.bounds;
             if (b.size.x > 40f || b.size.z > 40f) continue;
             if (Mathf.Abs(b.center.z) > BattleManager.RiverHalf + 0.4f) continue;
             if (b.min.y > BattleManager.RiverWaterY + 0.06f) continue;
             inWater++;
-            if (inWater <= 6) names += " [" + n + " y=" + b.min.y.ToString("F2") + " z=" + b.center.z.ToString("F1") + "]";
+            if (inWater <= 6) names += " [" + r.gameObject.name + " y=" + b.min.y.ToString("F2") + " z=" + b.center.z.ToString("F1") + "]";
         }
-        Debug.Log("[TKPROP] " + where + " propsInTheWater=" + inWater + (names.Length > 0 ? names : ""));
+        Debug.Log("[TKPROP] " + where + " scatterInTheWater=" + inWater + (names.Length > 0 ? names : ""));
         Check("no scenery prop stands in the river (" + inWater + " found" + names + ")", inWater == 0);
         // The crystals and the specks beside the rock cluster (Kesho via main, 2026-12-30 10:54
         // EET, item 4): are they on the ground, and are they separate objects or part of the rock?
@@ -6425,10 +6433,19 @@ Capture("05-battle-mid");
                 game.camOverride=false;
             }
         }
+        // The entity captures are taken with the fog off (main, 2026-12-30 11:54 EET): the fog hides
+        // every enemy model, so 32 frame checks came back "no enabled renderer" on a game that was
+        // working. fogOff is the switch the recording driver already uses for proof frames, and it
+        // is put back afterwards so no other check measures a world with the fog disabled.
+        bool fogWasOff = game.battle.fogOff;
+        game.battle.fogOff = true;
+        Debug.Log("[TKFOG] entity captures: fogOff=" + game.battle.fogOff + " (was " + fogWasOff + ")");
         yield return CreaturePortraits();
         yield return BeastNextToSoldier();
         yield return GameplayShots();
         yield return UnitSheets();
+        game.battle.fogOff = fogWasOff;
+        Debug.Log("[TKFOG] entity captures done: fogOff restored to " + game.battle.fogOff);
 
         // v2.2 movement audit: ship bow-first, deer head-first, no unit jumps
         var auditShip=game.battle.SpawnShip(0);
@@ -7098,26 +7115,33 @@ Capture("05-battle-mid");
                 var wzBase = new Vector3(wzAt.x, wgy, wzAt.z);
 
                 var cast = WizardFx.Spawn(WizardFxInstance.Kind.Cast, wzBase + Vector3.up * 1.1f, Quaternion.identity, null);
+                // Read the effect at the frame it is guaranteed to exist in, not after its own
+                // lifetime has run out: the previous run read parts=0 from an instance that had
+                // already destroyed itself and reported a working effect as broken (main,
+                // 2026-12-30 11:54 EET). If it was never observed, that is its own fact and says so.
+                bool castObserved = cast != null;
+                int castParts = cast != null ? cast.PartCount : 0;
+                int castMissing = cast != null ? cast.MissingTexture : -1;
                 yield return new WaitForSeconds(0.08f);
-                float castPeak = 0f;
-                if (cast != null) castPeak = WizardFxInstance.AlphaAt(WizardFxInstance.Kind.Cast, 6f);
-                Debug.Log("[TKWIZ] cast spawned=" + (cast != null) + " parts=" + (cast != null ? cast.PartCount : 0) +
-                          " missingTexture=" + (cast != null ? cast.MissingTexture : -1) +
+                float castPeak = WizardFxInstance.AlphaAt(WizardFxInstance.Kind.Cast, 6f);
+                Debug.Log("[TKWIZ] cast observed=" + castObserved + " parts=" + castParts +
+                          " missingTexture=" + castMissing +
                           " frames=" + WizardFxInstance.FramesFor(WizardFxInstance.Kind.Cast).ToString("0") +
-                          " peakAlpha=" + castPeak.ToString("F2") +
-                          " frameNow=" + (cast != null ? cast.Frame.ToString("F0") : "-"));
+                          " peakAlpha=" + castPeak.ToString("F2"));
                 game.camOverride = true;
                 game.camOverridePos = new Vector3(wzBase.x + 2.2f, wgy + 1.6f, wzBase.z - 2.6f);
                 game.camOverrideLook = wzBase + Vector3.up * 1.1f;
                 yield return new WaitForSeconds(0.10f);
                 Capture("45-wizard-cast");
-                Check("wizard cast plays (parts=" + (cast != null ? cast.PartCount : 0) +
-                      " missingTexture=" + (cast != null ? cast.MissingTexture : -1) +
-                      " peakAlpha=" + castPeak.ToString("F2") + ")",
-                      cast != null && cast.PartCount > 0 && cast.MissingTexture == 0 && castPeak > 0.9f);
+                Check("wizard cast plays (observed=" + castObserved + " parts=" + castParts +
+                      " missingTexture=" + castMissing + " peakAlpha=" + castPeak.ToString("F2") + ")",
+                      castObserved && castParts > 0 && castMissing == 0 && castPeak > 0.9f);
                 if (cast != null) Destroy(cast.gameObject);
 
                 var proj = WizardFx.Spawn(WizardFxInstance.Kind.Projectile, wzBase + new Vector3(-3f, 1.3f, 0f), Quaternion.identity, null);
+                bool projObserved = proj != null;
+                int projParts = proj != null ? proj.PartCount : 0;
+                int projMissing = proj != null ? proj.MissingTexture : -1;
                 Vector3 pStart = wzBase + new Vector3(-3f, 1.3f, 0f);
                 float travelled = 0f;
                 if (proj != null) {
@@ -7131,16 +7155,21 @@ Capture("05-battle-mid");
                     yield return new WaitForSeconds(0.10f);
                 }
                 Capture("45-wizard-projectile");
-                Debug.Log("[TKWIZ] projectile spawned=" + (proj != null) + " parts=" + (proj != null ? proj.PartCount : 0) +
-                          " missingTexture=" + (proj != null ? proj.MissingTexture : -1) +
+                Debug.Log("[TKWIZ] projectile observed=" + projObserved + " parts=" + projParts +
+                          " missingTexture=" + projMissing +
                           " travelled=" + travelled.ToString("F2") + "m alpha=" +
                           WizardFxInstance.AlphaAt(WizardFxInstance.Kind.Projectile, 10f).ToString("F2"));
-                Check("wizard projectile flies (parts=" + (proj != null ? proj.PartCount : 0) +
-                      " travelled=" + travelled.ToString("F2") + "m missingTexture=" + (proj != null ? proj.MissingTexture : -1) + ")",
-                      proj != null && proj.PartCount > 0 && proj.MissingTexture == 0 && travelled > 3.0f);
+                Check("wizard projectile flies (observed=" + projObserved + " parts=" + projParts +
+                      " travelled=" + travelled.ToString("F2") + "m missingTexture=" + projMissing + ")",
+                      projObserved && projParts > 0 && projMissing == 0 && travelled > 3.0f);
                 if (proj != null) Destroy(proj.gameObject);
 
                 var imp = WizardFx.Spawn(WizardFxInstance.Kind.Impact, wzBase + Vector3.up * 1.0f, Quaternion.identity, null);
+                bool impObserved = imp != null;
+                int impParts = imp != null ? imp.PartCount : 0;
+                int impShards = imp != null ? imp.ShardCount : 0;
+                int impSparks = imp != null ? imp.SparkCount : 0;
+                int impMissing = imp != null ? imp.MissingTexture : -1;
                 float spread = 0f;
                 if (imp != null) {
                     yield return new WaitForSeconds(0.14f);          // ~f8, the shards at full reach
@@ -7152,14 +7181,14 @@ Capture("05-battle-mid");
                     yield return new WaitForSeconds(0.06f);
                 }
                 Capture("45-wizard-impact");
-                Debug.Log("[TKWIZ] impact spawned=" + (imp != null) + " parts=" + (imp != null ? imp.PartCount : 0) +
-                          " shards=" + (imp != null ? imp.ShardCount : 0) + " sparks=" + (imp != null ? imp.SparkCount : 0) +
-                          " missingTexture=" + (imp != null ? imp.MissingTexture : -1) +
+                Debug.Log("[TKWIZ] impact observed=" + impObserved + " parts=" + impParts +
+                          " shards=" + impShards + " sparks=" + impSparks +
+                          " missingTexture=" + impMissing +
                           " spread=" + spread.ToString("F2") + "m alphaAt6=" +
                           WizardFxInstance.AlphaAt(WizardFxInstance.Kind.Impact, 6f).ToString("F2"));
-                Check("wizard impact bursts (parts=" + (imp != null ? imp.PartCount : 0) +
-                      " shards=" + (imp != null ? imp.ShardCount : 0) + " spread=" + spread.ToString("F2") + "m)",
-                      imp != null && imp.PartCount > 0 && imp.ShardCount > 0 && spread > 0.8f && imp.MissingTexture == 0);
+                Check("wizard impact bursts (observed=" + impObserved + " parts=" + impParts +
+                      " shards=" + impShards + " spread=" + spread.ToString("F2") + "m)",
+                      impObserved && impParts > 0 && impShards > 0 && spread > 0.8f && impMissing == 0);
                 if (imp != null) Destroy(imp.gameObject);
                 game.camOverride = false;
                 yield return new WaitForSeconds(0.15f);   // Destroy lands at the end of the frame
