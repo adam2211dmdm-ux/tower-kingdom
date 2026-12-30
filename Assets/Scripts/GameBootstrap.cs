@@ -7681,10 +7681,17 @@ public class GameBootstrap : MonoBehaviour
             case "port": return new Vector2(4.256f,5.314f);
             case "barracks": return new Vector2(3.583f,3.530f);
             case "archery": return new Vector2(3.665f,3.450f);   // archery v4 light and dark both measure 7.330 x 6.900
-            // knighthall v5 measured 12.18 x 7.07 m in game (run 52536263556). The rect follows the
-            // model, because the model is what the player sees and walks around (Kesho via main,
-            // 2026-12-29). It was +-4.045 x +-3.565, four metres narrower than the thing on screen.
-            case "knighthall": return new Vector2(6.090f,3.535f);
+            // knighthall v5: the 12.18 m the last run measured came from two material meshes that
+            // reach past the hall, not from the hall. Measured off the model in the tree, the body
+            // (AtlasMetal/Flat/StoneSlate/Emissive, the banner and every Anim_ part) spans
+            // x -3.91..4.04, z -3.53..3.58, i.e. 7.95 x 7.11 - the 8.00 x 7.06 the contract says.
+            // The two meshes that reach further are AtlasWood (x to -8.66, z to -4.40, y to -2.24)
+            // and AtlasCloth (x to 4.58, z to -5.07, y to -2.25); that is stray geometry for Muse,
+            // the same class as the archery's. The rect is the hall's own half extents, so the light
+            // side no longer carries two metres of invisible wall per side that the dark side does
+            // not have (main, 2026-12-30 23:20 EET: one faction packed tight and the other carrying
+            // invisible wall is a placement advantage).
+            case "knighthall": return new Vector2(4.040f,3.580f);
             case "elixirstore": return new Vector2(2.933f,2.766f);
             // elixirmine: the collider follows the model, not the old rock it was authored against.
             // Run 52448768236 measured the parts above 1 m at +-7.45 x +-7.36 m against a +-5.99 x
