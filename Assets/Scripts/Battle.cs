@@ -4599,7 +4599,17 @@ public class BattleManager : MonoBehaviour
             pendingHits.RemoveAt(i);
             if(h.from==null || !h.from.Alive || h.target==null || !h.target.Alive) continue;
             if(h.ranged) FireProjectile(h.from,h.target,h.dmg);
-            else Damage(h.target,h.dmg,h.from.team,h.from.kind,h.from);
+            else{
+                Damage(h.target,h.dmg,h.from.team,h.from.kind,h.from);
+                // The impact pack is spawned from a projectile's onHit, and a sword never makes a
+                // projectile - which is why five of the six kinds failed their proof while the
+                // archer passed (run 52844285331). Same spawn, same origin and same condition as
+                // the ranged path at line 5894, so there is still one system and one place it is
+                // decided.
+                if(UnitImpactFx.Has(h.from.kind))
+                    UnitImpactFx.Spawn(h.from.kind,h.target.Pos+Vector3.up*(h.target.isUnit?1.0f:1.6f),
+                        Quaternion.LookRotation((h.target.Pos-h.from.Pos).sqrMagnitude>0.01f?(h.target.Pos-h.from.Pos):Vector3.forward),null);
+            }
             PlayHitSound(h.from,h.target,h.ranged);
         }
     }
