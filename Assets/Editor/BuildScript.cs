@@ -218,6 +218,70 @@ public static class BuildScript
             cimp.SaveAndReimport();
         }
         UnityEngine.Debug.Log("CHARACTERS: bodies and shared clips configured");
+        // DIAGNOSTIC (Instinct, 2026-12-30, Kesho via main): the eight T-pose bodies come into the
+        // build with "ImportFBX Errors: File is corrupted", and four of them reach the game with
+        // no renderer at all (run 52681847230: card fit "no renderer" on Castle_Guard_01,
+        // Erika_Archer, Knight_D_Pelegrini and Paladin_J_Nordstrom; CHECK2 ground NO_RENDERER=39).
+        // This answers two questions with numbers instead of a guess: what Unity actually holds for
+        // each body file (bytes, md5, meshes, renderers), and whether a copy imported with plain
+        // Unity defaults (no Humanoid, no avatar) carries the mesh. The copies live in
+        // Assets/_diag_bodies and are deleted again, so the shipped assets are not touched.
+        try { ReportBodies(); } catch (System.Exception ex) {
+            UnityEngine.Debug.Log("MESHREPORT FAILED " + ex.GetType().Name + ": " + ex.Message); }
+        AssetDatabase.Refresh();
+    }
+
+    static void ReportBodies()
+    {
+        var files = new List<string>();
+        foreach (var guid in AssetDatabase.FindAssets("t:Model", new[]{"Assets/Resources/Characters"}))
+        {
+            string p = AssetDatabase.GUIDToAssetPath(guid);
+            if (p.EndsWith("_Tpose.fbx")) files.Add(p);
+        }
+        files.Sort();
+        foreach (var p in files)
+        {
+            int meshes = 0;
+            foreach (var a in AssetDatabase.LoadAllAssetsAtPath(p)) if (a is Mesh) meshes++;
+            var go = AssetDatabase.LoadAssetAtPath<GameObject>(p);
+            int rends = go != null ? go.GetComponentsInChildren<Renderer>(true).Length : -1;
+            long bytes = 0; string md5 = "-";
+            try {
+                bytes = new FileInfo(p).Length;
+                using (var m = System.Security.Cryptography.MD5.Create())
+                using (var fs = File.OpenRead(p)) {
+                    var h = m.ComputeHash(fs);
+                    var sb = new System.Text.StringBuilder();
+                    foreach (var b in h) sb.Append(b.ToString("x2"));
+                    md5 = sb.ToString();
+                }
+            } catch (System.Exception ex) { md5 = "ERR " + ex.GetType().Name; }
+            UnityEngine.Debug.Log("MESHREPORT " + Path.GetFileName(p) + " bytes=" + bytes
+                + " md5=" + md5 + " meshes=" + meshes + " renderers=" + rends
+                + " root=" + (go != null ? go.name : "-")
+                + " children=" + (go != null ? go.transform.childCount : -1));
+        }
+        // the same files imported with plain Unity defaults, in a throwaway folder
+        string diag = "Assets/_diag_bodies";
+        if (AssetDatabase.IsValidFolder(diag)) AssetDatabase.DeleteAsset(diag);
+        AssetDatabase.CreateFolder("Assets", "_diag_bodies");
+        foreach (var p in files)
+        {
+            string dst = diag + "/" + Path.GetFileName(p);
+            try { File.Copy(p, dst, true); } catch (System.Exception ex) {
+                UnityEngine.Debug.Log("DIAGDEFAULT " + Path.GetFileName(p) + " COPYFAILED "
+                    + ex.GetType().Name); continue; }
+            AssetDatabase.ImportAsset(dst, ImportAssetOptions.ForceUpdate);
+            int meshes = 0;
+            foreach (var a in AssetDatabase.LoadAllAssetsAtPath(dst)) if (a is Mesh) meshes++;
+            var go = AssetDatabase.LoadAssetAtPath<GameObject>(dst);
+            int rends = go != null ? go.GetComponentsInChildren<Renderer>(true).Length : -1;
+            UnityEngine.Debug.Log("DIAGDEFAULT " + Path.GetFileName(p) + " meshes=" + meshes
+                + " renderers=" + rends + " root=" + (go != null ? go.name : "-")
+                + " children=" + (go != null ? go.transform.childCount : -1));
+        }
+        AssetDatabase.DeleteAsset(diag);
         AssetDatabase.Refresh();
     }
 
