@@ -43,6 +43,12 @@ public class CavalryHorse : MonoBehaviour
     Transform armR;              // rider's right arm, the one that swings
     Quaternion armRBase;
     string idleClip, moveClip, playing;
+    // gait by distance (Kesho via main, 2026-12-30 18:46 EET): walk when the target is close, run
+    // when it is far. The pack ships idle, walk, run and canter, so all three moving clips are kept
+    // separately instead of collapsing to one moveClip.
+    string walkClip, runClip, canterClip;
+    bool gaitFar;            // hysteresis state: once far, stay far until the target is close
+    float lastGaitLog = -99f;
     // ===== two-level LOD by mesh swap (main, 2026-12-30 14:02 EET) =====
     // One Animator, one skeleton, one draw: the LOD0 and LOD2 meshes are bound to the same 53-bone
     // rig, so the far level is the same SkinnedMeshRenderers wearing the cheaper mesh rather than a
@@ -184,9 +190,9 @@ public class CavalryHorse : MonoBehaviour
                 if (c == null) continue;
                 string n = c.name.ToLowerInvariant();
                 if (n.Contains("idle")) idleClip = c.name;
-                else if (n.Contains("canter")) canterA = c.name;
-                else if (n.Contains("run")) runA = c.name;
-                else if (n.Contains("walk")) walkA = c.name;
+                else if (n.Contains("canter")) { canterA = c.name; canterClip = c.name; }
+                else if (n.Contains("run")) { runA = c.name; runClip = c.name; }
+                else if (n.Contains("walk")) { walkA = c.name; walkClip = c.name; }
             }
             moveClip = canterA ?? runA ?? walkA ?? idleClip;
             if (idleClip != null) anim.Play(idleClip, 0, 0f);
@@ -198,9 +204,9 @@ public class CavalryHorse : MonoBehaviour
         {
             string n = st.name.ToLowerInvariant();
             if (n.Contains("idle")) idleClip = st.name;
-            else if (n.Contains("canter")) canter = st.name;
-            else if (n.Contains("run")) run = st.name;
-            else if (n.Contains("walk")) walk = st.name;
+            else if (n.Contains("canter")) { canter = st.name; canterClip = st.name; }
+            else if (n.Contains("run")) { run = st.name; runClip = st.name; }
+            else if (n.Contains("walk")) { walk = st.name; walkClip = st.name; }
             // the pack's clips are cycles; jump is the one that must not loop
             st.wrapMode = n.Contains("jump") ? WrapMode.Once : WrapMode.Loop;
         }
@@ -495,10 +501,29 @@ public class CavalryHorse : MonoBehaviour
         float sp = owner.vel.magnitude;
         if (sp > 0.15f)
         {
-            Play(moveClip, 0.16f);
-            if (player != null && moveClip != null)
+            // Gait by the distance still to cover, with hysteresis so it cannot flicker.
+            // Far: canter (the pack's reading gallop), falling back to run then walk.
+            // Near: walk, falling back to run then canter if a delivery has no walk.
+            // 8 m to go far, 6 m to go near - a 2 m band, because the cavalry's melee range is
+            // 1.45 m and a band narrower than the model's own length would flip twice a stride at
+            // gameplay zoom. The state, not the raw distance, is what picks the clip.
+            float dist = owner.target != null ? Vector3.Distance(owner.Pos, owner.target.Pos) : 0f;
+            if (gaitFar && dist < 6f) gaitFar = false;
+            else if (!gaitFar && dist > 8f) gaitFar = true;
+            string gait = gaitFar ? (canterClip ?? runClip ?? walkClip)
+                                  : (walkClip ?? runClip ?? canterClip);
+            if (gait == null) gait = moveClip;
+            Play(gait, 0.16f);
+            if (Time.time - lastGaitLog > 2f)
             {
-                var stt = player[moveClip];
+                lastGaitLog = Time.time;
+                Debug.Log("[TKHORSE] gait: dist=" + dist.ToString("F1") + " far=" + gaitFar +
+                          " clip=" + (gait ?? "NONE") + " walk=" + (walkClip ?? "NONE") +
+                          " run=" + (runClip ?? "NONE") + " canter=" + (canterClip ?? "NONE"));
+            }
+            if (player != null && gait != null)
+            {
+                var stt = player[gait];
                 if (stt != null) stt.speed = Mathf.Clamp(sp / 2.2f, 0.55f, 1.7f); // stride matches ground speed
             }
         }
