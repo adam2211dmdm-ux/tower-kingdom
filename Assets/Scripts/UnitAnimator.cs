@@ -201,6 +201,7 @@ public class UnitAnimator : MonoBehaviour
         Cross(StateNames[want]);
     }
 
+    string missingState;   // the last state a controller was found not to carry
     void Cross(string stateName)
     {
         if (!ready || anim == null) return;
@@ -217,7 +218,22 @@ public class UnitAnimator : MonoBehaviour
         }
 
         int hash = Animator.StringToHash(stateName);
-        if (!anim.HasState(0, hash)) return;
+        if (!anim.HasState(0, hash))
+        {
+            // Cross used to return here in silence, so a controller without the state froze the
+            // unit with nothing in the log to say why (2026-12-30, found while reviewing the unit
+            // animation paths). One line per distinct missing state, naming the controller and the
+            // unit kind, so a run explains a still unit instead of leaving it to be guessed at.
+            if (missingState != stateName)
+            {
+                missingState = stateName;
+                Debug.LogWarning("[TKANIM] state " + stateName + " is not in controller " +
+                                 (anim.runtimeAnimatorController != null ? anim.runtimeAnimatorController.name : "none") +
+                                 (owner != null ? " (kind=" + owner.kind + ")" : "") +
+                                 " - the unit holds its previous pose");
+            }
+            return;
+        }
         float fade = stateName == StateNames[StAttack] ? fadeAttack
                    : stateName == StateNames[StDie] ? fadeDie
                    : stateName == StateNames[StRun] ? fadeRun
