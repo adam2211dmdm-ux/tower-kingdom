@@ -860,7 +860,9 @@ public static class Models
     {
         switch(role){
             case "worker":  return "Characters/Peasant_Man_Tpose";
-            case "knight":  return "Characters/Knight_D_Pelegrini_Tpose";
+            // raw Mixamo download with its three packed textures (main, 2026-12-30 07:58 EET): the
+            // _Tpose copy was stripped and rewritten, and Unity rejects it as corrupted
+            case "knight":  return "Characters/Knight_D_Pelegrini_raw";
             case "demon":   return "Characters/Demon_T_Wiezzorek_Tpose";
             // the soldier is the raw Mixamo file (main, 2026-12-30 07:56 EET): the _Tpose copy in the
             // tree had its embedded textures stripped and rewritten, and Unity rejects it as
