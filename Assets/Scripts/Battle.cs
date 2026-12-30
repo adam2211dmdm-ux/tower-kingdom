@@ -1167,7 +1167,10 @@ public class BattleManager : MonoBehaviour
         // the Peasant body has no helmet and a tunic instead of plate, and the four arms on its
         // back make it unmistakable from the gameplay camera (2026-12-29).
         if(!dark){
-            SwapModel(e,"Characters/Peasant_Man_Tpose",1.15f);
+            // the raw Mixamo peasant, not the _Tpose copy whose embedded textures were stripped
+            // and rewritten - Unity rejects that file, and the octopus body went with it
+            // (main, 2026-12-30 08:07 EET). Peasant_Man.fbx imports clean.
+            SwapModel(e,"Characters/Peasant_Man",1.15f);
             AttachDocArms(e.model,e.team);
         } else SwapModel(e,beastInBuild?"Models/wb_v1/Warrok_dark_beast":"octo_warrior",1f);
         e.MakeBar(1.6f,2.6f);
