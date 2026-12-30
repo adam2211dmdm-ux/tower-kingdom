@@ -900,7 +900,10 @@ public static class Models
             // _Tpose copy is the stripped file Unity rejects
             case "hero":        return "Characters/Paladin_J_Nordstrom_raw";
             // Leonard is the light spy and Ninja the dark one (main, 2026-12-30 08:02 EET)
-            case "spy":         return "Characters/Leonard_raw";
+            // Echo's modelled spy (approved via main, 2026-12-30 09:15 EET): Leonard's face and rig,
+            // hood, blue scarf at #2E3880 as Mat_Team_scarf_blue, dagger sheathed because the
+            // shared clips have no weapon grip
+            case "spy":         return "Characters/spy/spy_light_LOD0";
             case "spy_dark":    return "Characters/Ninja_raw";
             // the doctor is Chad (Kesho via main, 2026-12-30 08:01 EET): a human body of its own,
             // not the peasant every other worker wears. md5-checked on reassembly

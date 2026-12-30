@@ -199,7 +199,7 @@ public static class BuildScript
             // the doctor (Echo, approved 2026-12-30) is a modelled body with its own rig, built on the
             // Peasant_Man skeleton: it needs the same Humanoid avatar so the shared clips retarget
             bool body = cpath.EndsWith("_Tpose.fbx") || cpath.EndsWith("_raw.fbx")
-                || cpath.Contains("/Characters/doctor/");
+                || cpath.Contains("/Characters/doctor/") || cpath.Contains("/Characters/spy/");
             bool clip = cpath.Contains("/Anim9/");
             if (!body && !clip) continue;
             var cimp = AssetImporter.GetAtPath(cpath) as ModelImporter;
