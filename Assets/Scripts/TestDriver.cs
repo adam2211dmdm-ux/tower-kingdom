@@ -5995,10 +5995,19 @@ Capture("05-battle-mid");
                 if (dr > imaxRot) imaxRot = dr;
                 if (dp > imaxPos) imaxPos = dp;
             }
+            // draw cost of the building as it stands (main, 2026-12-30 07:59 EET: knighthall v6 ships
+            // 15 separate materials with no atlas, so the renderer count is the number to report)
+            int idleRend = 0, idleMats = 0;
+            if (ib.model != null)
+                foreach (var ir in ib.model.GetComponentsInChildren<Renderer>(true)) {
+                    if (ir == null || !ir.enabled) continue;
+                    idleRend++; idleMats += ir.sharedMaterials.Length;
+                }
             Debug.Log("[TKIDLE] " + idleKind + " animParts=" + animParts.Count
                 + " driverParts=" + (idleComp != null ? idleComp.PartCount : -1)
                 + " moved=" + imoved + " maxRot=" + imaxRot.ToString("F2") + "deg"
-                + " maxPos=" + imaxPos.ToString("F3") + "m");
+                + " maxPos=" + imaxPos.ToString("F3") + "m"
+                + " renderers=" + idleRend + " materialSlots=" + idleMats);
             Check("building idle " + idleKind + " moves (moved=" + imoved + " of "
                 + animParts.Count + ")", imoved > 0);
         }
