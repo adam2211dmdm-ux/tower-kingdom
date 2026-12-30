@@ -393,6 +393,12 @@ public class GameBootstrap : MonoBehaviour
             // v3.9: clamped, because this value is now allowed to lock the screen. A number that
             // is not a faction would otherwise lock the player onto an arena that cannot use it.
             playerCiv = Mathf.Clamp(PlayerPrefs.GetInt("civ",0),0,1);
+            // Proof only (main, 2026-12-30 19:49 EET): -tkDarkSide boots the run as the dark faction,
+            // so the build menu and the training panel can be photographed as a dark player rather
+            // than the dark side inferred from code. Read here, before anything is built from
+            // playerCiv, so the menus come up as civ 1 from their first frame. No flag, no change.
+            foreach (var a in System.Environment.GetCommandLineArgs())
+                if (a == "-tkDarkSide") playerCiv = 1;
             arenaIndex = Mathf.Clamp(PlayerPrefs.GetInt("arena",0),0,3);
             trophies = PlayerPrefs.GetInt("trophies",1250);
             coins = PlayerPrefs.GetInt("coins",2450);

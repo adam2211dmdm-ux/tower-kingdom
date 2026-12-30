@@ -273,6 +273,25 @@ public class TestDriver : MonoBehaviour
         if (up != null) Destroy(up);
     }
 
+    // What texture a build card is actually drawing, against the name it should be drawing for this
+    // player's faction. The card fits the icon into its Portrait RawImage, so that texture IS the
+    // card art; reading it is the difference between proving the dark icon shipped and assuming it.
+    void CheckCardIcon(string cardName, string kind)
+    {
+        var card = GameObject.Find(cardName);
+        string got = "card missing";
+        if (card != null)
+        {
+            var pr = card.transform.Find("Portrait");
+            var raw = pr != null ? pr.GetComponent<UnityEngine.UI.RawImage>() : null;
+            got = (raw != null && raw.texture != null) ? raw.texture.name : "no texture";
+        }
+        string want = "icon_" + kind + (game != null && game.playerCiv == 1 ? "_dark" : "");
+        Debug.Log("[TKICON] card=" + cardName + " civ=" + (game != null ? game.playerCiv : -1) +
+                  " texture=" + got + " expected=" + want);
+        Check("build card " + kind + " draws " + want, got == want);
+    }
+
     void HudForEntityShot(bool hide)
     {
         if (game == null) return;
@@ -7142,8 +7161,14 @@ Capture("05-battle-mid");
             GameObject.Find("BuildTab_soldiers")!=null&&GameObject.Find("BuildTab_defense")!=null
             &&GameObject.Find("BuildTab_economy")!=null&&GameObject.Find("BuildTab_magic")!=null
             &&game.BuildCategory=="soldiers");
+        // main, 2026-12-30 19:49 EET: the dark build icons have to be ON the card, not only in the
+        // tree. This reads the texture the card is actually drawing and names it, so a wrong or
+        // missing _dark file is a red line instead of a card that quietly looks like the light one.
+        CheckCardIcon("Build_forge","forge");
         Tap("BuildTab_defense");
         yield return new WaitForSeconds(0.4f);
+        CheckCardIcon("Build_wall","wall");
+        CheckCardIcon("Build_wallgate","gate");
         Check("defense tab filters build cards",
             game.BuildCategory=="defense"&&GameObject.Find("Build_hospital")!=null
             &&GameObject.Find("Build_hospital").activeInHierarchy);
