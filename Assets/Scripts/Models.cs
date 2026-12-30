@@ -938,7 +938,14 @@ public static class Models
             // raw Mixamo download with its three packed textures (main, 2026-12-30 07:58 EET): the
             // _Tpose copy was stripped and rewritten, and Unity rejects it as corrupted
             case "knight":  return "Characters/Knight_D_Pelegrini_raw";
-            case "demon":   return "Characters/Demon_T_Wiezzorek_Tpose";
+            // the raw Mixamo download (main, 2026-12-30 10:59 EET), 11,908,080 bytes, sha256
+            // d938e53aa28786d916602a91f9bf3faa69dfe032dd0ff7f52588095e47ebe2f3, dropped in
+            // untouched: no re-export, no texture extraction. It is 79 joints, not the 65 the
+            // doctor bodies carry, so the rig is whatever the file says and the importer reads it
+            // as Humanoid from this model. No mx_demon controller exists yet (there are no demon
+            // clips in Clips/), so MixamoReady is false and the dark hero still wears its kit
+            // body until that controller is decided - the body itself now loads and renders.
+            case "demon":   return "Characters/Demon_raw";
             // the soldier is the raw Mixamo file (main, 2026-12-30 07:56 EET): the _Tpose copy in the
             // tree had its embedded textures stripped and rewritten, and Unity rejects it as
             // corrupted, so the soldier reached the field with no renderer at all.
