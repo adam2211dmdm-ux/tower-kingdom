@@ -896,6 +896,12 @@ public static class Models
         if(civ==1){ // Dark faction buildings
             if(kind=="king") return "ca2/dark_castle_LOD0";
             if(kind=="princess") return "dark_tower";
+            // barracks dark v2 (Muse, installed on main's word 2026-12-31 01:29 EET): its own model
+            // instead of the dark_barracks the dark side shared with nobody. Per-LOD files in
+            // db_v2, 11.29 x 7.36 x 7.00, drawn to the dark barracks rect. If the pack is missing
+            // the line below still answers with the old model rather than nothing.
+            if(kind=="barracks" && Resources.Load<GameObject>("Models/db_v2/barracks-dark_LOD0")!=null)
+                return "db_v2/barracks-dark_LOD0";
             if(kind=="barracks") return "dark_barracks";
             // archery dark v4 (Muse, approved through main 2026-12-30, delivered as
             // archery-dark-v4-20261230.zip): bone ribcage over a hide vault, skull-jaw entrance,

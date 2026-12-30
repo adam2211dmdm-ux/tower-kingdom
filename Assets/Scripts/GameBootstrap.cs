@@ -2808,7 +2808,7 @@ public class GameBootstrap : MonoBehaviour
                     if(!mbHas){ mb=mbr.bounds; mbHas=true; } else mb.Encapsulate(mbr.bounds);
                 }
                 string fp=mbHas?" W="+(mb.size.x/modelScale).ToString("F3")+" D="+(mb.size.z/modelScale).ToString("F3"):" W=0 D=0";
-                float target=BuildingTargetHeight(kind);
+                float target=BuildingTargetHeight(kind,bciv);
                 float constant=BuildingRawHeight(kind,bciv);
                 if(raw>0.001f && target>0.001f && constant>0.001f){
                     float measuredScale=target/raw;
@@ -7578,7 +7578,13 @@ public class GameBootstrap : MonoBehaviour
     // height/scale from the scale-exp run's bounds measurement of every
     // kind/civ; targets are unchanged, castle scale stays 1 both civs.
     // To tweak heights: edit BuildingTargetHeight only.
-    public static float BuildingTargetHeight(string kind){
+    public static float BuildingTargetHeight(string kind){ return BuildingTargetHeight(kind,0); }
+    // Dark barracks v2 is drawn to its own rect at 7.000 m and installed at that size, so its
+    // target is its own height and the scale is 1.000 (main 2026-12-31 01:29 EET). The light
+    // barracks keeps 9.00: it is a different model on a different rect, so the target has to
+    // know which civ is asking.
+    public static float BuildingTargetHeight(string kind,int civ){
+        if(civ==1 && kind=="barracks") return 7.000f;
         switch(kind){
             case "wall": return 3.4f; // Instinct 186578: merlon top; walk 2.30, parapet 2.80
             case "elixirstore": case "elixirmine": case "meatstore": return 6f;
@@ -7613,7 +7619,10 @@ public class GameBootstrap : MonoBehaviour
         if(civ==1){
             if(kind=="king") return 28.588f;      // dark_castle
             if(kind=="princess") return 9.2250f;  // dark_tower
-            if(kind=="barracks") return 5.7000f; // dark_barracks
+            // dark barracks v2 is authored in metres: 11.29 x 7.36 x 7.00, drawn to the dark
+            // barracks rect (5.645 x 3.682 half), so raw = target = 7.000 and the scale is 1.000
+            // (main 2026-12-31 01:29 EET). The old 5.7000 was measured off the model it replaces.
+            if(kind=="barracks") return 7.000f; // dark barracks v2
             // archery dark v4 is authored in metres: 8.000 m from the ground plane to the front
             // finial spike, measured from the file's own vertices in all three LODs (x -3.665..3.665,
             // y 0.000..8.000, z -3.450..3.450). Target height for archery is 8.00, so the scale is
@@ -7665,7 +7674,7 @@ public class GameBootstrap : MonoBehaviour
         if(kind=="king") return 1f; // castle unchanged, both factions
         float raw=BuildingRawHeight(kind,civ);
         if(raw<=0f) return 1.9f;    // unmeasured kind: old flat default
-        return BuildingTargetHeight(kind)/raw;
+        return BuildingTargetHeight(kind,civ)/raw;
     }
     // The authored height of the model that is actually loaded, in metres, with the spawn scale
     // divided back out. 0 means nothing could be read, and every caller treats 0 as "no opinion":
@@ -8122,7 +8131,7 @@ public class GameBootstrap : MonoBehaviour
     {
         if(model==null) return spawnScale;
         float raw=MeasuredRawHeight(model,spawnScale);
-        float target=BuildingTargetHeight(kind);
+        float target=BuildingTargetHeight(kind,civ);
         float constant=BuildingRawHeight(kind,civ);
         if(raw>0.001f&&target>0.001f&&constant>0.001f){
             float measuredScale=target/raw;

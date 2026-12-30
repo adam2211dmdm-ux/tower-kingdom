@@ -8212,7 +8212,7 @@ Capture("05-battle-mid");
                     if(brs.Length==0) continue;
                     var bb=brs[0].bounds;
                     for(int ri=1;ri<brs.Length;ri++) if(brs[ri]!=null) bb.Encapsulate(brs[ri].bounds);
-                    float tgt=GameBootstrap.BuildingTargetHeight(be.kind);
+                    float tgt=GameBootstrap.BuildingTargetHeight(be.kind,bcivB);
                     float raw=GameBootstrap.BuildingRawHeight(be.kind,bcivB);
                     float sc=GameBootstrap.BuildingScale(be.kind,bcivB);
                     float ratio=tgt>0.01f?bb.size.y/tgt:0f;
