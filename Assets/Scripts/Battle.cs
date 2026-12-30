@@ -183,7 +183,13 @@ public class Entity : MonoBehaviour
     Vector3 lastPos;
     public Vector3 Pos {
         get {
-            if (transform != null) lastPos = transform.position;
+            // The first guard was not enough: Entity is a MonoBehaviour, so `transform` is the
+            // built-in Component property, and READING it on a destroyed object throws before any
+            // null test can run (run 52744569693, proof-en: Entity.get_Pos -> Component.get_transform
+            // -> NullReferenceException, which cost the rest of that pass). The read is inside the
+            // try, so a dead unit answers with the last place it stood.
+            try { if (transform != null) lastPos = transform.position; }
+            catch (System.Exception) { }
             return lastPos;
         }
     }

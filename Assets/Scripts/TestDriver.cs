@@ -4194,7 +4194,10 @@ public class TestDriver : MonoBehaviour
         Debug.Log("[TKCHESTL1] ===== launch 1: earn two chests, quit without opening either =====");
         TKChest.ClearForTest();
         int q0=TKChest.Count;
-        int iA=TKChest.Grant(true,1200f);   // gold: 18 cups, 260 coins, 1 gem, 2 pieces
+        // 2400 s is gold on Kesho's own bands (under 15 min wood, 15-30 silver, 30-60 gold, over 60
+        // legendary). The first version of this check asked for 1200 s and expected gold, which is
+        // silver - the check was wrong, the queue was right, and the proof printed both.
+        int iA=TKChest.Grant(true,2400f);   // gold: 18 cups, 260 coins, 1 gem, 2 pieces
         int iB=TKChest.Grant(false,400f);   // wood:  8 cups, 120 coins, 0 gems, 1 piece
         Check("chest launch 1 starts from an empty queue (was "+q0+")", q0==0);
         Check("chest launch 1 queues two without overwriting the first (queued="+TKChest.Count+
