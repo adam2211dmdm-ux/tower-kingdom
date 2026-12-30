@@ -6752,10 +6752,21 @@ Capture("05-battle-mid");
         // answered by clearing it under the building, a rock by refusing the spot. Both are proved
         // here against the real decor and the real obstacle list, not against a remembered spot.
         {
+            // The last run reported SUBJECT ABSENT for both of these: my filters asked for a tree
+            // between z -14 and -80 and a rock inside |x| 40, and this world has neither. The subject
+            // was never on screen, so the check could not answer. Scan the whole map and say how many
+            // of each exist, so an absence is a number rather than a shrug (2026-12-30 23:39 EET).
             Vector3 tp=Vector3.zero; bool treeFound=false;
-            foreach(var tpz in game.DecorTreePositions())
-                if(tpz.z<-14f&&tpz.z>-80f&&Mathf.Abs(tpz.x)<50f){ tp=tpz; treeFound=true; break; }
-            if(!treeFound) CheckAbsent("a building clears the trees under it","no decor tree in the player half");
+            var allTrees=game.DecorTreePositions();
+            float bestTree=9999f;
+            foreach(var tpz in allTrees){
+                float d=Mathf.Abs(tpz.z+40f)+Mathf.Abs(tpz.x);
+                if(d<bestTree){ bestTree=d; tp=tpz; treeFound=true; }
+            }
+            Debug.Log("[TKPLACE] decor trees in this world="+allTrees.Count+" chosen="+
+                      (treeFound?tp.x.ToString("F1")+","+tp.z.ToString("F1"):"none")+
+                      " obstacles="+game.battle.obstacles.Count);
+            if(!treeFound) CheckAbsent("a building clears the trees under it","no decor tree anywhere in the world");
             else {
                 var treeHalf=new Vector2(2.245f,2.540f);   // the farm's own rect
                 int treesBefore=game.DecorTreesActiveIn(tp,treeHalf);
@@ -6769,8 +6780,8 @@ Capture("05-battle-mid");
             }
             Vector3 rp=Vector3.zero; bool rockFound=false;
             foreach(var ob in game.battle.obstacles)
-                if(ob.w>=1.0f&&ob.z<-14f&&Mathf.Abs(ob.x)<40f){ rp=new Vector3(ob.x,0,ob.z); rockFound=true; break; }
-            if(!rockFound) CheckAbsent("a rock refuses a building","no rock obstacle in the player half");
+                if(ob.w>=1.0f){ rp=new Vector3(ob.x,0,ob.z); rockFound=true; break; }
+            if(!rockFound) CheckAbsent("a rock refuses a building","no rock obstacle anywhere in the world");
             else {
                 bool rockOk=game.CanBuildAt(0,"farm",rp);
                 Debug.Log("[TKPLACE] farm on a rock at "+rp.x.ToString("F1")+","+rp.z.ToString("F1")+

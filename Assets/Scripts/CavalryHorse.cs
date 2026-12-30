@@ -395,17 +395,19 @@ public class CavalryHorse : MonoBehaviour
         // the tack and not the horse (main, 2026-12-30 20:56 EET). Named part first, then the
         // largest renderer, then whatever there is, and the choice is printed so the line is
         // self-describing.
+        // The body is the LARGEST SKINNED PART, not a part whose name contains "body": the run of
+        // 2026-12-30 picked Tack_Blanket that way, because no mesh in this horse is called Body, and
+        // reported the animal as 167% of the frame height. localBounds is used, not bounds, because
+        // a skinned renderer's runtime bounds are inflated by the rig and do not describe what is on
+        // screen.
         lodBody = null;
-        foreach (var p in lodParts)
-            if (p.smr != null && CleanName(p.smr.gameObject.name).IndexOf("body", System.StringComparison.OrdinalIgnoreCase) >= 0)
-            { lodBody = p.smr; break; }
-        if (lodBody == null)
         {
             float best = -1f;
             foreach (var p in lodParts)
             {
                 if (p.smr == null) continue;
-                var sz = p.smr.bounds.size; float v = sz.x * sz.y * sz.z;
+                var lb2 = p.smr.localBounds.size;
+                float v = lb2.x * lb2.y * lb2.z;
                 if (v > best) { best = v; lodBody = p.smr; }
             }
         }
@@ -437,6 +439,14 @@ public class CavalryHorse : MonoBehaviour
     float lastLodPct;
     // how much of the frame height the horse's body covers right now, or -1 when the camera cannot
     // see it. One function, so the frame loop and the proof line cannot measure different things.
+    // A skinned renderer's authored bounds, in world space, without the rig-inflated runtime bounds.
+    static Bounds LocalBoundsOf(SkinnedMeshRenderer smr)
+    {
+        var lb = smr.localBounds;
+        Vector3 c = smr.transform.TransformPoint(lb.center);
+        Vector3 e2 = smr.transform.TransformVector(lb.size);
+        return new Bounds(c, new Vector3(Mathf.Abs(e2.x), Mathf.Abs(e2.y), Mathf.Abs(e2.z)));
+    }
     float MeasurePct()
     {
         var g = GameBootstrap.Instance;
@@ -445,8 +455,9 @@ public class CavalryHorse : MonoBehaviour
         var b = new Bounds(transform.position, Vector3.one);
         if (lodBody != null && lodBody.enabled)
         {
-            // the body alone: the tack is a 12 cm part and would drag the measured height off
-            b = lodBody.bounds;
+            // the body alone, from its authored local bounds: the tack is a 12 cm part and the
+            // runtime bounds of a skinned renderer are inflated by the rig
+            b = LocalBoundsOf(lodBody);
         }
         else
         {
@@ -454,7 +465,8 @@ public class CavalryHorse : MonoBehaviour
             foreach (var r in GetComponentsInChildren<Renderer>(true))
             {
                 if (r == null || !r.enabled) continue;
-                if (first) { b = r.bounds; first = false; } else b.Encapsulate(r.bounds);
+                var rb = r is SkinnedMeshRenderer ? LocalBoundsOf((SkinnedMeshRenderer)r) : r.bounds;
+                if (first) { b = rb; first = false; } else b.Encapsulate(rb);
             }
         }
         Vector3 a = cam.WorldToViewportPoint(new Vector3(b.center.x, b.min.y, b.center.z));
