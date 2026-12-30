@@ -2797,6 +2797,17 @@ public class GameBootstrap : MonoBehaviour
             // decided=constant-band, decided=constant-nobounds, decided=measured-bridge.
             if(model!=null && kind!="king" && kind!="centralcastle"){
                 float raw=MeasuredRawHeight(model,modelScale);
+                // The same measurement's footprint, printed with it. A rect is compared against
+                // the model's own width and depth, and the field pass cannot answer that: it
+                // measures a live building whose idle parts are moving (run 52844285331 printed
+                // W=15.89 D=16.60 for a sawmill whose static model is 13.77 x 11.29). This one is
+                // taken at spawn, before the driver animates anything (main 2026-12-31 01:07 EET).
+                Bounds mb=new Bounds(model.transform.position,Vector3.one); bool mbHas=false;
+                foreach(var mbr in model.GetComponentsInChildren<Renderer>(true)){
+                    if(mbr==null) continue;
+                    if(!mbHas){ mb=mbr.bounds; mbHas=true; } else mb.Encapsulate(mbr.bounds);
+                }
+                string fp=mbHas?" W="+(mb.size.x/modelScale).ToString("F3")+" D="+(mb.size.z/modelScale).ToString("F3"):" W=0 D=0";
                 float target=BuildingTargetHeight(kind);
                 float constant=BuildingRawHeight(kind,bciv);
                 if(raw>0.001f && target>0.001f && constant>0.001f){
@@ -2807,15 +2818,15 @@ public class GameBootstrap : MonoBehaviour
                         sizeFix=ratio;
                         Debug.Log("[TKSCALE] kind="+kind+" civ="+bciv+" constant="+constant.ToString("F3")+
                                   " measured="+raw.ToString("F3")+" scale "+modelScale.ToString("F3")+" -> "+
-                                  measuredScale.ToString("F3")+" decided=measured-bridge rect=bridge x"+ratio.ToString("F3"));
+                                  measuredScale.ToString("F3")+" decided=measured-bridge rect=bridge x"+ratio.ToString("F3")+fp);
                     } else {
                         Debug.Log("[TKSCALE] kind="+kind+" civ="+bciv+" constant="+constant.ToString("F3")+
-                                  " measured="+raw.ToString("F3")+" scale kept="+modelScale.ToString("F3")+" decided=constant-band rect=unchanged");
+                                  " measured="+raw.ToString("F3")+" scale kept="+modelScale.ToString("F3")+" decided=constant-band rect=unchanged"+fp);
                     }
                 } else {
                     // bounds unreadable: the constant decides exactly as it always has
                     Debug.Log("[TKSCALE] kind="+kind+" civ="+bciv+" constant="+constant.ToString("F3")+
-                              " measured=0 scale kept="+modelScale.ToString("F3")+" decided=constant-nobounds rect=unchanged");
+                              " measured=0 scale kept="+modelScale.ToString("F3")+" decided=constant-nobounds rect=unchanged"+fp);
                 }
             }
             // Kesho, 2026-12-29: the cookhouse drew the forge's prefab. Nothing in the mapping
