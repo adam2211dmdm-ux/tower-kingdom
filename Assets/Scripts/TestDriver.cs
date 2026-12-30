@@ -6217,7 +6217,9 @@ public class TestDriver : MonoBehaviour
             // before the worker had even walked over. Wait for the level itself (main,
             // 2026-12-30 10:51 EET: say which failures are open and why).
             float bowWait=0f;
-            while(bowWait<30f&&game.battle.bowLvl[0]==bow0){ bowWait+=0.5f; yield return new WaitForSeconds(0.5f); }
+            // 60 s for the same reason as the armour card below: the upgrade sets constructT=45,
+            // so 30 s could never be enough and the check reported the card broken.
+            while(bowWait<60f&&game.battle.bowLvl[0]==bow0){ bowWait+=0.5f; yield return new WaitForSeconds(0.5f); }
             bowWhy+=" waited="+bowWait.ToString("0.0")+"s";
             if(fb0!=null) fb0.constructT=0.01f;
             Check("bow card upgrade applies (lvl "+bow0+"->"+game.battle.bowLvl[0]+" ok="+bowOk+bowWhy+")",
@@ -7296,7 +7298,11 @@ Capture("05-battle-mid");
           // Same as the bow card: wait for the builder to finish the upgrade instead of assuming
           // that setting constructT to 0.01 completes it.
           float fWait=0f;
-          while(fWait<30f&&game.battle.armorLvl[0]==armor0){ fWait+=0.5f; yield return new WaitForSeconds(0.5f); }
+          // 60 s, not 30: the upgrade itself sets constructT=45 (the last run printed
+          // "constructT=45.00 pending=True ... waited=30.0s"), so a 30 s wait gave up 15 s before
+          // the builder could possibly finish and reported a working card as broken (2026-12-30
+          // 22:23 EET, overnight review).
+          while(fWait<60f&&game.battle.armorLvl[0]==armor0){ fWait+=0.5f; yield return new WaitForSeconds(0.5f); }
           fWhy+=" waited="+fWait.ToString("0.0")+"s";
           if(fb1!=null) fb1.constructT=0.01f;
           Check("forge armor upgrade (armor "+game.battle.armorLvl[0]+fWhy+")", fOk && game.battle.armorLvl[0]==armor0+1); }
