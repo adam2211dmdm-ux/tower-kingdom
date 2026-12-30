@@ -5874,6 +5874,54 @@ Capture("05-battle-mid");
                 " medicRig="+(anyMedic!=null&&anyMedic.rigReady)+")",
                 rigUnit.rigReady && rLegMax-rLegMin>20f && rArmMax-rArmMin>12f);
         }
+        // ===== every unit model the game can put on the field, in one frame (Kesho via main,
+        // 2026-12-30 07:28 EET). Item 1 of the delivery list is "no unit without a renderer", and
+        // the four T-pose bodies that reach the field empty are named here by model file rather
+        // than by role, so the log line and the capture are the same piece of evidence.
+        {
+            string[] auditRoles = { "soldier","archer","knight","hero","brute","magicarcher",
+                                    "firemage","worker","medic","spy","demon","beast" };
+            var auditGos = new List<GameObject>();
+            int auditEmpty = 0;
+            float auditZ = -30f;
+            for (int ai = 0; ai < auditRoles.Length; ai++) {
+                string apath = Models.MixamoCharacter(auditRoles[ai]);
+                var aprefab = apath != null ? Resources.Load<GameObject>(apath) : null;
+                if (aprefab == null) {
+                    Debug.Log("[TKUNITS] " + auditRoles[ai] + " MISSING model=" + (apath ?? "-"));
+                    auditEmpty++;
+                    continue;
+                }
+                float ax = -12.5f + ai * 2.2f;
+                float agy = BattleManager.GroundHeightAt(ax, auditZ);
+                var ago = Object.Instantiate(aprefab, new Vector3(ax, agy, auditZ),
+                    Quaternion.Euler(0f, 180f, 0f));
+                ago.name = "AUDIT_" + auditRoles[ai];
+                var arends = ago.GetComponentsInChildren<Renderer>(true);
+                float atop = 0f, abase = 0f; bool afirst = true;
+                foreach (var ar in arends) {
+                    if (afirst) { atop = ar.bounds.max.y; abase = ar.bounds.min.y; afirst = false; }
+                    else { atop = Mathf.Max(atop, ar.bounds.max.y); abase = Mathf.Min(abase, ar.bounds.min.y); }
+                }
+                Debug.Log("[TKUNITS] " + auditRoles[ai] + " model=" + apath
+                    + " renderers=" + arends.Length
+                    + " height=" + (atop - abase).ToString("F2") + "m"
+                    + " base=" + abase.ToString("F2") + " ground=" + agy.ToString("F2")
+                    + (arends.Length == 0 ? " EMPTY" : " ok"));
+                if (arends.Length == 0) auditEmpty++;
+                auditGos.Add(ago);
+            }
+            Check("every unit model has a renderer (empty=" + auditEmpty + " of " +
+                auditRoles.Length + ")", auditEmpty == 0);
+            game.camOverride = true;
+            game.camOverridePos = new Vector3(0f, 2.6f, auditZ - 11.5f);
+            game.camOverrideLook = new Vector3(0f, 1.1f, auditZ);
+            yield return new WaitForSeconds(0.5f);
+            Capture("31-units-line-up");
+            game.camOverride = false;
+            foreach (var ag in auditGos) if (ag != null) Object.Destroy(ag);
+            yield return new WaitForSeconds(0.3f);
+        }
         // ===== octopus (Kesho, 2026-12-29): idle, walking, attacking, and the ink when it is hit,
         // all at the gameplay camera. He asked whether the iron legs walk or slide, and whether the
         // ink reads at that distance, so the numbers sit in the log beside the four captures.
