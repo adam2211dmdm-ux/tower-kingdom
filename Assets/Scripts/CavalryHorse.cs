@@ -331,6 +331,16 @@ public class CavalryHorse : MonoBehaviour
             if (r == null || r.sharedMesh == null) continue;
             Mesh far;
             if (!farBy.TryGetValue(CleanName(r.gameObject.name), out far)) continue;
+            // A mesh swap is only safe if the far mesh binds to the same number of bones as this
+            // renderer drives: a different bindpose count is the one thing that would draw the horse
+            // inside-out. Echo confirmed the bone list and order are identical across all six files
+            // (main, 2026-12-30 14:08 EET); this refuses the swap anyway if a future delivery breaks it.
+            if (far.bindposes.Length != r.bones.Length)
+            {
+                Debug.LogError("[TKHORSE] " + r.gameObject.name + " NOT swapped: far mesh binds " +
+                               far.bindposes.Length + " bones, this renderer drives " + r.bones.Length);
+                continue;
+            }
             var part = new LodPart(); part.smr = r; part.near = r.sharedMesh; part.far = far;
             lodParts.Add(part); matched++;
         }
