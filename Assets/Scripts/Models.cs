@@ -869,7 +869,9 @@ public static class Models
             // corrupted, so the soldier reached the field with no renderer at all.
             case "soldier": return "Characters/Castle_Guard_01_raw";
             case "paladin": return "Characters/Paladin_J_Nordstrom";
-            case "brute":   return "Characters/Heraklios_Tpose";
+            // raw Mixamo download, reassembled and md5-checked before it entered the tree
+            // (1c27121f2dcf495f199c907efb97768a, 24,341,360 bytes) - main, 2026-12-30 08:01 EET
+            case "brute":   return "Characters/Brute_raw";
             // raw Mixamo download, reassembled from main's two parts and md5-checked
             // (5cc66d39206dfc70e55be214dbce718e, 25,610,752 bytes) before it entered the tree
             case "archer":      return "Characters/Erika_Archer_raw";
@@ -879,7 +881,10 @@ public static class Models
             // _Tpose copy is the stripped file Unity rejects
             case "hero":        return "Characters/Paladin_J_Nordstrom_raw";
             case "spy":         return "Characters/Peasant_Girl";
-            case "medic":       return "Characters/Peasant_Man_Tpose";
+            // the doctor is Chad (Kesho via main, 2026-12-30 08:01 EET): a human body of its own,
+            // not the peasant every other worker wears. md5-checked on reassembly
+            // (506e4ac0184d1af71a4278e2560ea341, 53,963,824 bytes).
+            case "medic":       return "Characters/Chad_raw";
             case "beast":       return "Models/wb_v1/Warrok_dark_beast";   // dark creature, 2026-12-29
             default: return null;
         }
