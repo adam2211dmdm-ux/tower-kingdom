@@ -7802,7 +7802,10 @@ public class GameBootstrap : MonoBehaviour
     void StartPlacing(string kind,bool isGate=false)
     {
         int cost=BattleManager.BuildCost(kind);
-        if(battle.elixirP<cost){ ShowBanner(Loc.T("bld.noelixir")); AudioManager.PlayId("bld_place_invalid"); return; }
+        // a building costs wood and iron as well as elixir, so the refusal here has to be the same
+        // three-resource test the charge uses - otherwise the ghost appears and the tap is refused
+        if(!battle.CanAfford(0,cost,BattleManager.BuildWoodCost(kind),BattleManager.BuildIronCost(kind))){
+            ShowBanner(Loc.T("bld.noelixir")); AudioManager.PlayId("bld_place_invalid"); return; }
         placingKind=kind;
         placingGate=isGate&&kind=="wall"; // 188310 gate card
         if(buildMenu!=null) buildMenu.SetActive(false);
@@ -8042,7 +8045,12 @@ public class GameBootstrap : MonoBehaviour
         // per-piece validity, sequential: first rejected cell stops the
         // wall; it and everything beyond show red and never place.
         int unit=BattleManager.BuildCost("wall");
+        int unitW=BattleManager.BuildWoodCost("wall"), unitI=BattleManager.BuildIronCost("wall");
         int affordable=unit>0?Mathf.FloorToInt(battle.elixirP/unit):0;
+        // the row is limited by whichever of the three runs out first, so the ghost cannot promise
+        // more green pieces than the charge will actually place
+        if(unitW>0) affordable=Mathf.Min(affordable,Mathf.FloorToInt(battle.wood[0]/(float)unitW));
+        if(unitI>0) affordable=Mathf.Min(affordable,Mathf.FloorToInt(battle.iron[0]/(float)unitI));
         int room=BattleManager.TypeCap("wall")-battle.WallCount(0);
         wallGhostPos.Clear(); wallGhostGreen.Clear(); wallPlaceable=0;
         bool stopped=false;

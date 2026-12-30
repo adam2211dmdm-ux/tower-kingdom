@@ -89,6 +89,8 @@ public class TKWallFix : MonoBehaviour
     void EnterWallPlacing(GameBootstrap g, string tag)
     {
         g.battle.elixirP = 100000f; // GoldCap (3600) caps it while running; tests fund explicitly
+        // a wall costs wood and iron as well as elixir now, so a test that funds the row funds all three
+        g.battle.FundMaterialsForTest();
         if (wallCardGo == null) wallCardGo = GameObject.Find("Build_wall");
         if (wallCardGo != null) wallCardGo.GetComponent<Button>().onClick.Invoke();
         Debug.Log("[WF]|" + tag + "|wallCard=" + (wallCardGo != null) + " placingKind=" + g.PlacingKind);

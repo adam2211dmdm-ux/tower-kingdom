@@ -2331,6 +2331,16 @@ public class BattleManager : MonoBehaviour
                   " w="+wood+" i="+iron+" left e="+Mathf.RoundToInt(team==0?elixirP:elixirC)+
                   " w="+this.wood[team]+" i="+this.iron[team]);
     }
+    // Proof only. A test that funds a build should not have to know which resources a building
+    // costs, and since 2026-12-30 a building costs wood and iron as well as elixir. This fills wood,
+    // iron and fish to their current ceilings and leaves elixir alone, because the tests set elixir
+    // deliberately and sometimes above its cap on purpose. Never called by gameplay.
+    public void FundMaterialsForTest()
+    {
+        wood[0]=WoodCap(0); wood[1]=WoodCap(1);
+        iron[0]=IronCap(0); iron[1]=IronCap(1);
+        fish[0]=FishCap(0); fish[1]=FishCap(1);
+    }
     public static int BuildCost(string kind){
         switch(kind){
             case "hospital": return 350;

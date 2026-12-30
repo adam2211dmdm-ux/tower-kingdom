@@ -80,6 +80,8 @@ public class TKWallDrag : MonoBehaviour
     GameObject wallCardGo; // cached: GameObject.Find cannot see it once the menu hides
     void EnterWallPlacing(GameBootstrap g, string tag)
     {
+        // a wall costs wood and iron as well as elixir now, so a test that funds the row funds all three
+        g.battle.FundMaterialsForTest();
         if (wallCardGo == null) wallCardGo = GameObject.Find("Build_wall");
         var btn = wallCardGo;
         if (btn != null) btn.GetComponent<Button>().onClick.Invoke();

@@ -4093,7 +4093,8 @@ public class TestDriver : MonoBehaviour
         // the todo: medics per hospital, beds per hospital, and crews spread across both sawmills.
         Entity hospA=null,hospB=null,sawA=null,sawB=null;
         try {
-            game.battle.elixirP=6000f; // enough for both pairs; nothing else about the wallet changes
+            game.battle.elixirP=6000f; game.battle.FundMaterialsForTest(); // a build costs wood and iron now
+            // enough for both pairs; nothing else about the wallet changes
             hospA=game.PlaceBuilding(0,"hospital",new Vector3(-22f,0,-22f));
             hospB=game.PlaceBuilding(0,"hospital",new Vector3(22f,0,-22f));
             sawA=game.PlaceBuilding(0,"sawmill",new Vector3(-32f,0,-32f));
@@ -6308,7 +6309,7 @@ public class TestDriver : MonoBehaviour
         yield return new WaitForSeconds(0.6f);
         // train each soldier type from its building panel (War Legends style)
         for (int i=0;i<3;i++){
-            game.battle.elixirP = 5000f;
+            game.battle.elixirP = 5000f; game.battle.FundMaterialsForTest();
             var def = UnitDef.DefsFor(game.playerCiv)[i];
             var bld = game.battle.FindBuilding(0, def.buildingKind);
             if(bld==null){ bld=game.PlaceBuilding(0,def.buildingKind,new Vector3(-14f+i*14f,0,-27f)); if(bld!=null) bld.constructT=0f; }
@@ -6424,7 +6425,7 @@ Capture("05-battle-mid");
             yield return new WaitForSeconds(0.3f);
         }
         // dragon building + dragon (Adam's touch) and chest presence
-        game.battle.elixirP=5000f; game.battle.mana[0]=50f; game.battle.crystalHearts[0]=0;
+        game.battle.elixirP=5000f; game.battle.FundMaterialsForTest(); game.battle.mana[0]=50f; game.battle.crystalHearts[0]=0;
         var roost=game.PlaceBuilding(0,"dragonroost",new Vector3(-6f,0,-18f));
         if(roost!=null){ roost.constructT=0f; roost.buildingLevel=2; }
         game.SelectBuilding(roost);
@@ -6527,7 +6528,7 @@ Capture("05-battle-mid");
         var ww=game.PlaceBuilding(0,"waterworks",new Vector3(8f,0,-9f));
         if(ww!=null) ww.constructT=0f;
         Check("waterworks near river only", ww!=null && !game.CanBuildAt(0,"waterworks",new Vector3(8f,0,-20f)));
-        game.battle.elixirP=5000f;
+        game.battle.elixirP=5000f; game.battle.FundMaterialsForTest();
         if(game.battle.FindBuilding(0,"knighthall")==null){ var nk=game.PlaceBuilding(0,"knighthall",new Vector3(-10f,0,-40f)); if(nk!=null) nk.constructT=0f; }
         foreach(var fx in new[]{-16f,16f}){ var fm=game.PlaceBuilding(0,"farm",new Vector3(fx,0,-44f)); if(fm!=null) fm.constructT=0f; }
         var cavDef=UnitDef.DefsFor(game.playerCiv)[3];
@@ -7157,7 +7158,7 @@ Capture("05-battle-mid");
             Capture("05e2-training-knights"); }
         var tclose=GameObject.Find("TrainingClose");
         if(tclose!=null) tclose.GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
-        game.battle.elixirP=5000f; game.battle.iron[0]=100;
+        game.battle.elixirP=5000f; game.battle.FundMaterialsForTest(); game.battle.iron[0]=100;
         { var fb1=game.battle.FindBuilding(0,"forge");
           if(fb1==null) fb1=game.PlaceBuilding(0,"forge",new Vector3(18f,0,-30f));
           if(fb1!=null){ fb1.constructT=0f; fb1.pendingForge=false; }
