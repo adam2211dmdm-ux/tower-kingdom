@@ -296,6 +296,7 @@ public static class Models
             go.transform.localRotation = Quaternion.Euler(0,rotY,0);
         go.transform.localScale = Vector3.one*scale;
         TemporaryTextureBinding(go,name);
+        if(name.StartsWith("Characters/")) BindCharacterTextures(go,name);
         // the tree pack arrives with its own three-level LODGroup built from three files; a model
         // that already carries one is not given a second
         if(go.GetComponent<LODGroup>()==null) AttachLods(go,name);
@@ -447,6 +448,79 @@ public static class Models
     // tonight. It is NOT a rule: when the export is fixed every material arrives with its own
     // texture and this function finds nothing to do and says so.
     static readonly Dictionary<string,Material> tmpTexMats=new Dictionary<string,Material>();
+    // ===== character bodies (Kesho via main, 2026-12-30 17:00 EET: "every model that spawns in
+    // battle must carry a real texture") =====
+    // Why the Mixamo bodies arrived flat, and it is two separate faults in TemporaryTextureBinding:
+    //   1. it collects MeshRenderer only, and every Mixamo body is a SkinnedMeshRenderer, so the
+    //      pass returned 0 before it looked at anything;
+    //   2. it searches Models/<folder> for textures, and the characters live under Characters/,
+    //      so even a body it did reach would have found an empty set.
+    // Neither is a missing asset. The sheets for five of these bodies are already in the tree
+    // (Characters/Textures): Guard_02, Knight, Nightshade, Paladin, Erika_Archer_Clothes,
+    // Peasant_Man, Demon and Heraklios. Only Pete_raw (Ch17_body) and Brute_raw (blinn7) have no
+    // sheet anywhere in the project, and those two are named in the log rather than painted with
+    // someone else's map - a wrong texture reads worse than a flat one.
+    static Dictionary<string,Material> charTexMats=new Dictionary<string,Material>();
+    static Texture2D[] charTexSet;
+    static Texture2D[] CharacterTextures(){
+        if(charTexSet!=null) return charTexSet;
+        var list=new List<Texture2D>();
+        var a=Resources.LoadAll<Texture2D>("Characters/Textures");
+        if(a!=null) list.AddRange(a);
+        charTexSet=list.ToArray();
+        return charTexSet;
+    }
+    static bool IsSecondaryMap(string n){
+        n=n.ToLowerInvariant();
+        return n.Contains("normal")||n.Contains("_nm")||n.Contains("specular")||n.Contains("_spec")
+            || n.Contains("glow")||n.Contains("mask")||n.Contains("rough")||n.Contains("metal");
+    }
+    static Texture2D CharacterTextureFor(string matName){
+        var set=CharacterTextures();
+        if(set.Length==0) return null;
+        string m=NormName(matName);
+        // the sheet is named after the body, not after the material: Guard_02's material is
+        // "Guard_02" but the file is Guard_02__diffuse.jpg, so the match is on the leading token
+        string token=m;
+        int us=m.IndexOf('_');
+        if(us>2) token=m.Substring(0,us);
+        if(token.Length<3) return null;
+        foreach(var t in set){
+            if(t==null||IsSecondaryMap(t.name)) continue;
+            string tn=NormName(t.name);
+            if(tn.StartsWith(token)||tn.Contains(token)) return t;
+        }
+        return null;
+    }
+    public static int BindCharacterTextures(GameObject go,string modelName){
+        if(go==null) return 0;
+        var rends=go.GetComponentsInChildren<Renderer>(true);
+        if(rends.Length==0) return 0;
+        int bound=0; var missing=new List<string>();
+        foreach(var r in rends){
+            if(r==null) continue;
+            var mats=r.sharedMaterials; bool ch=false;
+            for(int i=0;i<mats.Length;i++){
+                var m=mats[i]; if(m==null||m.mainTexture!=null) continue;
+                var tex=CharacterTextureFor(m.name);
+                if(tex==null){ if(!missing.Contains(m.name)) missing.Add(m.name); continue; }
+                string key=m.name+"|"+tex.name;
+                Material nm;
+                if(!charTexMats.TryGetValue(key,out nm)||nm==null){
+                    nm=new Material(m);
+                    nm.mainTexture=tex;
+                    nm.mainTextureScale=new Vector2(1f,1f);
+                    charTexMats[key]=nm;
+                }
+                mats[i]=nm; ch=true; bound++;
+            }
+            if(ch) r.sharedMaterials=mats;
+        }
+        Debug.Log("[TKTEXC] "+modelName+": bound="+bound+
+                  (missing.Count==0?" every material textured":
+                   " NO SHEET IN THE TREE for: "+string.Join(", ",missing.ToArray())));
+        return bound;
+    }
     public static int TemporaryTextureBinding(GameObject go,string modelName)
     {
         if(go==null||string.IsNullOrEmpty(modelName)) return 0;
