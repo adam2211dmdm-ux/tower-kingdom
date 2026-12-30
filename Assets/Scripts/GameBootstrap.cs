@@ -4308,14 +4308,14 @@ public class GameBootstrap : MonoBehaviour
         return c==0||c==1;
     }
     void RefreshFactionLock(){
-        // The link is ALWAYS shown (main, 2026-12-30 16:23 EET: the Arabic menu was missing
-        // "غير الفصيل" and an Arabic player could not reach the faction screen). It was hidden
-        // whenever CivLocked() was true, which is every run after the first faction choice - so the
-        // link existed only on a fresh install. A "Change faction" link that disappears the first
-        // time you use it cannot be used. If locking is deliberate design it needs a different
-        // affordance, not a vanishing row.
-        bool locked=false;
-        if(changeFactionRt!=null) changeFactionRt.gameObject.SetActive(true);
+        // The link hides once a faction is chosen, and that is the design, not a bug (main,
+        // 2026-12-30 16:26 EET): the faction screen itself says «اختيار الفصيل نهائي ومش هيتغير
+        // بعد كده» - the choice is final. What looked like a missing Arabic string was two captures
+        // taken from different save states, the Arabic pass having already chosen. Whether the link
+        // stays as a read-only route or disappears is Kesho's call; until he answers it behaves as
+        // it did before.
+        bool locked=CivLocked();
+        if(changeFactionRt!=null) changeFactionRt.gameObject.SetActive(!locked);
         // v3.9 Muse: the column reorders with the control, in the one place that already decides
         // whether it is shown, so the two states cannot disagree.
         //   showing : arena 630-670, control 670-728, mode 728-768, Green kingdom 768-798
