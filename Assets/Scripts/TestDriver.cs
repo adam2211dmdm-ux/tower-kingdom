@@ -3770,6 +3770,7 @@ public class TestDriver : MonoBehaviour
             float daScale=GameBootstrap.BuildingScale("archery",1);
             float daYaw=Models.ModelYawOffset("archery",daDark);   // same convention as the light range: no offset
             var daGo=Models.Spawn(daDark,game.battle.world,daAt,daYaw,daScale);
+            if(daGo!=null) daScale=game.ApplyBridgeForTest(daGo,"archery",1,daScale);
             if(daGo==null) CheckAbsent("dark archery v4 install","the model did not load: "+daDark);
             else {
                 yield return new WaitForSeconds(0.5f);
@@ -3897,6 +3898,7 @@ public class TestDriver : MonoBehaviour
             float kdScale=GameBootstrap.BuildingScale("knighthall",1);
             Vector3 kdAt=ClearFxSpot("knighthall dark v3");
             var kdGo=Models.Spawn(kdName,game.battle.world,kdAt,Models.ModelYawOffset("knighthall",kdName),kdScale);
+            if(kdGo!=null) kdScale=game.ApplyBridgeForTest(kdGo,"knighthall",1,kdScale);
             if(kdGo==null) CheckAbsent("knighthall dark v3 install","the model did not load: "+kdName);
             else {
                 yield return new WaitForSeconds(0.4f);
@@ -3945,6 +3947,7 @@ public class TestDriver : MonoBehaviour
             float klScale=GameBootstrap.BuildingScale("knighthall",0);
             Vector3 klAt=ClearFxSpot("knighthall light v5");
             var klGo=Models.Spawn(klName,game.battle.world,klAt,Models.ModelYawOffset("knighthall",klName),klScale);
+            if(klGo!=null) klScale=game.ApplyBridgeForTest(klGo,"knighthall",0,klScale);
             if(klGo==null) CheckAbsent("knighthall light v5 frame","the model did not load: "+klName);
             else {
                 yield return new WaitForSeconds(0.4f);
@@ -3978,6 +3981,7 @@ public class TestDriver : MonoBehaviour
             float drScale=GameBootstrap.BuildingScale("dragonroost",0);
             Vector3 drAt=ClearFxSpot("creature building");
             var drGo=Models.Spawn(drName,game.battle.world,drAt,Models.ModelYawOffset("dragonroost",drName),drScale);
+            if(drGo!=null) drScale=game.ApplyBridgeForTest(drGo,"dragonroost",0,drScale);
             if(drGo==null) CheckAbsent("creature building measured","the model did not load: "+drName);
             else {
                 yield return new WaitForSeconds(0.4f);

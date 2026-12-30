@@ -253,12 +253,22 @@ public class BuildingIdle : MonoBehaviour
         if (e == null || e.model == null) return;
         // wall, gate and tower are excluded: soldiers stand on them, and a moving wall reads as
         // the ground shifting under the men.
-        if (e.kind == "wall" || e.kind == "princess" || e.isGate) return;
+        if (e.kind == "wall" || e.kind == "princess" || e.isGate)
+        {
+            if (idleAttachLogged.Add(e.kind + "|optout"))
+                Debug.Log("[TKIDLE] " + e.kind + " opts out of the idle driver (wall, tower or gate)");
+            return;
+        }
         if (e.model.GetComponentInChildren<BuildingIdle>(true) != null) return;
         var go = new GameObject("BuildingIdle");
         go.transform.SetParent(e.model.transform, false);
         var bi = go.AddComponent<BuildingIdle>();
         bi.Build(e);
+        // One line per kind saying the driver was built at all. The archery range reports "has no
+        // driver" in every run and nothing so far says whether Attach was never called for it or
+        // was called and kept nothing, so this splits the two (2026-12-30 23:33 EET).
+        if (idleAttachLogged.Add(e.kind + "|built"))
+            Debug.Log("[TKIDLE] " + e.kind + " driver built with " + (bi.parts == null ? 0 : bi.parts.Length) + " part(s)");
         if (bi.parts == null || bi.parts.Length == 0)
         {
             // A building that carries Anim_ parts and gets no driver stands dead, and until now it
@@ -277,6 +287,8 @@ public class BuildingIdle : MonoBehaviour
         }
     }
 
+    static readonly System.Collections.Generic.HashSet<string> idleAttachLogged =
+        new System.Collections.Generic.HashSet<string>();
     // ---- motion table ----
     // The spec (IDLE-LOOP-SPEC-20261229) types every part as Anim_<Type>_<Part>. The type is
     // read first and wins over the legacy suffix table, so Anim_Rise_Sparks and

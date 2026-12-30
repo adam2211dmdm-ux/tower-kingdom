@@ -8073,6 +8073,30 @@ public class GameBootstrap : MonoBehaviour
     // (main, 2026-12-30 23:02 EET: prove the ghost colour against the new archery size).
     public GameObject GhostForTest{ get{ return ghost; } }
     public void BeginPlacingForTest(string kind){ StartPlacing(kind); }
+    // The measured bridge, exposed so a proof that spawns a model by hand gets the size the game
+    // would give it. AddStructure re-scales a model whose own height is more than 15% away from the
+    // raw constant; a proof that skips that step is measuring the file, not the game, and tonight it
+    // reported the dark archery at 800 m tall because the pack imports at 100x and only the bridge
+    // brings it back (2026-12-30 23:34 EET).
+    public float ApplyBridgeForTest(GameObject model,string kind,int civ,float spawnScale)
+    {
+        if(model==null) return spawnScale;
+        float raw=MeasuredRawHeight(model,spawnScale);
+        float target=BuildingTargetHeight(kind);
+        float constant=BuildingRawHeight(kind,civ);
+        if(raw>0.001f&&target>0.001f&&constant>0.001f){
+            float measuredScale=target/raw;
+            float ratio=measuredScale/Mathf.Max(0.0001f,spawnScale);
+            if(ratio>1.15f||ratio<0.87f){
+                model.transform.localScale=Vector3.one*measuredScale;
+                Debug.Log("[TKBRIDGE] "+kind+" civ="+civ+" spawn="+spawnScale.ToString("F4")+
+                          " measured="+raw.ToString("F3")+" -> "+measuredScale.ToString("F4"));
+                return measuredScale;
+            }
+        }
+        Debug.Log("[TKBRIDGE] "+kind+" civ="+civ+" spawn="+spawnScale.ToString("F4")+" kept (raw="+raw.ToString("F3")+")");
+        return spawnScale;
+    }
     public void CancelPlacingForTest()
     {
         if(ghost!=null){ Destroy(ghost); ghost=null; }
