@@ -67,7 +67,11 @@ public static class MixamoControllers
     //   [TKHORSE] ... player=False clips idle=NONE move=NONE
     // It gets the same treatment as the characters - one controller with a state per clip, the
     // state named after the clip - so the horse can be driven by an Animator instead.
-    const string HorseModel = "Assets/Resources/Models/hr_v1/arabian-horse-30k_LOD0.fbx";
+    // v2 (Echo, 2026-12-30): the horse moved to hr_v2/light and hr_v2/dark. The light file builds the
+    // controller; the dark file carries the same take names, so one controller drives both. The old
+    // path pointed at a file that no longer exists, the controller was never built, and the horse in
+    // the 13:27 run logged "driver=none clips idle=NONE move=NONE" - it stood still all run.
+    const string HorseModel = "Assets/Resources/Models/hr_v2/light/arabian-horse-light_LOD0.fbx";
     const string HorseCtrl = "Assets/Resources/Controllers/mx_horse.controller";
 
     static void CreateHorse()

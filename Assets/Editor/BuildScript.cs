@@ -81,7 +81,12 @@ public static class BuildScript
     // Models that ship recorded animation of their own and are not character files.
     // the dark beast (2026-12-29, Kesho approved): Warrok ships six takes in one file on a
     // mixamorig skeleton, so it imports with animation on like the horse
-    static readonly string[] AnimatedModels = { "arabian-horse-30k_LOD0", "Warrok_dark_beast" };
+    // v2 horse names (Echo, 2026-12-30). Without these the pack imports with animation OFF and the
+    // clips never reach the build - the same failure the v1 name was added to fix.
+    static readonly string[] AnimatedModels = { "arabian-horse-30k_LOD0",
+        "arabian-horse-light_LOD0", "arabian-horse-light_LOD1", "arabian-horse-light_LOD2",
+        "arabian-horse-dark_LOD0", "arabian-horse-dark_LOD1", "arabian-horse-dark_LOD2",
+        "Warrok_dark_beast" };
 
     static void ConfigureImporters()
     {
