@@ -429,6 +429,8 @@ public class GameBootstrap : MonoBehaviour
         if(battle!=null) battle.playerCiv = playerCiv;
         // UI FIRST: menu must appear even if arena building fails on device
         Safe("ui", BuildUi);
+        // an upgrade that finished while the app was closed lands before the first screen draws
+        Safe("upg", ()=>ResolveUpgrade());
         Safe("refresh", RefreshCivUi);
         Safe("show", ()=>ShowScreen("login"));
         Safe("arena", ()=>BuildArena(null));
@@ -2784,6 +2786,9 @@ public class GameBootstrap : MonoBehaviour
             // it is ignored. It is a band, not a fudge - the shipped buildings are sized the way
             // Kesho approved them, and a measurement disagreeing by a hand's width is not a
             // reason to move a building he has already signed off.
+            // The log line names which of the three decided the size, so a Muse model that lands
+            // at the wrong size can be read off the run instead of argued about (main, 20:18 EET):
+            // decided=constant-band, decided=constant-nobounds, decided=measured-bridge.
             if(model!=null && kind!="king" && kind!="centralcastle"){
                 float raw=MeasuredRawHeight(model,modelScale);
                 float target=BuildingTargetHeight(kind);
@@ -2796,15 +2801,15 @@ public class GameBootstrap : MonoBehaviour
                         sizeFix=ratio;
                         Debug.Log("[TKSCALE] kind="+kind+" civ="+bciv+" constant="+constant.ToString("F3")+
                                   " measured="+raw.ToString("F3")+" scale "+modelScale.ToString("F3")+" -> "+
-                                  measuredScale.ToString("F3")+" rect x"+ratio.ToString("F3")+" (measured wins)");
+                                  measuredScale.ToString("F3")+" decided=measured-bridge rect=bridge x"+ratio.ToString("F3"));
                     } else {
                         Debug.Log("[TKSCALE] kind="+kind+" civ="+bciv+" constant="+constant.ToString("F3")+
-                                  " measured="+raw.ToString("F3")+" scale kept="+modelScale.ToString("F3")+" (constant wins)");
+                                  " measured="+raw.ToString("F3")+" scale kept="+modelScale.ToString("F3")+" decided=constant-band rect=unchanged");
                     }
                 } else {
                     // bounds unreadable: the constant decides exactly as it always has
                     Debug.Log("[TKSCALE] kind="+kind+" civ="+bciv+" constant="+constant.ToString("F3")+
-                              " measured=0 scale kept="+modelScale.ToString("F3")+" (no bounds, constant wins)");
+                              " measured=0 scale kept="+modelScale.ToString("F3")+" decided=constant-nobounds rect=unchanged");
                 }
             }
             // Kesho, 2026-12-29: the cookhouse drew the forge's prefab. Nothing in the mapping
@@ -3190,12 +3195,150 @@ public class GameBootstrap : MonoBehaviour
         AudioManager.PlayId("ui_purchase");
         return true;
     }
+    // ---------- upgrade timers (Kesho via main, 2026-12-30 20:13 EET) ----------
+    // One upgrade at a time across the whole roster, and it runs on REAL time: a completion
+    // timestamp is stored, never a counter that only advances while the app is open. A counter
+    // would eat the player's progress every time he closed the app; a timestamp finishes the
+    // upgrade while the phone is in his pocket.
+    public const int UpgradeWaitTo2=600;    // 10 minutes
+    public const int UpgradeWaitTo3=2700;   // 45 minutes
+    public const int UpgradeWaitTo4=10800;  // 3 hours
+    public const int UpgradeWaitTo5=28800;  // 8 hours
+    public static int UpgradeWait(int lvl)
+    {
+        return lvl==1?UpgradeWaitTo2:lvl==2?UpgradeWaitTo3:lvl==3?UpgradeWaitTo4:lvl==4?UpgradeWaitTo5:0;
+    }
+    // One key, one write. Four separate keys could be half-written by a kill between them and
+    // leave a job with a kind and no deadline; one string cannot.
+    const string UpgKey="upg_job";
+    string upgKind; int upgCiv=-1; int upgTo; long upgStart, upgEnd;
+    bool upgLoaded, upgResolving;
+    static long NowEpoch()
+    {
+        return (long)(System.DateTime.UtcNow-new System.DateTime(1970,1,1,0,0,0,System.DateTimeKind.Utc)).TotalSeconds;
+    }
+    // the name a refusal and a notice can print for any kind, the king included - UnitDef.Get
+    // falls back to All[0] for a kind it does not hold, which would call the king a swordsman
+    string UpgName(string kind){ return kind=="king"?Loc.T("unit.king.name"):UnitDef.Get(kind).Name; }
+    void LoadUpgradeJob()
+    {
+        if(upgLoaded) return;
+        upgLoaded=true;
+        string s=PlayerPrefs.GetString(UpgKey,"");
+        if(string.IsNullOrEmpty(s)) return;
+        var p=s.Split('|');
+        if(p.Length<5){ ClearUpgradeJob(); SaveUpgradeJob(); return; }
+        upgKind=p[0];
+        int.TryParse(p[1],out upgCiv);
+        int.TryParse(p[2],out upgTo);
+        long.TryParse(p[3],out upgEnd);
+        long.TryParse(p[4],out upgStart);
+        if(string.IsNullOrEmpty(upgKind)||upgTo<2||upgEnd<=0){ ClearUpgradeJob(); SaveUpgradeJob(); }
+    }
+    void SaveUpgradeJob()
+    {
+        PlayerPrefs.SetString(UpgKey,string.IsNullOrEmpty(upgKind)?""
+            :upgKind+"|"+upgCiv+"|"+upgTo+"|"+upgEnd+"|"+upgStart);
+        PlayerPrefs.Save();
+    }
+    void ClearUpgradeJob(){ upgKind=null; upgCiv=-1; upgTo=0; upgStart=0; upgEnd=0; }
+    void StartUpgradeJob(string kind,int to)
+    {
+        upgLoaded=true;
+        upgKind=kind; upgCiv=playerCiv; upgTo=to;
+        upgStart=NowEpoch();
+        upgEnd=upgStart+UpgradeWait(to-1);
+        SaveUpgradeJob();
+        Debug.Log("[TKUPG] start kind="+kind+" civ="+upgCiv+" to="+to+" wait="+UpgradeWait(to-1)+"s end="+upgEnd);
+    }
+    // true when something is still waiting, and which unit it is. The refusal in TryUpgrade and
+    // every label on screen read this one function, so they cannot disagree.
+    public bool UpgradeBusy(out string kind)
+    {
+        LoadUpgradeJob();
+        kind=upgKind;
+        return !string.IsNullOrEmpty(upgKind) && NowEpoch()<upgEnd;
+    }
+    public static string TimeLeftText(long endEpoch)
+    {
+        long s=Mathf.Max(0L,endEpoch-NowEpoch());
+        return Loc.TimeLeft((int)(s/86400L),(int)((s%86400L)/3600L),(int)((s%3600L)/60L),(int)(s%60L));
+    }
+    // Applies a finished upgrade. Called at launch and on every screen change, so an upgrade that
+    // finished while the app was closed lands before the player sees anything.
+    public bool ResolveUpgrade()
+    {
+        LoadUpgradeJob();
+        if(string.IsNullOrEmpty(upgKind)||upgResolving) return false;
+        long now=NowEpoch();
+        if(upgStart>0&&now<upgStart){
+            // the device clock moved backwards. Re-anchor rather than finish instantly or wait
+            // forever: the wait he still owed is the wait he gets.
+            long span=Mathf.Max(1L,upgEnd-upgStart);
+            upgStart=now; upgEnd=now+span; SaveUpgradeJob(); return false;
+        }
+        if(now<upgEnd) return false;
+        upgResolving=true;
+        string doneKind=upgKind; int doneCiv=upgCiv, doneTo=upgTo;
+        int before=LevelOfKind(doneCiv,doneKind);
+        if(doneTo>before) PlayerPrefs.SetInt("lvl_"+doneCiv+"_"+doneKind,doneTo);
+        PlayerPrefs.Save();
+        ClearUpgradeJob(); SaveUpgradeJob();
+        Debug.Log("[TKUPG] landed kind="+doneKind+" civ="+doneCiv+" level "+before+"->"+doneTo+" at="+now);
+        AudioManager.PlayId("ui_upgrade");
+        upgResolving=false;
+        if(doneCiv==playerCiv){
+            ShowBanner(Loc.T("civ.upg_done",UpgName(doneKind),Loc.T("civ.level",doneTo)));
+            // the popup is what makes the CHANGE visible - old value, green arrow, new value
+            // counting up (Kesho, 2026-12-29). It moves here from the start of the upgrade
+            // because the level now lands at the end, not the moment the coins are taken. It
+            // only opens on a menu screen: a resolution during launch must not throw a popup
+            // over the login screen.
+            if(doneKind!="king" && (currentScreen=="cards"||currentScreen=="shop"||currentScreen=="home"))
+                ShowUnitUpgrade(UnitDef.Get(doneKind),before);
+        }
+        // the cards may not exist yet when this runs from launch, and a refresh before BuildUi
+        // has built them would walk a null array
+        if(cardRoots!=null) RefreshCivUi();
+        return true;
+    }
+    // The countdown label, and the moment it lands. Cheap: it writes two strings and refreshes
+    // nothing until the upgrade is actually due.
+    float upgTickNext;
+    void TickUpgrade()
+    {
+        if(Time.unscaledTime<upgTickNext) return;
+        upgTickNext=Time.unscaledTime+0.25f;
+        LoadUpgradeJob();
+        if(string.IsNullOrEmpty(upgKind)) return;
+        if(NowEpoch()>=upgEnd){ ResolveUpgrade(); if(currentScreen=="shop") RefreshShop(false); return; }
+        string left=TimeLeftText(upgEnd);
+        if(upgCiv==playerCiv){
+            var defs=UnitDef.DefsFor(playerCiv);
+            for(int i=0;i<defs.Length&&cardUpgradeWord!=null&&i<cardUpgradeWord.Length;i++)
+                if(defs[i].kind==upgKind&&cardUpgradeWord[i]!=null) UiFactory.SetText(cardUpgradeWord[i],left);
+            if(upgKind=="king"&&kingUpgradeWord!=null) UiFactory.SetText(kingUpgradeWord,left);
+        }
+        if(currentScreen=="shop"&&shopStatusText!=null)
+            UiFactory.SetText(shopStatusText,Loc.T("civ.upg_running",UpgName(upgKind),left));
+    }
     public bool TryUpgrade(string kind)
     {
         // Instinct 1897xx (Kesho): buildings have no out-of-match upgrade at all - a building's
         // detail lives in the match. Only units and the king level up here, and the king pays
         // gold only, no pieces.
         if(!IsUpgradableKind(kind)) return false;
+        // a finished upgrade must land before a new one is refused as already running
+        ResolveUpgrade();
+        // Kesho via main, 2026-12-30 20:13 EET: one upgrade at a time across the whole roster.
+        // The refusal names the unit that holds the slot, and no coins are taken.
+        string busyKind;
+        if(UpgradeBusy(out busyKind)){
+            ShowBanner(Loc.T("civ.upg_busy",UpgName(busyKind)));
+            AudioManager.PlayId("ui_error");
+            RefreshCivUi();
+            return false;
+        }
         int lvl=LevelOfKind(playerCiv,kind);
         if(lvl>=5) return false;
         int cost=UpgradeCost(lvl);
@@ -3219,18 +3362,18 @@ public class GameBootstrap : MonoBehaviour
             RefreshCivUi();
             return false;
         }
+        // Kesho via main, 2026-12-30 20:13 EET: the upgrade now takes real time. The coins and
+        // the pieces leave the wallet HERE, at the start - a player who cannot afford it is
+        // refused above, and nothing is taken from a player who can. The level does NOT change
+        // now: it lands when the clock runs out, and the unit stays usable in battle meanwhile.
         coins-=cost;
         if(need>0) AddPieces(playerCiv,kind,-need);
-        PlayerPrefs.SetInt("lvl_"+playerCiv+"_"+kind,lvl+1);
         PlayerPrefs.SetInt("coins",coins);
         PlayerPrefs.SetInt("gems",gems);
-        PlayerPrefs.Save();
+        StartUpgradeJob(kind,lvl+1);
         AudioManager.PlayId("ui_upgrade");
         AudioManager.PlayId("bld_upgrade_start");
         RefreshCivUi();
-        // the card already shows the new level and numbers; the popup is what makes the CHANGE
-        // visible - old value, green arrow, new value counting up (Kesho, 2026-12-29)
-        ShowUnitUpgrade(UnitDef.Get(kind), lvl);
         return true;
     }
     // Realistic procedural terrain texture: layered value-noise grass with
@@ -4526,6 +4669,11 @@ public class GameBootstrap : MonoBehaviour
         // Instinct 189387: fill every roster card (five), not the first
         // three; rename from the civ's own def so the card object never
         // keeps the other civ's kind after a civ pick.
+        // Kesho via main, 2026-12-30 20:13 EET: one upgrade at a time, whole roster. The card
+        // that owns the running job shows the countdown in its own button; every other card
+        // shows its price behind a dead button, and a tap is refused by name.
+        string busyKind; bool busy=UpgradeBusy(out busyKind);
+        bool busyHere=busy&&upgCiv==playerCiv;
         for(int i=0;i<defs.Length && i<cardRoots.Length;i++){
             var def=defs[i];
             if(cardRoots[i]!=null) cardRoots[i].gameObject.name="Card_"+def.kind;
@@ -4550,19 +4698,22 @@ public class GameBootstrap : MonoBehaviour
             if(cardStrong[i]!=null) UiFactory.SetText(cardStrong[i],def.Strong);
             if(cardWeak[i]!=null) UiFactory.SetText(cardWeak[i],def.Weak);
             if(cardLevels[i]!=null) UiFactory.SetText(cardLevels[i],Loc.T("civ.level",lvl));
+            bool thisBusy=busyHere&&upgKind==def.kind;
             if(cardUpgradeWord[i]!=null) UiFactory.SetText(cardUpgradeWord[i],
-                lvl>=5 ? Loc.T("civ.max_level") : Loc.T("ui.upgrade"));
+                lvl>=5 ? Loc.T("civ.max_level")
+                : thisBusy ? TimeLeftText(upgEnd)
+                : Loc.T("ui.upgrade"));
             if(cardUpgrades[i]!=null) UiFactory.SetText(cardUpgrades[i],
-                lvl>=5 ? "" : UpgradeCost(lvl).ToString());
-            if(cardUpgradeCoin[i]!=null) cardUpgradeCoin[i].SetActive(lvl<5);
-            if(cardPiecePills[i]!=null) cardPiecePills[i].SetActive(lvl<5);
+                (lvl>=5||busy) ? "" : UpgradeCost(lvl).ToString());
+            if(cardUpgradeCoin[i]!=null) cardUpgradeCoin[i].SetActive(lvl<5&&!busy);
+            if(cardPiecePills[i]!=null) cardPiecePills[i].SetActive(lvl<5&&!busy);
             if(cardPieceCounts[i]!=null){
                 UiFactory.SetText(cardPieceCounts[i],PiecesOf(playerCiv,def.kind)+"/"+PiecesForLevel(lvl));
                 cardPieceCounts[i].color=Time.time<menuPiecesRedUntil?UiFactory.Red:C_Gold;
             }
             // Level is the only lock: with gold short the tap must still land, so the attempt
             // can turn the pill red (and a free knight card is usable with no gold at all).
-            if(cardUpgradeBtns[i]!=null) cardUpgradeBtns[i].interactable = lvl<5;
+            if(cardUpgradeBtns[i]!=null) cardUpgradeBtns[i].interactable = lvl<5 && !busy;
         }
         int klvl=LevelOfKind(playerCiv,"king");
         if(kingCardPreview!=null){
@@ -4580,13 +4731,17 @@ public class GameBootstrap : MonoBehaviour
         }
         if(kingStrong!=null) UiFactory.SetText(kingStrong,Loc.T("unit.king.strong"));
         if(kingWeak!=null) UiFactory.SetText(kingWeak,Loc.T("unit.king.weak"));
+        bool kingBusy=busyHere&&upgKind=="king";
         if(kingUpgradeWord!=null) UiFactory.SetText(kingUpgradeWord,
-            klvl>=5 ? Loc.T("civ.max_level") : Loc.T("cards.upgrade_king"));
+            klvl>=5 ? Loc.T("civ.max_level")
+            : kingBusy ? TimeLeftText(upgEnd)
+            : Loc.T("cards.upgrade_king"));
         if(kingUpgradeText!=null) UiFactory.SetText(kingUpgradeText,
-            klvl>=5 ? "" : UpgradeCost(klvl).ToString());
-        if(kingUpgradeCoin!=null) kingUpgradeCoin.SetActive(klvl<5);
-        // Same rule on the king card: max level is the only thing that disables him.
-        if(kingUpgradeBtn!=null) kingUpgradeBtn.interactable = klvl<5;
+            (klvl>=5||busy) ? "" : UpgradeCost(klvl).ToString());
+        if(kingUpgradeCoin!=null) kingUpgradeCoin.SetActive(klvl<5&&!busy);
+        // Same rule on the king card: max level is the only thing that disables him, and an
+        // upgrade already running anywhere on the roster disables every card.
+        if(kingUpgradeBtn!=null) kingUpgradeBtn.interactable = klvl<5 && !busy;
     }
 
     public void ShowUnitDetail(int idx)
@@ -4767,6 +4922,10 @@ public class GameBootstrap : MonoBehaviour
         if(shopBoxPrice!=null) UiFactory.SetText(shopBoxPrice,Loc.T("shop.box_price",BoxPrice,BoxPieces));
         foreach(var t in coinsTexts) if(t!=null) UiFactory.SetText(t,coins.ToString()); // the top bar must agree with the card
         if(clearStatus && shopStatusText!=null) UiFactory.SetText(shopStatusText,"");
+        // an upgrade running says so in the one line the shop already uses for refusals
+        string busyKind;
+        if(shopStatusText!=null && UpgradeBusy(out busyKind))
+            UiFactory.SetText(shopStatusText,Loc.T("civ.upg_running",UpgName(busyKind),TimeLeftText(upgEnd)));
     }
 
     // v3.9.13 (Instinct, 25 Dec): the meteor key's own picture. Drawn, not a word: Adam's rule is
@@ -6111,6 +6270,8 @@ public class GameBootstrap : MonoBehaviour
     public void ShowScreen(string name)
     {
         currentScreen=name;
+        // a finished upgrade lands the first time any screen opens (Kesho via main, 20:13 EET)
+        ResolveUpgrade();
         if(loginScreen!=null) loginScreen.SetActive(name=="login");
         if(loadingScreen!=null) loadingScreen.SetActive(name=="loading");
         if(civScreen!=null) civScreen.SetActive(name=="civ");
@@ -8862,6 +9023,7 @@ public class GameBootstrap : MonoBehaviour
         if(heroCd>0) heroCd-=Time.deltaTime;
         AdaptQuality();
         UpdateFpsCounter();
+        TickUpgrade();
         TKSettings.TickNotifications();
         if(currentScreen=="battle") RefreshBattalionCards(); // self-throttled; cards appear as battalions form
         if(currentScreen=="battle" && Time.frameCount%3==0){ // 189518/189775: cant-red expiry, every 3rd frame

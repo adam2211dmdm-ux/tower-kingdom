@@ -2283,6 +2283,11 @@ Add("bn.bldg_attacked","مبنى تحت الهجوم","A building is under attac
         Add("player.default","آدم","Adam");
         Add("civ.need_gold","محتاج {0} ذهب كمان","Need {0} more gold");
         Add("civ.need_pieces","محتاج {0} قطع {1} كمان","Need {0} more {1} pieces");
+        // Kesho via main, 2026-12-30 20:13 EET: the upgrade waits. No ':' or '!' - the table rule.
+        Add("civ.upg_running","{0} قيد التطوير، {1}","Upgrading {0}, {1}");
+        Add("civ.upg_busy","{0} قيد التطوير بالفعل","{0} is already upgrading");
+        Add("civ.upg_done","{0} وصل {1}","{0} reached {1}");
+        Add("unit.king.name","الملك","King");
         Add("set.on","مفعل","On");
         Add("set.off","مقفول","Off");
     }
