@@ -438,15 +438,20 @@ public class TestDriver : MonoBehaviour
     // Viewport coordinates, not pixels: a headless player has no trustworthy Screen size.
     void FrameCheck(string name, Entity e, string mode = "frame")
     {
+        FrameCheckGo(name, e != null ? e.model : null, mode);
+    }
+    // The same check for a model that has no entity behind it (the role sheet spawns raw bodies).
+    void FrameCheckGo(string name, GameObject subject, string mode = "frame")
+    {
         bool gate = mode != "info";
         var cam = game.Cam;
-        if (cam == null || e == null || e.model == null) {
+        if (cam == null || subject == null) {
             Debug.Log("[TKFRAME] " + name + " FAIL no model");
             if (gate) Check("capture " + name + " shows its subject (no model)", false);
             return;
         }
-        var rs = e.model.GetComponentsInChildren<Renderer>(true);
-        bool has = false; int n = 0; Bounds b = new Bounds(e.model.transform.position, Vector3.zero);
+        var rs = subject.GetComponentsInChildren<Renderer>(true);
+        bool has = false; int n = 0; Bounds b = new Bounds(subject.transform.position, Vector3.zero);
         for (int i = 0; i < rs.Length; i++) {
             if (rs[i] == null || !rs[i].enabled) continue;
             n++;
@@ -481,7 +486,7 @@ public class TestDriver : MonoBehaviour
             Vector3 v = cam.WorldToViewportPoint(rb.center);
             if (v.z > 0f && v.x > 0.36f && v.x < 0.64f && v.y > 0.36f && v.y < 0.64f) { inside = true; z = v.z; }
             if (!inside) continue;
-            if (z < ownerZ) { ownerZ = z; owner = rr.gameObject.name; mine = rr.transform.IsChildOf(e.model.transform); }
+            if (z < ownerZ) { ownerZ = z; owner = rr.gameObject.name; mine = rr.transform.IsChildOf(subject.transform); }
         }
         bool pass = front && mine;
         // Two gates, on purpose (main, 2026-12-30 10:51 EET): a framed close-up has to fill 5% of
@@ -6240,10 +6245,16 @@ Capture("05-battle-mid");
                 Debug.Log("[TKROLE] " + roleKind + " kingdom" + rciv + " model=" + rmodel
                     + " renderers=" + rrends.Length + (rrends.Length == 0 ? " EMPTY" : " ok"));
                 game.camOverride = true;
-                game.camOverridePos = new Vector3(rgx + 0.9f, rgy + 1.55f, rgz - 3.1f);
-                game.camOverrideLook = new Vector3(rgx, rgy + 0.95f, rgz);
+                // Framed like every other entity shot, and checked: the fixed offset camera stood
+                // inside whatever building happened to be beside the spot and 33-medic-dark came
+                // back as a brown surface with no model in it (main, 2026-12-30 10:54 EET: a check
+                // whose subject is not on screen has to say so).
+                Vector3 rlook;
+                game.camOverridePos = ClearCamSpot(new Vector3(rgx, rgy + 0.9f, rgz), Vector3.forward, 3.1f, 1.5f, out rlook, rgo.transform);
+                game.camOverrideLook = rlook;
                 yield return new WaitForSeconds(0.35f);
                 Capture("33-" + roleKind + "-" + (rciv == 0 ? "light" : "dark"));
+                FrameCheckGo("33-" + roleKind + "-" + (rciv == 0 ? "light" : "dark"), rgo);
                 game.camOverride = false;
                 Object.Destroy(rgo);
                 yield return new WaitForSeconds(0.15f);
