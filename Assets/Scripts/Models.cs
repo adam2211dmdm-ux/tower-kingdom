@@ -858,6 +858,7 @@ public static class Models
         // The two pairs that used to wear one model are split here; the dark bodies carry the
         // light roles' controllers (same clips, same states), see MixamoCtrlRole.
         if(kind=="spy") return team==1?"spy_dark":"spy";
+        if(kind=="medic") return team==1?"medic_dark":"medic";
         if(kind=="worker"||kind=="builder"||kind=="lumberjack"||kind=="miner"||kind=="hunter")
             return team==1?"worker_dark":"worker";
         return MixamoRole(kind);
@@ -868,6 +869,7 @@ public static class Models
     {
         if(role=="spy_dark") return "spy";
         if(role=="worker_dark") return "worker";
+        if(role=="medic_dark") return "medic";
         return role;
     }
     public static string MixamoCharacter(string role)
@@ -907,6 +909,9 @@ public static class Models
             // bones on the Peasant_Man skeleton, its own tabard material at #2E3880, no animation
             // baked - the shared clip set drives it. Chad stays in the tree as the dark fallback.
             case "medic":       return "Characters/doctor/doctor_light_LOD0";
+            // the dark doctor (Echo, approved via main 2026-12-30 08:43 EET): its own body on a
+            // 65-bone Maynard rig, red tabard and cuffs named Mat_Team_* so the tint leaves them
+            case "medic_dark":  return "Characters/doctor/doctor_dark_LOD0";
             case "beast":       return "Models/wb_v1/Warrok_dark_beast";   // dark creature, 2026-12-29
             default: return null;
         }
@@ -929,6 +934,9 @@ public static class Models
             case "spy_dark":    return 1.72f;   // Ninja, hooded and a head taller
             case "worker_dark": return 2.05f;   // Brute, the same body the dark knight wears
             case "medic":       return 1.80f;
+            // the two doctors are authored 2.04 m and 1.767 m; FitMixamo scales every body to this
+            // number, so both sides stand the same height in game (main, 2026-12-30 08:43 EET)
+            case "medic_dark":  return 1.80f;
             case "beast":       return 2.66f;   // measured on the pack in Idle; the soldier is 2.13 m
             default: return 1.80f;
         }
