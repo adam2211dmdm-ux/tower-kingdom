@@ -625,22 +625,35 @@ public class TestDriver : MonoBehaviour
                           " renderers=" + rs.Length + " withNoMainTexture=" + noTex + " first=" + firstBad +
                           " at " + e.Pos.x.ToString("F0") + "," + e.Pos.z.ToString("F0"));
             }
-            // the three bodies that matter, every renderer by name, with a known-good control
-            if (!bodyDumped && (e.kind == "magicarcher" || e.kind == "firemage" || e.kind == "swordsman")) {
+            // EVERY live unit, once per run (main, 2026-12-30 15:02 EET). The first version only
+            // printed for magicarcher, firemage and swordsman, and in run 52744569693 none of the
+            // three happened to be alive at a capture, so the line never appeared and the white
+            // bodies stayed unnamed. A check that only answers when the dice fall right is not a
+            // check. This prints whichever units are up, and says so when none are.
+            if (!bodyDumped) {
                 bodyDumped = true;
-                string line = "[TKBODY] kind=" + e.kind + " renderers=" + rs.Length + " noTexture=" + noTex;
-                for (int i = 0; i < rs.Length; i++) {
-                    var r = rs[i];
-                    if (r == null) { line += " | r" + i + " NULL"; continue; }
-                    var mm = r.sharedMaterial;
-                    var smr = r as SkinnedMeshRenderer;
-                    line += " | r" + i +
-                            " mesh=" + (smr != null && smr.sharedMesh != null ? smr.sharedMesh.name : r.gameObject.name) +
-                            " mat=" + (mm != null ? mm.name : "NULL") +
-                            " shader=" + (mm != null && mm.shader != null ? mm.shader.name : "NULL") +
-                            " mainTexture=" + (mm != null && mm.mainTexture != null ? mm.mainTexture.name : "NULL");
+                foreach (var u in game.battle.entities) {
+                    if (u == null || !u.isUnit || u.model == null) continue;
+                    var urs = u.model.GetComponentsInChildren<Renderer>(true);
+                    int uno = 0;
+                    for (int i = 0; i < urs.Length; i++) {
+                        var ur = urs[i];
+                        if (ur == null) continue;
+                        var um = ur.material != null ? ur.material : ur.sharedMaterial;
+                        if (um == null || um.mainTexture == null) uno++;
+                    }
+                    var r0 = urs.Length > 0 ? urs[0] : null;
+                    var m0 = r0 != null ? (r0.material != null ? r0.material : r0.sharedMaterial) : null;
+                    var s0 = r0 as SkinnedMeshRenderer;
+                    Debug.Log("[TKBODY] kind=" + u.kind + " model=" + Models.SourceOf(u.model) +
+                              " renderers=" + urs.Length + " noTexture=" + uno +
+                              " at " + u.Pos.x.ToString("F0") + "," + u.Pos.z.ToString("F0") +
+                              " | r0 mesh=" + (s0 != null && s0.sharedMesh != null ? s0.sharedMesh.name : (r0 != null ? r0.gameObject.name : "NONE")) +
+                              " mat=" + (m0 != null ? m0.name : "NULL") +
+                              " shader=" + (m0 != null && m0.shader != null ? m0.shader.name : "NULL") +
+                              " mainTexture=" + (m0 != null && m0.mainTexture != null ? m0.mainTexture.name : "NULL") +
+                              " colour=" + (m0 != null ? m0.color.ToString() : "-"));
                 }
-                Debug.Log(line);
             }
         }
         Debug.Log("[TKUNITMAT] " + where + " units=" + units + " suspect=" + suspect +
