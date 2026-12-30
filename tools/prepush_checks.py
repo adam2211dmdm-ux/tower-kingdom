@@ -252,6 +252,36 @@ def local_modifiers(path):
         out.append((i, 'static readonly on a declaration inside a method (CS0106 - compile error)'))
     return out
 
+def long_mathf(path):
+    """Mathf.Max/Min/Clamp/Abs called with a long literal.
+
+    Unity's Mathf has float and int overloads only, so `Mathf.Max(0L, x)` widens both arguments to
+    float and returns float, which cannot be assigned to a long (CS0266). compile_check.sh cannot
+    see it: it compiles against stripped assemblies and treats Unity API mismatches as ignorable.
+    Cost so far: one run (52833046807, the first build after tonight's upgrade-timer commits), and
+    it stopped the build before any proof ran.
+    """
+    out = []
+    src = strip(open(path, encoding='utf-8', errors='ignore').read())
+    for m in re.finditer(r'Mathf\s*\.\s*(?:Max|Min|Clamp|Abs)\s*\(', src):
+        seg = src[m.end():m.end() + 200]
+        depth = 1
+        args = ''
+        for ch in seg:
+            if ch == '(':
+                depth += 1
+            elif ch == ')':
+                depth -= 1
+                if depth == 0:
+                    break
+            args += ch
+        if re.search(r'\b\d+L\b', args):
+            out.append((src[:m.start()].count('\n') + 1,
+                        'Mathf.' + m.group(0).split('.')[1].split('(')[0].strip() +
+                        ' with a long literal: no long overload, use System.Math'))
+    return out
+
+
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else 'Assets/Scripts'
     bad = 0
@@ -273,6 +303,9 @@ def main():
                 print(f'{p}:{ln}: {msg}')
                 bad += 1
             for ln, msg in local_modifiers(p):
+                print(f'{p}:{ln}: {msg}')
+                bad += 1
+            for ln, msg in long_mathf(p):
                 print(f'{p}:{ln}: {msg}')
                 bad += 1
     # the real compiler, when this box has one: it is the only check that catches a scope or

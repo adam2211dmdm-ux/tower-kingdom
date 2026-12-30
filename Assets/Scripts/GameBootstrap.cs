@@ -3285,7 +3285,7 @@ public class GameBootstrap : MonoBehaviour
     }
     public static string TimeLeftText(long endEpoch)
     {
-        long s=Mathf.Max(0L,endEpoch-NowEpoch());
+        long s=System.Math.Max(0L,endEpoch-NowEpoch());   // Mathf has no long overload: the args widened to float and the result would not assign to long (CS0266, build run 52833046807)
         return Loc.TimeLeft((int)(s/86400L),(int)((s%86400L)/3600L),(int)((s%3600L)/60L),(int)(s%60L));
     }
     // Applies a finished upgrade. Called at launch and on every screen change, so an upgrade that
@@ -3298,7 +3298,7 @@ public class GameBootstrap : MonoBehaviour
         if(upgStart>0&&now<upgStart){
             // the device clock moved backwards. Re-anchor rather than finish instantly or wait
             // forever: the wait he still owed is the wait he gets.
-            long span=Mathf.Max(1L,upgEnd-upgStart);
+            long span=System.Math.Max(1L,upgEnd-upgStart);   // same reason: Mathf.Max is float/int only
             upgStart=now; upgEnd=now+span; SaveUpgradeJob(); return false;
         }
         if(now<upgEnd) return false;
