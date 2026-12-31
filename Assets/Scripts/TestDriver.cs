@@ -6217,7 +6217,14 @@ public class TestDriver : MonoBehaviour
                         CheckAbsentBlocked("unit impact " + ik, "the attacker or the target could not be spawned");
                         continue;
                     }
-                    game.SnapCamForTest(1.0f, spot.x, spot.z);
+                    // A gameplay camera on the pair, not the map camera: at zoom 1.0 the two
+                    // soldiers were a few pixels in the middle of a field and the effect was not in
+                    // the frame at all (main, 2026-12-31 07:31 EET: he wants the moment of impact,
+                    // from a normal play camera). ~9.6 m out, 3.2 m up, looking at the hit point -
+                    // the same three-quarter view the player fights in.
+                    game.camOverride = true;
+                    game.camOverridePos = new Vector3(spot.x + 7.5f, 3.2f, spot.z - 6.0f);
+                    game.camOverrideLook = new Vector3(spot.x + 0.65f, 1.0f, spot.z);
                     float t0 = Time.time;
                     bool seen = false;
                     while (Time.time - t0 < 3.5f)
@@ -6225,8 +6232,9 @@ public class TestDriver : MonoBehaviour
                         yield return null;
                         if (UnitImpactFx.Played > before) { seen = true; break; }
                     }
-                    yield return null;
+                    for (int f = 0; f < 3; f++) yield return null;   // three frames into the effect, near its peak
                     Capture("fx-impact-" + ik);
+                    game.camOverride = false;
                     Debug.Log("[TKIMPACT] proof " + ik + " played=" + seen + " total=" + UnitImpactFx.Played +
                               " at " + spot.x.ToString("F1") + "," + spot.z.ToString("F1"));
                     Check("unit impact " + ik + " plays when the unit hits", seen);
