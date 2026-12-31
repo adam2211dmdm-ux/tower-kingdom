@@ -1130,7 +1130,15 @@ public static class Models
             // (awning, banner, door, lantern, sign, carcass and joints, sausages, chimney smoke)
             // that BuildingIdle drives by name. The hanging meat still reads as onions - Muse is
             // redoing those parts, so this install does not wait for it.
-            case "meatstore": return "ms_v3/red/meatstore-v3-red_LOD0";
+            // meat store dark v2 (Muse, approved by Kesho, installed 2026-12-31 09:05 EET): the tall
+            // narrow store carried on four femur pillars, with the banner redrawn to the fishery-v3
+            // standard so every red banner reads at gameplay distance. 2.84 x 3.20 x 6.00 m in all
+            // three LODs, base on y=0, 17 objects (7 Static merged + 10 Anim_), 11 materials = 11
+            // textures, raw tris 18326 / 8519 / 4421. Dark side only; the light side keeps ms_v3.
+            case "meatstore":
+                if(team==1 && Resources.Load<GameObject>("Models/ms_v4/red/meatstore-dark_LOD0")!=null)
+                    return "ms_v4/red/meatstore-dark_LOD0";
+                return "ms_v3/red/meatstore-v3-red_LOD0";
             default: return "building_home_A_"+c;
         }
     }

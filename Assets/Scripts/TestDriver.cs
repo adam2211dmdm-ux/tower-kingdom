@@ -2279,6 +2279,52 @@ public class TestDriver : MonoBehaviour
                     Destroy(ego);
                 }
             }
+            // Meat store dark v2 (Muse, approved by Kesho, installed 2026-12-31 09:05 EET): spawned,
+            // measured and photographed like the three before it. The old ms_v3 model implied a
+            // different footprint, and the reservation follows the measured body.
+            {
+                var mgo = Models.Spawn("ms_v4/red/meatstore-dark_LOD0", null, new Vector3(-6f, 0f, -116f), 0f, 1f);
+                if (mgo == null) { Debug.Log("[TKMS2] dark meat store model did not load"); CheckAbsent("meat store dark v2 install", "Models.Spawn returned null"); }
+                else {
+                    yield return new WaitForSeconds(0.6f);
+                    var mr = mgo.GetComponentInChildren<Renderer>();
+                    Vector3 msz = mr != null ? mr.bounds.size : Vector3.zero;
+                    var mparts = new List<Transform>();
+                    foreach (var t in mgo.GetComponentsInChildren<Transform>(true))
+                        if (t != null && t.name.ToLowerInvariant().StartsWith("anim_")) {
+                            bool copy = false;
+                            for (var pt = t; pt != null && pt != mgo.transform; pt = pt.parent)
+                                if (pt.GetComponent<Models.LodChild>() != null) { copy = true; break; }
+                            if (!copy) mparts.Add(t);
+                        }
+                    var mq = new Quaternion[mparts.Count]; var mp = new Vector3[mparts.Count];
+                    var ms = new Vector3[mparts.Count];
+                    for (int i = 0; i < mparts.Count; i++) { mq[i] = mparts[i].localRotation; mp[i] = mparts[i].localPosition; ms[i] = mparts[i].localScale; }
+                    yield return new WaitForSeconds(1.4f);
+                    int mmoved = 0;
+                    for (int i = 0; i < mparts.Count; i++) {
+                        float dr = Quaternion.Angle(mq[i], mparts[i].localRotation);
+                        float dp = Vector3.Distance(mp[i], mparts[i].localPosition);
+                        float ds = Vector3.Distance(ms[i], mparts[i].localScale);
+                        if (dr > 0.5f || dp > 0.002f || ds > 0.0005f) mmoved++;
+                    }
+                    Debug.Log("[TKMS2] dark meat store model=" + mgo.name +
+                              " size=" + msz.x.ToString("F2") + "x" + msz.z.ToString("F2") + "x" + msz.y.ToString("F2") + "m" +
+                              " animParts=" + mparts.Count + " moved=" + mmoved);
+                    Check("meat store dark v2 measures 2.84x3.20x6.00 (" + msz.x.ToString("F2") + "x" + msz.z.ToString("F2") + "x" + msz.y.ToString("F2") + ")",
+                          Mathf.Abs(msz.x - 2.84f) <= 0.15f && Mathf.Abs(msz.z - 3.20f) <= 0.15f && Mathf.Abs(msz.y - 6.00f) <= 0.15f);
+                    Check("meat store dark v2 carries its 10 idle parts (" + mparts.Count + ")", mparts.Count == 10);
+                    Check("meat store dark v2 moves (" + mmoved + " of " + mparts.Count + ")", mmoved > 0);
+                    Vector3 mlook;
+                    game.camOverride = true;
+                    game.camOverridePos = ClearCamSpot(mgo.transform.position + Vector3.up * 2.6f, Vector3.forward, 20f, 7f, out mlook, mgo.transform);
+                    game.camOverrideLook = mlook;
+                    yield return new WaitForSeconds(0.5f);
+                    Capture("04h-meatstore-dark-gameplay");
+                    game.camOverride = false;
+                    Destroy(mgo);
+                }
+            }
             // Every building, one at a time, on empty ground (Kesho via main, 2026-12-31 07:26 EET):
             // the reservation change must not make anything unbuildable. 19 kinds, each placed and
             // measured, and the share of the land they take printed at the end. Then the opposite:
