@@ -3993,7 +3993,10 @@ public class TestDriver : MonoBehaviour
             // into the static merge) ships 14. Keyed on the dispatch so the day the new folder
             // lands the check follows it instead of passing on the old number
             // (main, 2026-12-31 03:26 EET).
-            int emExpect = (emDark!=null && emDark.StartsWith("em_v4/")) ? 14 : 23;
+            // v3 merges the cart and its four wheels into one part, folds both doors and the
+            // three emissive-only glows into the static merge, and renames the rest by type:
+            // 13 Static + 14 Anim = 27 objects (Muse, 2026-12-31 03:53 EET).
+            int emExpect = 14;
             Vector3 emAt=ClearFxSpot("dark elixir mine v2");
             var emEnt=game.PlaceBuilding(1,"elixirmine",emAt);
             if(emEnt==null) CheckAbsent("dark elixir mine v2 install","the building could not be placed");
@@ -4064,6 +4067,14 @@ public class TestDriver : MonoBehaviour
                           " moved="+emMoved+" materials textured="+etex+" flat="+eflat+(eflat>0?" ["+eflatNames.Trim()+"]":"")+
                           " perPart=["+emList.Trim()+"]");
                 if(emIdle!=null) Debug.Log("[TKEM2] driver="+emIdle.Describe());
+                // Muse named it Anim_Spin_ValveWheel while the spec says a valve is worked back and
+                // forth, never spun. The driver's own report is the evidence: Describe() prints
+                // <part>=<mode>/..., so this fails if the valve is ever driven as a spin
+                // (main, 2026-12-31 03:53 EET: do not accept a spinning valve).
+                string emDesc = emIdle!=null?emIdle.Describe():"";
+                Check("dark elixir mine valve wheel turns as a slew, not a spin ("+
+                      (emDesc.Contains("Anim_Spin_ValveWheel=slew")?"slew":"NOT slew")+")",
+                      emDesc.Contains("Anim_Spin_ValveWheel=slew"));
                 game.camOverride=false;
                 game.SnapCamForTest(0.9f,emEnt.Pos.x,emEnt.Pos.z);
                 yield return new WaitForSeconds(0.45f);
