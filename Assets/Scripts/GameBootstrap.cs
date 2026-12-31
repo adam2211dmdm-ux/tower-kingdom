@@ -7637,6 +7637,13 @@ public class GameBootstrap : MonoBehaviour
             // 00:58 EET: the same treatment as the two knighthalls).
             if(kind=="dragonroost") return 14.000f;
             if(kind=="knighthall") return 8.000f;
+            // dark hospital v2 is authored in metres: 12.60 x 18.09 x 9.00 measured from every
+            // LOD's own vertices, base on y=0, node scale 1 with UnitScaleFactor 100. Target height
+            // for hospital is 9.00, so raw = target = 9.000 and the scale is 1.000 - the building
+            // stands at the size Muse drew it and on the rect the light model already needed
+            // (12.60 x 18.09, main 2026-12-31 02:22 EET). The v3 constant 3.9509 stays for the
+            // light model it was measured off.
+            if(kind=="hospital") return 9.000f;
         }
         switch(kind){
             case "king": return 28.300f;

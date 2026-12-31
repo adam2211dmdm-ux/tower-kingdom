@@ -3844,6 +3844,72 @@ public class TestDriver : MonoBehaviour
                 yield return new WaitForSeconds(0.15f);
             }
         }
+        // ===== dark hospital v2 (Muse, 2026-12-31, Kesho approved) =====
+        // The pack was measured from its own file before it went in: 12.60 x 18.09 x 9.00, node
+        // scale 1 with UnitScaleFactor 100, base on y=0 in all three LODs, 17 objects each (11
+        // merged Static_<material> + 6 Anim_), 15 materials named after their textures. This is
+        // the game's answer, which is the only one that counts: the dispatch, what loaded, the size
+        // it stands at on its own rect, whether the base sits on the ground, whether the six Anim_
+        // parts are names BuildingIdle actually drives, and whether every material found its sheet
+        // (main, 2026-12-31 02:30 EET: confirm it from the log, not from the file).
+        {
+            string dhLight=Models.Building("hospital",0,0);
+            string dhDark=Models.Building("hospital",1,1);
+            Debug.Log("[TKDH2] dispatch light="+dhLight+" dark="+dhDark);
+            Check("dark kingdom gets its own hospital ("+dhDark+" | light "+dhLight+")",
+                  dhDark!=null&&dhDark.StartsWith("hp_v4/")&&dhLight!=null&&dhLight.StartsWith("hp_v3/"));
+            Vector3 dhAt=ClearFxSpot("dark hospital v2");
+            float dhScale=GameBootstrap.BuildingScale("hospital",1);
+            float dhYaw=Models.ModelYawOffset("hospital",dhDark);
+            var dhGo=Models.Spawn(dhDark,game.battle.world,dhAt,dhYaw,dhScale);
+            if(dhGo!=null) dhScale=game.ApplyBridgeForTest(dhGo,"hospital",1,dhScale);
+            if(dhGo==null) CheckAbsent("dark hospital v2 install","the model did not load: "+dhDark);
+            else {
+                yield return new WaitForSeconds(0.5f);
+                var hrends=dhGo.GetComponentsInChildren<Renderer>(true);
+                Bounds hb=new Bounds(dhGo.transform.position,Vector3.one); bool hfirst=true;
+                foreach(var hr in hrends){
+                    if(hr==null) continue;
+                    if(hfirst){ hb=hr.bounds; hfirst=false; } else hb.Encapsulate(hr.bounds);
+                }
+                float hground=BattleManager.GroundHeightAt(dhAt.x,dhAt.z);
+                var hparts=new List<string>(); int hdriven=0;
+                foreach(var ht in dhGo.GetComponentsInChildren<Transform>(true)){
+                    if(!ht.name.ToLowerInvariant().StartsWith("anim_")) continue;
+                    hparts.Add(ht.name);
+                    if(BuildingIdle.IsAnimatedName(ht.name)) hdriven++;
+                }
+                int htex=0, hflat=0; string hflatNames="";
+                foreach(var hr in hrends){
+                    if(hr==null) continue;
+                    foreach(var hm in hr.sharedMaterials){
+                        if(hm==null) continue;
+                        if(hm.mainTexture!=null) htex++;
+                        else { hflat++; if(hflatNames.Length<160) hflatNames+=hm.name+" "; }
+                    }
+                }
+                float hheight=hb.size.y, hbase=hb.min.y-hground;
+                Debug.Log("[TKDH2] loaded="+dhGo.name+" asked="+dhDark+" scale="+dhScale.ToString("F3")+
+                          " yaw="+dhYaw.ToString("F0")+" renderers="+hrends.Length+
+                          " height="+hheight.ToString("F2")+"m footprint="+hb.size.x.ToString("F2")+"x"+hb.size.z.ToString("F2")+
+                          " base="+hbase.ToString("F2")+"m above ground ground="+hground.ToString("F2")+
+                          " parts="+hparts.Count+"/"+hdriven+" ["+string.Join(",",hparts.ToArray())+"]"+
+                          " materials textured="+htex+" flat="+hflat+(hflat>0?" ["+hflatNames.Trim()+"]":""));
+                game.camOverride=false;
+                game.SnapCamForTest(0.9f,dhAt.x,dhAt.z);
+                yield return new WaitForSeconds(0.45f);
+                Capture("47-dark-hospital-v2");
+                Check("dark hospital v2 stands 9.00 m tall ("+hheight.ToString("F2")+"m)", Mathf.Abs(hheight-9f)<=0.4f);
+                Check("dark hospital v2 stands 12.60 x 18.09 ("+hb.size.x.ToString("F2")+" x "+hb.size.z.ToString("F2")+")",
+                      Mathf.Abs(hb.size.x-12.60f)<=0.6f&&Mathf.Abs(hb.size.z-18.09f)<=0.8f);
+                Check("dark hospital v2 base sits on the ground ("+hbase.ToString("0.00")+"m)", Mathf.Abs(hbase)<=0.25f);
+                Check("dark hospital v2 carries its six idle parts ("+hdriven+" of "+hparts.Count+" driven)",
+                      hparts.Count==6&&hdriven==hparts.Count);
+                Check("dark hospital v2 every material found its sheet (textured="+htex+" flat="+hflat+")", hflat==0);
+                Object.Destroy(dhGo);
+                yield return new WaitForSeconds(0.15f);
+            }
+        }
         // ===== light archery v4 rebuilt (Muse, main 2026-12-30 23:02 EET) =====
         // The hall had been built on the knighthall's footprint by mistake. This one measures
         // 7.330 x 6.900 x 8.000 in all three LODs, so the model and the placement rect are the same

@@ -205,6 +205,10 @@ public static class Models
         // on the map instead of an invisible building
         if(name.StartsWith("hh_v2"))
             return "hunter_hut_red";
+        // dark hospital v2: the v3 pair stays installed, so a failed v4 import leaves the v3
+        // hospital on the site instead of an invisible building (Muse's v2 pack, 2026-12-31).
+        if(name.StartsWith("hp_v4"))
+            return "hp_v3/red/hospital-v3-atlas_LOD0";
         // meat store v3: the v1.9 harbor model stays as the fallback
         if(name.StartsWith("ms_v3"))
             return "meat_store_red";
@@ -966,7 +970,13 @@ public static class Models
             // hospital v3 (2026-12-29, Muse, Kesho approved): the atlas variant, per-LOD, and the
             // team ribbon is baked into atlases/atlas_cloth.png, so each side keeps its own folder.
             // Blue is the player/light side everywhere in the game; red is the dark side.
-            case "hospital": return "hp_v3/"+(team==0?"blue":"red")+"/hospital-v3-atlas_LOD0";
+            // dark hospital v2 (Muse, 2026-12-31, Kesho approved): the black-stone and bone
+            // rebuild, authored in metres at 12.60 x 18.09 x 9.00 with the base on y=0 in all
+            // three LODs, 17 objects each (11 merged Static_<material> + 6 Anim_), 15 materials
+            // whose names are their texture basenames. It replaces the v3 atlas model on the dark
+            // side only; the light side keeps v3, which is the model its rect was measured off.
+            case "hospital": return team==1 ? "hp_v4/red/hospital-dark_LOD0"
+                                            : "hp_v3/blue/hospital-v3-atlas_LOD0";
             case "wall": return "stone_wall";
             // gate v1 (2026-12-29, Muse, Kesho approved): a real gate that slots into a wall run.
             // 10.00 m across, the same strip width as the plain wall, so the run has no break. The
