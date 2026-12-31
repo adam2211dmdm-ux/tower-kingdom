@@ -234,6 +234,7 @@ public class Entity : MonoBehaviour
     // test flipped on a few centimetres of drift and every flip cost a full 20 s lap: run
     // 53022004512 cycled 16.33 / 19.97 / 18.31 / 4.23 m for a whole minute while constructT crawled.
     public bool builderLatch;
+    public Vector3 builderLatchPos;   // where he was standing when the latch was set
     public Entity builderSite; // Instinct 188712: the ONE site this builder is building
     public Entity siteBuilder; // Instinct 188712: builder claimed on this site, null = queued
     // castle tier and forge equipment are separate ladders from building levels,
@@ -1949,7 +1950,9 @@ public class BattleManager : MonoBehaviour
                // which is the difference between losing the claim and walking a route that leaves.
                " claimed="+(site.siteBuilder!=null)+
                " claimedByHim="+(site.siteBuilder==e)+
-               " builderSite="+(e.builderSite!=null?e.builderSite.kind:"none");
+               " builderSite="+(e.builderSite!=null?e.builderSite.kind:"none")+
+               " latched="+(e!=null&&e.builderLatch)+
+               " latchMoved="+(e!=null&&e.builderLatch?Vector3.Distance(e.Pos,e.builderLatchPos).ToString("F2"):"-");
     }
     void BuilderTick(Entity e,float dt)
     {
@@ -1977,7 +1980,14 @@ public class BattleManager : MonoBehaviour
             // Sticky arrival: once he has been in hammer range he stays there until the building is
             // done or something pushes him clear of its own footprint. Re-testing the half-plane
             // every frame is what sent him round the same five-node route again and again.
-            if(!atSpot&&e.builderLatch&&SurfaceDistance(e.Pos,site)<=site.radius) atSpot=true;
+            // The latch holds while he is still where he arrived (Instinct, 2026-12-31 22:52 EET).
+            // Run 53028669259 showed the first version releasing him the same frame he started: at the
+            // hammer position he is 4.33 m from the corner spot, so SurfaceDistance is already wider
+            // than site.radius and the latch let go, and the 20 s lap started again. Displacement is
+            // the honest test - if nothing has pushed him more than the arrival radius, he is still
+            // building there.
+            if(!atSpot&&e.builderLatch&&Vector3.Distance(e.Pos,e.builderLatchPos)<=0.75f) atSpot=true;
+            if(atSpot&&!e.builderLatch) e.builderLatchPos=e.Pos;
             e.builderLatch=atSpot;
             // Adam 189090: he hammers at the corner, and passing within 2 m of a wall is not
             // building. But a corner that a neighbour blocks can never be reached, and the site
