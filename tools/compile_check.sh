@@ -47,11 +47,44 @@ OUT=$(cd "$WORK" && DOTNET_CLI_TELEMETRY_OPTOUT=1 "$DOTNET" build -v q --nologo 
 HITS=$(echo "$OUT" | grep -E 'error (CS0103|CS0106|CS0116|CS0128|CS0136|CS0161|CS0165|CS0201|CS1002|CS1003|CS1022|CS1513|CS1519|CS1520|CS1525|CS1529|CS1597|CS8803)' | sort -u)
 MISSING=$(echo "$OUT" | grep -E "error CS0246" | sort -u | grep -vE "UnityEngine|UnityEditor|TMPro|System\.|NUnit" || true)
 if [ -n "$MISSING" ]; then HITS=$(printf '%s\n%s' "$HITS" "$MISSING"); fi
+
+# Member errors on OUR OWN types are real errors, not reference-set noise.
+# Two runs were lost on 2026-12-31 (52920768967, 52921711342) to CS1061 "Entity does not contain a
+# definition for 'id'": this gate had been filtering every CS1061 out, because a stripped Unity
+# assembly reports the same code for Mathf.PI and BlendMode. The filter is now by RECEIVER, not by
+# error code: if the type that is missing the member is one of ours, the compile fails here.
+OURTYPES=$(grep -hoE '(class|struct|enum)[[:space:]]+[A-Za-z_][A-Za-z0-9_]*' "$ROOT"/Assets/Scripts/*.cs \
+           | awk '{print $2}' | sort -u)
+MEMBERS=$(echo "$OUT" | grep -E "error (CS1061|CS0117|CS0426)" | sort -u)
+if [ -n "$MEMBERS" ]; then
+    while IFS= read -r line; do
+        [ -z "$line" ] && continue
+        recv=$(printf '%s' "$line" | sed -n "s/.*'\([A-Za-z_][A-Za-z0-9_.]*\)' does not contain.*/\1/p")
+        [ -z "$recv" ] && recv=$(printf '%s' "$line" | sed -n "s/.*type or namespace name '\([A-Za-z_][A-Za-z0-9_]*\)'.*/\1/p")
+        [ -z "$recv" ] && continue
+        mem=$(printf '%s' "$line" | sed -n "s/.*does not contain a definition for '\([A-Za-z_][A-Za-z0-9_]*\)'.*/\1/p")
+        # members every MonoBehaviour inherits from UnityEngine.Object: a stripped assembly drops
+        # them, so a CS1061 on one of these is the reference set talking, not our code
+        case "$mem" in
+            name|hideFlags|GetInstanceID|GetHashCode|Equals|ToString|GetType|transform|gameObject|enabled|isActiveAndEnabled|tag) continue ;;
+        esac
+        base=${recv##*.}
+        if printf '%s\n' "$OURTYPES" | grep -qx "$base"; then
+            HITS=$(printf '%s\n%s' "$HITS" "$line")
+        fi
+    done <<< "$MEMBERS"
+fi
+
 if [ -n "$HITS" ]; then
     echo "$HITS"
     echo
     echo "compile check: FAILED - the errors above are in the code, not the reference set."
     exit 1
 fi
-echo "compile check: clean (syntax and scope only; Unity API mismatches from the stripped player assemblies are ignored)"
+# What this gate can and cannot say. It compiles the tree with Roslyn against the STRIPPED player
+# assemblies: syntax, scope, and every member of every type of ours are checked. Anything that
+# depends on the full Unity API cannot be checked here, because there is no Unity Editor on this
+# box - so the green below is NOT a promise that CI will compile. CI is the verdict; this gate only
+# stops the mistakes it can see.
+echo "compile check: clean for syntax, scope and our own types (CI compile is still the verdict for the Unity API)"
 exit 0
