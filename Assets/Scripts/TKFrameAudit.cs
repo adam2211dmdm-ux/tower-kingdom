@@ -117,7 +117,29 @@ public class TKFrameProbe : MonoBehaviour
         //    are GetIndexCount(0)/3 per submitted renderer, which is what the mesh asks the GPU to
         //    draw, not a heuristic. Batches and SetPass come from the render profiler; a build with
         //    profiling stripped reports them as unavailable rather than as zero.
-        int inFrustum=0; long trisIn=0, trisAll=0;
+        // LOD-aware triangle count (main, 2026-12-31 19:32 EET: the ceiling is under 150,000 triangles
+        // drawn at the default camera). Counting every renderer's LOD0 would be a number no build ever
+        // draws. For each LODGroup the level the camera is actually in is decided from the same
+        // screen-relative thresholds Unity uses, and only that level's renderers are counted.
+        var activeByLod=new HashSet<EntityId>();
+        var groupsInScene=Object.FindObjectsByType<LODGroup>(FindObjectsSortMode.None);
+        int lodGroupsCounted=0;
+        if(main!=null){
+            foreach(var lg in groupsInScene){
+                if(lg==null||!lg.enabled) continue;
+                var lods=lg.GetLODs();
+                if(lods==null||lods.Length==0) continue;
+                float dist=Vector3.Distance(main.transform.position,lg.transform.position);
+                int level=lods.Length-1;
+                for(int i=0;i<lods.Length;i++){
+                    if(dist<=LodDistance(lg,lods[i].screenRelativeTransitionHeight,main)){ level=i; break; }
+                }
+                if(level<0||level>=lods.Length) level=lods.Length-1;
+                foreach(var r in lods[level].renderers) if(r!=null) activeByLod.Add(r.GetEntityId());
+                lodGroupsCounted++;
+            }
+        }
+        int inFrustum=0; long trisIn=0, trisAll=0, trisDrawn=0;
         var matsInFrustum=new HashSet<EntityId>(); var meshesInFrustum=new HashSet<EntityId>();  // GetInstanceID is obsolete-as-error in Unity 6 (CS0619, run 52996404992)
         var planes=main!=null?GeometryUtility.CalculateFrustumPlanes(main):null;
         var oversized=new List<Renderer>();
@@ -132,6 +154,9 @@ public class TKFrameProbe : MonoBehaviour
             {
                 inFrustum++;
                 trisIn+=t;
+                // drawn = in the frustum AND, when the model has a LODGroup, in the level that group
+                // would show at this distance. A renderer with no LODGroup is always drawn.
+                if(!HasLodGroupAncestor(r)||activeByLod.Contains(r.GetEntityId())) trisDrawn+=t;
                 if(r.sharedMaterial!=null) matsInFrustum.Add(r.sharedMaterial.GetEntityId());
                 var mf0=r.GetComponent<MeshFilter>();
                 var sm0=r as SkinnedMeshRenderer;
@@ -148,6 +173,7 @@ public class TKFrameProbe : MonoBehaviour
         RenderersInFrustum=inFrustum; TrisInFrustum=trisIn;
         Debug.Log("[TKPFRAME] draw renderersTotal="+RenderersTotal+" renderersInFrustum="+inFrustum
             +" trisTotal="+trisAll+" trisInFrustum="+trisIn
+            +" trisDrawn="+trisDrawn+" trisInFrustumAllLOD0="+trisIn+" lodGroups="+lodGroupsCounted
             +" distinctMaterialsInFrustum="+matsInFrustum.Count
             +" distinctMeshesInFrustum="+meshesInFrustum.Count
             +" drawCallFloor="+Mathf.Max(matsInFrustum.Count,meshesInFrustum.Count)
@@ -155,6 +181,12 @@ public class TKFrameProbe : MonoBehaviour
             +" (the shipped player assemblies carry no ProfilerRecorder type - every DLL in the build"
             +" output was checked - so the renderer's own batch and SetPass counters cannot be read"
             +" from inside this build; drawCallFloor is the measured lower bound instead)");
+        // One line for the ceiling (main, 2026-12-31 19:32 EET): 150,000 triangles drawn at the
+        // default camera, 30 fps on a mid-range Android. The verdict is printed, not left to the reader.
+        Debug.Log("[TKPFRAME] SUMMARY renderers="+RenderersTotal+" inFrustum="+inFrustum
+            +" trisDrawn="+trisDrawn+" trisAllLOD0InFrustum="+trisIn
+            +" drawCallFloor="+Mathf.Max(matsInFrustum.Count,meshesInFrustum.Count)
+            +" ceiling150k="+(trisDrawn<=150000?"PASS":"OVER by "+(trisDrawn-150000)));
         var tm=new List<KeyValuePair<string,long>>(perModelTris);
         tm.Sort((a,b)=>b.Value.CompareTo(a.Value));
         int n=0;
@@ -240,6 +272,12 @@ public class TKFrameProbe : MonoBehaviour
         if(p==null) return "unavailable (no umbraDataSize property)";
         try{ var v=p.GetValue(null); return v==null?"unavailable (null)":v.ToString()+(System.Convert.ToInt64(v)>0?" baked=True":" baked=False"); }
         catch(System.Exception e){ return "unavailable ("+e.GetType().Name+")"; }
+    }
+
+    static bool HasLodGroupAncestor(Renderer r)
+    {
+        for(var t=r.transform;t!=null;t=t.parent) if(t.GetComponent<LODGroup>()!=null) return true;
+        return false;
     }
 
     static int CountOcclusionCameras(Camera[] cams)
