@@ -1925,7 +1925,14 @@ public class BattleManager : MonoBehaviour
                " stuckT="+(e!=null?e.buildStuckT.ToString("F2"):"-")+
                " hammering="+BuilderHammering(site)+
                " constructT="+site.constructT.ToString("F2")+
-               " pending="+site.pendingLevel;
+               " pending="+site.pendingLevel+
+               // Run 52998076389: the bow upgrade advanced 43.67 -> 33.00 while the distance cycled
+               // through the same four values every 20 s, so he hammers, leaves, comes back. These two
+               // say whether the site still has him as its builder at the moment he is 16 m away -
+               // which is the difference between losing the claim and walking a route that leaves.
+               " claimed="+(site.siteBuilder!=null)+
+               " claimedByHim="+(site.siteBuilder==e)+
+               " builderSite="+(e.builderSite!=null?e.builderSite.kind:"none");
     }
     void BuilderTick(Entity e,float dt)
     {
