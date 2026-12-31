@@ -2100,6 +2100,105 @@ public class TestDriver : MonoBehaviour
                 if (gate != null) { gate.hp = 0f; gate.dead = true; Destroy(gate.gameObject); game.battle.entities.Remove(gate); }
                 game.battle.InvalidatePaths();
             }
+            // A closed wall ring around the base, shot from the play camera (Kesho via main,
+            // 2026-12-31 10:27 EET: "the wall should enclose the city and close it, so that no enemy
+            // gets in unless it breaks the wall or the gate"). Four drags make the ring: 10 pieces on
+            // each long side and 5 on each short side, 30 in all against the 40 cap, plus one gate on
+            // the front side. Two things a picture cannot say are measured here - the worst gap
+            // between neighbouring pieces, and whether the game itself reads the base as sealed
+            // (BattleManager.BaseSealedFor is the same BFS the player's notice uses) - and every piece
+            // goes through the ordinary PlaceBuilding path, so this is the player's build, not a
+            // harness shortcut.
+            {
+                float step = GameBootstrap.WallStep, halfPiece = step * 0.5f;
+                float rz0 = -46f, rz1 = -96f, rx0 = -50f, rx1 = 50f;
+                int nLong = Mathf.CeilToInt((rx1 - rx0) / step);   // 10
+                int nShort = Mathf.CeilToInt((rz0 - rz1) / step);  // 5
+                var ring = new List<Entity>();
+                int ringRefused = 0; string ringWhy = "none";
+                for (int side = 0; side < 4; side++) {
+                    bool xSide = side < 2;
+                    int n = xSide ? nLong : nShort;
+                    for (int i = 0; i < n; i++) {
+                        float along = halfPiece + i * step;
+                        Vector3 rp = xSide
+                            ? new Vector3(rx0 + along, 0f, side == 0 ? rz0 : rz1)
+                            : new Vector3(side == 2 ? rx0 : rx1, 0f, rz0 - along);
+                        var w = game.PlaceBuilding(0, "wall", rp, xSide ? 0f : 90f, false);
+                        if (w == null) {
+                            ringRefused++;
+                            if (ringWhy == "none") ringWhy = "[" + rp.x.ToString("F0") + "," + rp.z.ToString("F0") + ":" + game.lastPlaceRefusal + "]";
+                            continue;
+                        }
+                        if (w.buildSite != null) { w.buildSite.Close(); w.buildSite = null; }
+                        w.constructT = 0f; w.constructTotal = 0f; w.hp = w.maxHp;
+                        ring.Add(w);
+                    }
+                }
+                yield return new WaitForSeconds(0.4f);
+                int ringWalls, ringGates;
+                bool sealedNoGate = game.battle.BaseSealedFor(0, out ringWalls, out ringGates);
+                var rgate = game.PlaceBuilding(0, "wall", new Vector3(0f, 0f, rz0), 0f, true);
+                if (rgate != null) {
+                    if (rgate.buildSite != null) { rgate.buildSite.Close(); rgate.buildSite = null; }
+                    rgate.constructT = 0f; rgate.constructTotal = 0f; rgate.hp = rgate.maxHp;
+                }
+                yield return new WaitForSeconds(0.4f);
+                int gw2, gg2;
+                bool sealedWithGate = game.battle.BaseSealedFor(0, out gw2, out gg2);
+                // worst gap on each side, measured piece to piece the way the game placed them
+                var inRing = new List<Entity>();
+                foreach (var w in game.battle.entities)
+                    if (w != null && !w.isUnit && w.Alive && w.team == 0 && w.kind == "wall" &&
+                        w.Pos.x >= rx0 - 1.5f && w.Pos.x <= rx1 + 1.5f && w.Pos.z >= rz1 - 1.5f && w.Pos.z <= rz0 + 1.5f)
+                        inRing.Add(w);
+                float ringWorst = 0f;
+                for (int side = 0; side < 4; side++) {
+                    bool xSide = side < 2;
+                    var row = new List<Entity>();
+                    foreach (var w in inRing) {
+                        bool onThis = xSide ? Mathf.Abs(w.Pos.z - (side == 0 ? rz0 : rz1)) < 1.5f
+                                            : Mathf.Abs(w.Pos.x - (side == 2 ? rx0 : rx1)) < 1.5f;
+                        if (onThis) row.Add(w);
+                    }
+                    row.Sort((a, b) => xSide ? a.Pos.x.CompareTo(b.Pos.x) : a.Pos.z.CompareTo(b.Pos.z));
+                    for (int i = 1; i < row.Count; i++) {
+                        var ha = BattleManager.BuildingHalfExtents(row[i - 1]);
+                        var hb = BattleManager.BuildingHalfExtents(row[i]);
+                        float g = xSide
+                            ? Mathf.Abs(row[i].Pos.x - row[i - 1].Pos.x) - (ha.x + hb.x)
+                            : Mathf.Abs(row[i].Pos.z - row[i - 1].Pos.z) - (ha.y + hb.y);
+                        if (g > ringWorst) ringWorst = g;
+                    }
+                }
+                float ringPerimeter = 2f * ((rx1 - rx0) + (rz0 - rz1));
+                Debug.Log("[TKRING] pieces=" + inRing.Count + " gate=" + (rgate != null) +
+                          " refused=" + ringRefused + " why=" + ringWhy +
+                          " sides=" + nLong + "/" + nLong + "/" + nShort + "/" + nShort +
+                          " ring=" + (rx1 - rx0).ToString("F1") + "x" + (rz0 - rz1).ToString("F1") + "m" +
+                          " perimeter=" + ringPerimeter.ToString("F1") + "m" +
+                          " cap=" + BattleManager.TypeCap("wall") +
+                          " worstGap=" + ringWorst.ToString("F3") + "m" +
+                          " sealedNoGate=" + sealedNoGate + " walls=" + ringWalls + " gates=" + ringGates +
+                          " sealedWithGate=" + sealedWithGate + " walls=" + gw2 + " gates=" + gg2);
+                Check("the base closes with " + inRing.Count + " pieces and one gate, nothing refused", ringRefused == 0 && inRing.Count >= nLong * 2 + nShort * 2 - 1);
+                Check("no gap in the closed ring (worst " + ringWorst.ToString("F3") + "m)", ringWorst <= 0.05f);
+                Check("the game reads the base as sealed while no gate stands (sealed=" + sealedNoGate + ")", sealedNoGate);
+                Check("the player's own gate reopens it (sealed=" + sealedWithGate + ")", !sealedWithGate);
+                // the frames Kesho asked for: the whole ring around the base, from the play camera
+                HudForEntityShot(false);
+                game.camOverride = false;
+                game.SnapCamForTest(1.9f, 0f, (rz0 + rz1) * 0.5f);
+                yield return new WaitForSeconds(0.8f);
+                Capture("05d-closed-ring-around-base");
+                game.SnapCamForTest(2.1f, 0f, rz0 + 6f);
+                yield return new WaitForSeconds(0.8f);
+                Capture("05e-closed-ring-front-and-gate");
+                // the ring comes down again so the rest of the pass sees the map it expects
+                foreach (var w in ring) if (w != null) { w.hp = 0f; w.dead = true; Destroy(w.gameObject); game.battle.entities.Remove(w); }
+                if (rgate != null) { rgate.hp = 0f; rgate.dead = true; Destroy(rgate.gameObject); game.battle.entities.Remove(rgate); }
+                game.battle.InvalidatePaths();
+            }
             // The dark cookhouse v2 (Muse, approved Instinct 194095/194098, installed 2026-12-31 07:42
             // EET): its own size on the land, and its seven parts actually moving. The reserved size is
             // the one the land takes, not the old rect - with the dynamic footprint they are the same
@@ -2467,6 +2566,98 @@ public class TestDriver : MonoBehaviour
                     Check("wall dark v2 carries its 6 idle parts (" + wlparts.Count + ")", wlparts.Count == 6);
                     Check("wall dark v2 moves (" + wlmoved + " of " + wlparts.Count + ")", wlmoved > 0);
                     Destroy(wlgo);
+                }
+            }
+            // The waterworks channel (main, 2026-12-31 10:23 EET): Kesho has never seen it. The code
+            // digs the bed and runs the water from the sea end toward the station over 18 s, and the
+            // frame that defines stage one is the channel visibly full and visibly reaching the sea.
+            // So it is measured first (segments, run length, mouth past the island edge, water top
+            // against the sea surface) and then shot three ways: the whole run, the run at eye level,
+            // and the mouth at the sea. Nothing here changes the game; it places one station, looks
+            // at what the game built, and takes it away again through the same path a fallen station
+            // takes so no orphan water is left in the scene.
+            {
+                float mz = BattleManager.MapHalfZ;
+                var chnCands = new Vector3[] { new Vector3(-58f,0f,-72f), new Vector3(58f,0f,-72f),
+                                               new Vector3(-58f,0f,-88f), new Vector3(58f,0f,-88f),
+                                               new Vector3(0f,0f,-96f) };
+                Entity ww = null; string chnRefusals = "";
+                for (int i = 0; i < chnCands.Length && ww == null; i++) {
+                    if (!game.CanBuildAt(0, "waterworks", chnCands[i])) {
+                        chnRefusals += " [" + chnCands[i].x.ToString("F0") + "," + chnCands[i].z.ToString("F0") + ":" + game.lastPlaceRefusal + "]";
+                        continue;
+                    }
+                    ww = game.PlaceBuilding(0, "waterworks", chnCands[i]);
+                }
+                if (ww == null) {
+                    Debug.Log("[TKCHN] no legal waterworks spot on team 0's sea side, refusals=" + chnRefusals);
+                    CheckAbsent("waterworks channel capture", "no legal waterworks spot on team 0's sea side" + chnRefusals);
+                } else {
+                    if (ww.buildSite != null) { ww.buildSite.Close(); ww.buildSite = null; }
+                    ww.constructT = 0f; ww.constructTotal = 0f; ww.hp = ww.maxHp;
+                    int chnSegs = ww.channelWaterSegs != null ? ww.channelWaterSegs.Count : 0;
+                    float mouthZ = ww.channelSide * (mz + 1.5f);
+                    float chnRun = Mathf.Abs(mouthZ - ww.Pos.z);
+                    Debug.Log("[TKCHN] station at " + ww.Pos.x.ToString("F1") + "," + ww.Pos.z.ToString("F1") +
+                              " channelGo=" + (ww.channelGo != null) + " side=" + ww.channelSide +
+                              " x=" + ww.channelX.ToString("F2") +
+                              " mouthZ=" + mouthZ.ToString("F2") + " mapHalfZ=" + mz.ToString("F1") +
+                              " run=" + chnRun.ToString("F2") + "m segs=" + chnSegs);
+                    Check("the waterworks digs a channel from the station to the sea edge (" + chnSegs + " segments, " + chnRun.ToString("F1") + " m)",
+                          ww.channelGo != null && chnSegs > 0);
+                    // the water arrives from the sea end, 18 s for the whole run; a marker every 5 s so
+                    // the pass watchdog never sees a silent stretch while this waits
+                    float chnT0 = Time.time; float chnNext = 0f;
+                    while (ww.channelT < 1f && Time.time - chnT0 < 30f) {
+                        if (Time.time - chnT0 >= chnNext) {
+                            int chnOn0 = 0;
+                            if (ww.channelWaterSegs != null) foreach (var cw in ww.channelWaterSegs) if (cw != null && cw.activeSelf) chnOn0++;
+                            Debug.Log("[TKCHN] filling channelT=" + ww.channelT.ToString("F2") + " water segments=" + chnOn0 + " of " + chnSegs);
+                            chnNext += 5f;
+                        }
+                        yield return null;
+                    }
+                    int chnOn = 0; GameObject chnLast = null;
+                    if (ww.channelWaterSegs != null)
+                        foreach (var cw in ww.channelWaterSegs) { if (cw == null) continue; if (cw.activeSelf) chnOn++; chnLast = cw; }
+                    float lastZ = chnLast != null ? chnLast.transform.position.z : 0f;
+                    float lastTopY = chnLast != null ? chnLast.transform.position.y + chnLast.transform.lossyScale.y * 0.5f : 0f;
+                    Debug.Log("[TKCHN] channel full: channelT=" + ww.channelT.ToString("F2") +
+                              " water segments active=" + chnOn + " of " + chnSegs +
+                              " seaEndZ=" + lastZ.ToString("F2") + " islandEdgeZ=" + (ww.channelSide * mz).ToString("F2") +
+                              " pastEdge=" + (Mathf.Abs(lastZ) >= mz) +
+                              " waterTopY=" + lastTopY.ToString("F2") + " seaSurfaceY=" + BattleManager.SeaWaterY.ToString("F2"));
+                    Check("the channel water reaches the sea end (" + chnOn + " of " + chnSegs + " segments)", chnSegs > 0 && chnOn == chnSegs);
+                    Check("the channel mouth is past the island edge (sea end z=" + lastZ.ToString("F1") + ", edge " + (ww.channelSide * mz).ToString("F1") + ")",
+                          Mathf.Abs(lastZ) >= mz);
+                    float chnX = ww.channelX; float chnMid = (ww.Pos.z + mouthZ) * 0.5f;
+                    HudForEntityShot(true);
+                    // 1: the whole run, station at the near end and the mouth in the sea at the far end
+                    game.camOverride = true;
+                    game.camOverridePos = new Vector3(chnX + 34f, 27f, chnMid + 26f);
+                    game.camOverrideLook = new Vector3(chnX, 0f, chnMid - 3f);
+                    yield return new WaitForSeconds(0.6f);
+                    Capture("05a-water-channel-station-to-sea");
+                    // 2: at eye level along the run, so the water reads as water in a bed, not a strip
+                    game.camOverridePos = new Vector3(chnX + 1.6f, 3.6f, chnMid + 17f);
+                    game.camOverrideLook = new Vector3(chnX, 0.2f, mouthZ + 2f);
+                    yield return new WaitForSeconds(0.5f);
+                    Capture("05b-water-channel-eye-level");
+                    // 3: the mouth itself, where the channel meets the sea
+                    game.camOverridePos = new Vector3(chnX + 11f, 7.5f, mouthZ + 13f);
+                    game.camOverrideLook = new Vector3(chnX, -0.4f, mouthZ + 1f);
+                    yield return new WaitForSeconds(0.5f);
+                    Capture("05c-water-channel-mouth-at-sea");
+                    game.camOverride = false;
+                    HudForEntityShot(false);
+                    // take the station away the way a fallen station goes, so the channel leaves with
+                    // it and the rest of the pass sees the map it would have seen without this shot
+                    if (ww.channelWaterSegs != null) foreach (var cw in ww.channelWaterSegs) if (cw != null) Destroy(cw);
+                    ww.channelWaterSegs = null;
+                    if (ww.channelGo != null) { Destroy(ww.channelGo); ww.channelGo = null; }
+                    game.CloseWaterChannelGap(ww.channelX, ww.channelSide);
+                    ww.hp = 0f; ww.dead = true; Destroy(ww.gameObject); game.battle.entities.Remove(ww);
+                    game.battle.InvalidatePaths();
                 }
             }
             // Every building, one at a time, on empty ground (Kesho via main, 2026-12-31 07:26 EET):
