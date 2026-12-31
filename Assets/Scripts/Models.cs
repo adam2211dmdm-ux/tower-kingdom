@@ -217,6 +217,10 @@ public static class Models
         // leaves a mine on the site instead of an invisible building (2026-12-31).
         if(name.StartsWith("em_v3"))
             return "gm_v7/elixir-mine-atlas-v7_LOD0";
+        // dark sawmill v1: the light sm_v10 mill stays installed, so a failed sm_v11 import leaves
+        // a sawmill on the site instead of an invisible building (2026-12-31).
+        if(name.StartsWith("sm_v11"))
+            return "sm_v10/sawmill-v10-atlas_LOD0";
         // meat store v3: the v1.9 harbor model stays as the fallback
         if(name.StartsWith("ms_v3"))
             return "meat_store_red";
@@ -996,7 +1000,12 @@ public static class Models
             // blade disc with rim teeth and 15 large warm chips. The package ships per-LOD files,
             // so the name carries the _LOD0 suffix - a bare "sm_v10/sawmill-v10" loads nothing and
             // the entity falls back to its own label (that is what happened to the forge and port).
-            case "sawmill": return "sm_v10/sawmill-v10-atlas_LOD0";
+            // dark sawmill v1 (Muse, 2026-12-31, Kesho approved): the scapula A-frame mill,
+            // authored in metres at 12.97 x 10.63 x 7.50 with the base on y=0 in all three LODs,
+            // 17 objects each (10 merged Static_<material> + 7 Anim_), 10 materials named after
+            // their sheets. The dark side gets it; the light side keeps sm_v10.
+            case "sawmill": return team==1 ? "sm_v11/red/sawmill-dark_LOD0"
+                                           : "sm_v10/sawmill-v10-atlas_LOD0";
             // forge v7 (2026-12-28, Muse, Kesho approved): replaces the kit model. The mesh carries
             // its own flagstone apron out front, which is scenery - the collision rect stays the
             // building body, the one placement spacing was tuned against.

@@ -4083,6 +4083,107 @@ public class TestDriver : MonoBehaviour
                 yield return new WaitForSeconds(0.2f);
             }
         }
+        // ===== dark sawmill v1 (Muse, 2026-12-31, Kesho approved) =====
+        // Seven Anim_ parts and two of them use verbs nothing else in the game uses: Scroll and
+        // Rise. A scroll part moves no transform and changes no emission - it scrolls the UV of its
+        // own material - so a moved-test that looks only at rotation, position, scale and emission
+        // would report it STILL while it works, and a driver that dropped it would look the same.
+        // This measures all five channels per part (main, 2026-12-31 03:33 EET).
+        {
+            string smLight=Models.Building("sawmill",0,0);
+            string smDark=Models.Building("sawmill",1,1);
+            Debug.Log("[TKSM3] dispatch light="+smLight+" dark="+smDark);
+            Check("dark kingdom gets its own sawmill ("+smDark+" | light "+smLight+")",
+                  smDark!=null&&smDark.StartsWith("sm_v11/")&&smLight!=null&&smLight.StartsWith("sm_v10/"));
+            Vector3 smAt=ClearFxSpot("dark sawmill v1");
+            var smEnt=game.PlaceBuilding(1,"sawmill",smAt);
+            if(smEnt==null) CheckAbsent("dark sawmill v1 install","the building could not be placed");
+            else {
+                if(smEnt.buildSite!=null){ smEnt.buildSite.Close(); smEnt.buildSite=null; }
+                smEnt.constructT=0f; smEnt.constructTotal=0f; smEnt.hp=smEnt.maxHp;
+                yield return new WaitForSeconds(0.8f);
+                var srends=smEnt.model!=null?smEnt.model.GetComponentsInChildren<Renderer>(true):new Renderer[0];
+                Bounds sb=new Bounds(smEnt.Pos,Vector3.one); bool sfirst=true;
+                foreach(var sr in srends){
+                    if(sr==null) continue;
+                    if(sfirst){ sb=sr.bounds; sfirst=false; } else sb.Encapsulate(sr.bounds);
+                }
+                float sground=BattleManager.GroundHeightAt(smEnt.Pos.x,smEnt.Pos.z);
+                var sparts=new List<Transform>();
+                var stfs=smEnt.model!=null?smEnt.model.GetComponentsInChildren<Transform>(true):new Transform[0];
+                foreach(var st in stfs){
+                    if(st==null||!st.name.ToLowerInvariant().StartsWith("anim_")) continue;
+                    bool copy=false;
+                    for(var pt2=st;pt2!=null&&smEnt.model!=null&&pt2!=smEnt.model.transform;pt2=pt2.parent)
+                        if(pt2.GetComponent<Models.LodChild>()!=null){ copy=true; break; }
+                    if(copy) continue;
+                    sparts.Add(st);
+                }
+                var smIdle=smEnt.model!=null?smEnt.model.GetComponentInChildren<BuildingIdle>(true):null;
+                int emis2=Shader.PropertyToID("_EmissionColor"); int stId=Shader.PropertyToID("_MainTex_ST");
+                var sq=new Quaternion[sparts.Count]; var sp=new Vector3[sparts.Count];
+                var ss=new Vector3[sparts.Count]; var se=new float[sparts.Count]; var st0=new float[sparts.Count];
+                for(int i=0;i<sparts.Count;i++){
+                    sq[i]=sparts[i].localRotation; sp[i]=sparts[i].localPosition; ss[i]=sparts[i].localScale;
+                    se[i]=-1f; st0[i]=-1f;
+                    var sr2=sparts[i].GetComponent<Renderer>();
+                    if(sr2!=null){
+                        var mb0=new MaterialPropertyBlock(); sr2.GetPropertyBlock(mb0);
+                        se[i]=mb0.GetColor(emis2).r; st0[i]=mb0.GetVector(stId).y;
+                    }
+                }
+                yield return new WaitForSeconds(1.6f);
+                string smList=""; int smMoved=0;
+                for(int i=0;i<sparts.Count;i++){
+                    float dr=Quaternion.Angle(sq[i],sparts[i].localRotation);
+                    float dp=Vector3.Distance(sp[i],sparts[i].localPosition);
+                    float ds=Vector3.Distance(ss[i],sparts[i].localScale);
+                    float de=0f, dst=0f;
+                    var sr2=sparts[i].GetComponent<Renderer>();
+                    if(sr2!=null){
+                        var mb2=new MaterialPropertyBlock(); sr2.GetPropertyBlock(mb2);
+                        if(se[i]>=0f) de=Mathf.Abs(mb2.GetColor(emis2).r-se[i]);
+                        if(st0[i]>=0f) dst=Mathf.Abs(mb2.GetVector(stId).y-st0[i]);
+                    }
+                    bool mv=dr>0.5f||dp>0.002f||ds>0.0005f||de>0.0005f||dst>0.0005f;
+                    if(mv) smMoved++;
+                    smList+=" "+sparts[i].name+"="+(mv?"moved":"STILL");
+                }
+                int stex=0, sflat=0; string sflatNames="";
+                foreach(var sr in srends){
+                    if(sr==null) continue;
+                    foreach(var sm2 in sr.sharedMaterials){
+                        if(sm2==null) continue;
+                        if(sm2.mainTexture!=null) stex++;
+                        else { sflat++; if(sflatNames.Length<160) sflatNames+=sm2.name+" "; }
+                    }
+                }
+                float sheight=sb.size.y, sbase=sb.min.y-sground;
+                Debug.Log("[TKSM3] loaded="+(smEnt.model!=null?smEnt.model.name:"none")+" asked="+smDark+
+                          " height="+sheight.ToString("F2")+"m footprint="+sb.size.x.ToString("F2")+"x"+sb.size.z.ToString("F2")+
+                          " base="+sbase.ToString("F2")+"m above ground"+
+                          " parts="+sparts.Count+" driverParts="+(smIdle!=null?smIdle.PartCount:-1)+
+                          " moved="+smMoved+" materials textured="+stex+" flat="+sflat+(sflat>0?" ["+sflatNames.Trim()+"]":"")+
+                          " perPart=["+smList.Trim()+"]");
+                if(smIdle!=null) Debug.Log("[TKSM3] driver="+smIdle.Describe());
+                game.camOverride=false;
+                game.SnapCamForTest(0.9f,smEnt.Pos.x,smEnt.Pos.z);
+                yield return new WaitForSeconds(0.45f);
+                Capture("51-dark-sawmill-v1");
+                Check("dark sawmill v1 stands 7.50 m tall ("+sheight.ToString("F2")+"m)", Mathf.Abs(sheight-7.5f)<=0.4f);
+                Check("dark sawmill v1 stands 12.97 x 10.63 ("+sb.size.x.ToString("F2")+" x "+sb.size.z.ToString("F2")+")",
+                      Mathf.Abs(sb.size.x-12.97f)<=0.6f&&Mathf.Abs(sb.size.z-10.63f)<=0.6f);
+                Check("dark sawmill v1 base sits on the ground ("+sbase.ToString("0.00")+"m)", Mathf.Abs(sbase)<=0.25f);
+                Check("dark sawmill v1 carries its 7 Anim_ parts ("+sparts.Count+")", sparts.Count==7);
+                Check("dark sawmill v1 drives all 7 parts ("+(smIdle!=null?smIdle.PartCount:-1)+")",
+                      smIdle!=null&&smIdle.PartCount==7);
+                Check("dark sawmill v1 every one of the 7 parts MOVED ("+smMoved+" of "+sparts.Count+")",
+                      smMoved==sparts.Count&&sparts.Count==7);
+                Check("dark sawmill v1 every material found its sheet (textured="+stex+" flat="+sflat+")", sflat==0);
+                game.battle.RemoveEntityForTest(smEnt);
+                yield return new WaitForSeconds(0.2f);
+            }
+        }
         // ===== light archery v4 rebuilt (Muse, main 2026-12-30 23:02 EET) =====
         // The hall had been built on the knighthall's footprint by mistake. This one measures
         // 7.330 x 6.900 x 8.000 in all three LODs, so the model and the placement rect are the same

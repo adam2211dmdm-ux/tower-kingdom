@@ -7663,6 +7663,11 @@ public class GameBootstrap : MonoBehaviour
             // the light gm_v7 model's peak and has nothing to say about this one
             // (main, 2026-12-31 03:24 EET).
             if(kind=="elixirmine") return 6.000f;
+            // dark sawmill v1 is authored in metres: 12.97 x 10.63 x 7.50 measured from every LOD's
+            // own vertices, base on y=0, node scale 1 with UnitScaleFactor 100. Target for the
+            // sawmill is 7.50, so raw = target = 7.500 and the scale is 1.000; the 4.4325 above is
+            // the light sm_v10 model's height (main, 2026-12-31 03:33 EET).
+            if(kind=="sawmill") return 7.500f;
         }
         switch(kind){
             case "king": return 28.300f;
@@ -7741,6 +7746,11 @@ public class GameBootstrap : MonoBehaviour
             // v1 was built on and what the light gm_v7 mine still needs; the dark mine would have
             // kept a rect nearly twice its footprint (main, 2026-12-31 03:24 EET).
             if(kind=="elixirmine") return new Vector2(4.595f,3.680f);
+            // dark sawmill v1 measures 12.97 x 10.63 at authored size, so the dark side's rect is
+            // the model's own half-extents. The 6.490 x 5.910 below is 12.98 x 11.82, measured off
+            // the light sm_v10 mill: the width already matched, the depth was 1.19 m too deep
+            // (main, 2026-12-31 03:33 EET: 6.485 x 5.315 half).
+            if(kind=="sawmill") return new Vector2(6.485f,5.315f);
         }
         switch(kind){
             case "king": return new Vector2(17f,15f);
