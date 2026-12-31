@@ -291,6 +291,46 @@ OBSOLETE_APIS = [
     ('GetInstanceID(', 'Object.GetInstanceID is obsolete-as-error in Unity 6 (CS0619) - use GetEntityId()'),
 ]
 
+# A Unity enum member the real assemblies do not have cannot be caught by the compile gate: every
+# CS0117 that names a Unity type is filtered out as reference-set noise, and that is exactly how run
+# 53016054727 lost its build on HumanBodyBones.RightArm - Unity calls it RightUpperArm. The members
+# below are the enum's own, so a name that is not on the list fails here instead of eight minutes
+# into CI (main, 2026-12-31 21:05 EET: the gate must catch what the build rejects).
+UNITY_ENUM_MEMBERS = {
+    'HumanBodyBones': set("""Hips LeftUpperLeg RightUpperLeg LeftLowerLeg RightLowerLeg LeftFoot
+        RightFoot Spine Chest Neck Head LeftShoulder RightShoulder LeftUpperArm RightUpperArm
+        LeftLowerArm RightLowerArm LeftHand RightHand LeftToes RightToes LeftEye RightEye Jaw
+        LeftThumbProximal LeftThumbIntermediate LeftThumbDistal LeftIndexProximal
+        LeftIndexIntermediate LeftIndexDistal LeftMiddleProximal LeftMiddleIntermediate
+        LeftMiddleDistal LeftRingProximal LeftRingIntermediate LeftRingDistal LeftLittleProximal
+        LeftLittleIntermediate LeftLittleDistal RightThumbProximal RightThumbIntermediate
+        RightThumbDistal RightIndexProximal RightIndexIntermediate RightIndexDistal
+        RightMiddleProximal RightMiddleIntermediate RightMiddleDistal RightRingProximal
+        RightRingIntermediate RightRingDistal RightLittleProximal RightLittleIntermediate
+        RightLittleDistal LastHumanBone""".split()),
+}
+
+def unity_enum_members(path):
+    out = []
+    for i, line in enumerate(open(path, encoding='utf-8', errors='replace'), 1):
+        code = line.split('//')[0]
+        for enum, members in UNITY_ENUM_MEMBERS.items():
+            idx = 0
+            token = enum + '.'
+            while True:
+                idx = code.find(token, idx)
+                if idx < 0:
+                    break
+                start = idx + len(token)
+                end = start
+                while end < len(code) and (code[end].isalnum() or code[end] == '_'):
+                    end += 1
+                member = code[start:end]
+                if member and member not in members:
+                    out.append((i, f'{enum}.{member} is not a member of the enum (CS0117 - compile error)'))
+                idx = end
+    return out
+
 def obsolete_api(path):
     out = []
     for i, line in enumerate(open(path, encoding='utf-8', errors='replace'), 1):
@@ -315,6 +355,9 @@ def main():
                 print(f'{p}:{ln}: {msg}')
                 bad += 1
             for ln, msg in foreign_shorthands(p):
+                print(f'{p}:{ln}: {msg}')
+                bad += 1
+            for ln, msg in unity_enum_members(p):
                 print(f'{p}:{ln}: {msg}')
                 bad += 1
             for ln, msg in obsolete_api(p):
