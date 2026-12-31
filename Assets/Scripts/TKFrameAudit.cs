@@ -118,7 +118,7 @@ public class TKFrameProbe : MonoBehaviour
         //    draw, not a heuristic. Batches and SetPass come from the render profiler; a build with
         //    profiling stripped reports them as unavailable rather than as zero.
         int inFrustum=0; long trisIn=0, trisAll=0;
-        var matsInFrustum=new HashSet<int>(); var meshesInFrustum=new HashSet<int>();
+        var matsInFrustum=new HashSet<EntityId>(); var meshesInFrustum=new HashSet<EntityId>();  // GetInstanceID is obsolete-as-error in Unity 6 (CS0619, run 52996404992)
         var planes=main!=null?GeometryUtility.CalculateFrustumPlanes(main):null;
         var oversized=new List<Renderer>();
         var bigTris=new List<KeyValuePair<string,long>>();
@@ -132,11 +132,11 @@ public class TKFrameProbe : MonoBehaviour
             {
                 inFrustum++;
                 trisIn+=t;
-                if(r.sharedMaterial!=null) matsInFrustum.Add(r.sharedMaterial.GetInstanceID());
+                if(r.sharedMaterial!=null) matsInFrustum.Add(r.sharedMaterial.GetEntityId());
                 var mf0=r.GetComponent<MeshFilter>();
                 var sm0=r as SkinnedMeshRenderer;
                 var msh=mf0!=null?mf0.sharedMesh:(sm0!=null?sm0.sharedMesh:null);
-                if(msh!=null) meshesInFrustum.Add(msh.GetInstanceID());
+                if(msh!=null) meshesInFrustum.Add(msh.GetEntityId());
                 var src=r.GetComponentInParent<ModelSource>();
                 string key=(src!=null&&!string.IsNullOrEmpty(src.requested))?src.requested:"(no ModelSource)";
                 long cur; perModelTris.TryGetValue(key,out cur); perModelTris[key]=cur+t;

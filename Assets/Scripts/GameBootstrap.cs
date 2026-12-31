@@ -8221,7 +8221,7 @@ public class GameBootstrap : MonoBehaviour
     // Colours the approved build card was created with, per graphic. The cap greying is a tint on top
     // and must come off exactly, so the original is remembered the first time a graphic is seen and
     // never recomputed from the current colour (main, 2026-12-31 17:14 EET).
-    static readonly System.Collections.Generic.Dictionary<int,Color> cardOrigColour=new System.Collections.Generic.Dictionary<int,Color>();
+    static readonly System.Collections.Generic.Dictionary<EntityId,Color> cardOrigColour=new System.Collections.Generic.Dictionary<EntityId,Color>(); // EntityId, not GetInstanceID: CS0619 in Unity 6 (run 52996404992)
     public bool lastPlaceCap; // true when the last PlaceBuilding call was refused by the per-side cap
     public Entity PlaceBuilding(int team,string kind,Vector3 pos,float rotY=float.NaN,bool isGate=false)
     {
@@ -9342,7 +9342,7 @@ public class GameBootstrap : MonoBehaviour
         var gs=card.GetComponentsInChildren<Graphic>(true);
         for(int i=0;i<gs.Length;i++){
             var g=gs[i]; if(g==null) continue;
-            int id=g.GetInstanceID(); Color o;
+            EntityId id=g.GetEntityId(); Color o;
             if(!cardOrigColour.TryGetValue(id,out o)){ o=g.color; cardOrigColour[id]=o; }
             g.color=greyed?new Color(o.r*0.45f,o.g*0.45f,o.b*0.45f,o.a):o;
         }
