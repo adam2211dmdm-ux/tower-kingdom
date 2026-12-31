@@ -1178,13 +1178,26 @@ public class GameBootstrap : MonoBehaviour
             int tufts=Mathf.Max(4,Mathf.RoundToInt(w/0.95f));
             for(int j=0;j<tufts;j++){
                 float tx=c.x-(w-0.9f)/2f+(j+0.5f)*((w-0.9f)/tufts);
-                var tuft=GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                Destroy(tuft.GetComponent<Collider>()); tuft.name="FarmCrop";
-                tuft.transform.SetParent(world,false);
-                tuft.transform.position=new Vector3(tx,baseY+0.42f,rz);
-                tuft.transform.localScale=new Vector3(0.55f,0.42f,0.55f);
-                tuft.GetComponent<MeshRenderer>().material=((i+j)%2==0)?crop:cropL;
-                tuft.GetComponent<MeshRenderer>().shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                // Muse's crop cluster (main, 2026-01-01 00:13 EET) replaces the Unity sphere: 268
+                // triangles at LOD0 against the sphere's 768, 0.45 m tall with its base at the
+                // origin, one tintable material whose sheet is pale luminance. So the two greens are
+                // a per-instance colour over one shared material, not two flat materials - a sphere
+                // material assigned here would have thrown the sheet away. Its base sits where the
+                // sphere's base sat (0.21 m above the bed, i.e. below the ridge top at 0.31), so the
+                // footprint height is the same and the top is 3 cm higher: 0.66 m against 0.63 m.
+                var tuft=Models.Spawn("farm_crop",world,new Vector3(tx,baseY+0.21f,rz),
+                                      (float)((i*37+j*53)%360),1f);
+                if(tuft!=null){
+                    tuft.name="FarmCrop";
+                    Color tint=((i+j)%2==0)?crop.color:cropL.color;
+                    foreach(var mr in tuft.GetComponentsInChildren<MeshRenderer>(true)){
+                        if(mr==null) continue;
+                        mr.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                        var mpb=new MaterialPropertyBlock();
+                        mpb.SetColor("_Color",tint);
+                        mr.SetPropertyBlock(mpb);
+                    }
+                }
                 FarmCrops++;
             }
         }
