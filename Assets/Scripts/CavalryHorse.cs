@@ -273,6 +273,18 @@ public class CavalryHorse : MonoBehaviour
         }
         rider = Instantiate(carrier, chest, false);
         rider.name = "Rider";
+        // The chest bone lives in the rig's own space, not in metres: both horse packages carry
+        // Lcl Scaling 100 on the armature (measured in the FBX: 81 nodes, 28 at 100,
+        // purebind_armature 100, chest 1), so a rider parented here at scale 1 was drawn at
+        // 100 x the unit's inner scale - 95.000 at level 1, the number the seat log printed, with
+        // the same line reporting a 125.60 m tall rider. The rider is a world-metre object, so the
+        // inherited scale is cancelled here from the bone's own lossy scale: computed from the
+        // rig, never typed, so a horse that ships a different chain needs no code change
+        // (main, 2026-12-31 02:27 EET: the rider takes 1/chest.lossyScale at seat time).
+        Vector3 bs = chest.lossyScale;
+        rider.transform.localScale = new Vector3(bs.x!=0f?1f/bs.x:1f,
+                                                 bs.y!=0f?1f/bs.y:1f,
+                                                 bs.z!=0f?1f/bs.z:1f);
         BattleManager.TintTeam(rider, e.team);   // the rider keeps his own materials, in team colours
         rider.transform.rotation = transform.rotation;   // face the horse's forward, not the bone's axes
         // place him by measurement: his lowest point sits just above the chest bone

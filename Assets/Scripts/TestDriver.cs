@@ -7316,12 +7316,27 @@ Capture("05-battle-mid");
                 Vector3 oOpen=ClearFxSpot("octopus");
                 octoB.transform.position=new Vector3(oOpen.x,BattleManager.GroundHeightAt(oOpen.x,oOpen.z),oOpen.z);
                 octoB.holdPosition=true; octoB.hasOrder=false; octoB.target=null;
-                yield return new WaitForSeconds(0.5f);
+                // The dust and the ink are still moving for the first second after the creature is
+                // put down, and a frame taken through them shows the effect instead of the animal.
+                // The camera also looks DOWN on it now: the gameplay rig sits at a fixed (-19,25,-15)
+                // offset, so at 0.42 zoom it reads the octopus from 45 degrees and the arms overlap
+                // into one silhouette on the ground. This one stands 8.0 m up at 4.6 m out = 60
+                // degrees, aimed at the animal's middle, with ClearCamSpot still choosing the
+                // bearing so no wall can fill the frame. The check is untouched
+                // (main, 2026-12-31 02:25 EET: shoot after the dust settles and from a higher
+                // angle, do not change the check).
+                yield return new WaitForSeconds(1.6f);
                 Vector3 oStart=octoB.Pos;
-                game.SnapCamForTest(0.42f,octoB.Pos.x,octoB.Pos.z);
+                Vector3 oMid=octoB.Pos+Vector3.up*Mathf.Max(0.9f,CreatureSize(octoB.model)*0.45f);
+                Vector3 oAim;
+                game.camOverride=true;
+                game.camOverridePos=ClearCamSpot(oMid,Vector3.forward,4.6f,8.0f,out oAim,
+                                                 octoB.model!=null?octoB.model.transform:null);
+                game.camOverrideLook=oMid;
                 yield return new WaitForSeconds(0.4f);
                 Capture("16-octo-idle");
                 FrameCheck("16-octo-idle",octoB);
+                game.camOverride=false;   // the walk and ink shots below are the gameplay camera again
                 float lmin=999f,lmax=-999f,tmin=999f,tmax=-999f;
                 game.battle.OrderUnitForTest(octoB,octoB.Pos+new Vector3(0f,0f,7f));
                 for(int oi=0;oi<14;oi++){
