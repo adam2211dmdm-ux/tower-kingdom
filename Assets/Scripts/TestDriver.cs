@@ -1549,11 +1549,11 @@ public class TestDriver : MonoBehaviour
         game.StartBattle();
         yield return new WaitForSeconds(1.5f);
         Debug.Log("[WOUNDED] albedoLoaded=" + (Resources.Load<Texture2D>("Textures/terrain_albedo") != null));
-        var tower=game.PlaceBuilding(0,"princess",new Vector3(10f,0,-30f));
+        var tower=game.PlaceBuilding(0,"archertower",new Vector3(10f,0,-30f));
         if(tower!=null) tower.constructT=0f;
         Debug.Log("[WOUNDED] garrisonTower="+(tower!=null));
-        // dome flash: give team1 a princess so its king is shielded, hit him
-        var pt=game.PlaceBuilding(1,"princess",new Vector3(10f,0,30f));
+        // dome flash: give team1 a archertower so its king is shielded, hit him
+        var pt=game.PlaceBuilding(1,"archertower",new Vector3(10f,0,30f));
         if(pt!=null) pt.constructT=0f;
         Entity king=null;
         foreach(var e in game.battle.entities) if(e.kind=="king"&&e.team==1) king=e;
@@ -1591,10 +1591,10 @@ public class TestDriver : MonoBehaviour
         Debug.Log("[BEHAVIOUR] albedoLoaded=" + (Resources.Load<Texture2D>("Textures/terrain_albedo") != null));
         Debug.Log(TKUnitChecks.Run(game.battle));
         yield return TKUnitChecks.BehaviourRoutine(game.battle);
-        // gfx3: Stage E garrison - stand a princess tower up cheaply
+        // gfx3: Stage E garrison - stand a archer tower up cheaply
         // (PlaceBuilding + constructT=0, same as RecordDriver) so
         // TKWoundedTest E/F actually run instead of NOT RUN.
-        var tower=game.PlaceBuilding(0,"princess",new Vector3(10f,0,-30f));
+        var tower=game.PlaceBuilding(0,"archertower",new Vector3(10f,0,-30f));
         if(tower!=null) tower.constructT=0f;
         Debug.Log("[BEHAVIOUR] garrisonTower="+(tower!=null));
         gameObject.AddComponent<TKWoundedTest>().RunWounded();
@@ -2028,7 +2028,7 @@ public class TestDriver : MonoBehaviour
             // measured, and the share of the land they take printed at the end. Then the opposite:
             // a second building at the same spot must be refused, not stacked.
             {
-                string[] allKinds = { "princess","barracks","archery","knighthall","hunterhut","hospital",
+                string[] allKinds = { "archertower","barracks","archery","knighthall","hunterhut","hospital",
                                        "wall","bowworkshop","sawmill","forge","farm","waterworks","fishery",
                                        "cookhouse","port","elixirstore","meatstore","dragonroost","elixirmine" };
                 var made = new List<Entity>();
@@ -3588,7 +3588,7 @@ public class TestDriver : MonoBehaviour
         try {
             string[] sheetKinds = new string[]{
                 "king","barracks","archery","forge","dragonroost","hospital",
-                "princess","port","farm","knighthall","elixirstore","elixirmine",
+                "archertower","port","farm","knighthall","elixirstore","elixirmine",
                 "meatstore","waterworks","sawmill","hunterhut","fishery","cookhouse" };
             string sheetDir = Path.Combine(outDir, "../building-sheet-189405");
             Directory.CreateDirectory(sheetDir);
@@ -7389,7 +7389,7 @@ public class TestDriver : MonoBehaviour
         Check("cpu king exists", cpuKing!=null);
         // 187512 changed this rule after the check was written: an early push must not close the
         // match before the CPU's first tower, so the CPU king is shielded until one stands, while
-        // the player's king is exposed unless he builds a princess tower. The check now asserts the
+        // the player's king is exposed unless he builds a archer tower. The check now asserts the
         // rule as it is, on both kings.
         Entity playerKing=null;
         foreach(var e in game.battle.entities) if(e.kind=="king"&&e.team==0) playerKing=e;
@@ -8456,8 +8456,8 @@ Capture("05-battle-mid");
         game.battle.TryTrainCount(0,UnitDef.DefsFor(game.playerCiv)[1],6,1);
         yield return new WaitForSeconds(7f);
         Entity tower=null;
-        foreach(var e in game.battle.entities) if(e.team==0&&e.kind=="princess"&&e.Alive){ tower=e; break; }
-        if(tower==null){ tower=game.PlaceBuilding(0,"princess",new Vector3(-14f,0,-36f)); if(tower!=null) tower.constructT=0f; }
+        foreach(var e in game.battle.entities) if(e.team==0&&e.kind=="archertower"&&e.Alive){ tower=e; break; }
+        if(tower==null){ tower=game.PlaceBuilding(0,"archertower",new Vector3(-14f,0,-36f)); if(tower!=null) tower.constructT=0f; }
         int sent=tower!=null?game.battle.SendArchersToTower(tower):0;
         // main, 2026-12-30 10:48 EET: a check that cannot print its inputs cannot be trusted
         // either way. The cap, the garrison count and the range it measured all go in the line.

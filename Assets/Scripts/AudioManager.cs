@@ -231,7 +231,7 @@ public static class AudioManager
     // hospital/farm/fishery/hunterhut/meatstore/dragonroost play
     // Instinct's own bld_<kind>_tap files (hospital's file arrived after
     // 188627, so the temporary ui_upgrade is not used). Returns false for
-    // kinds with no mapped sound (princess/cookhouse/wall/...) so the
+    // kinds with no mapped sound (archertower/cookhouse/wall/...) so the
     // caller can fall back; the previous tap is cut either way. The
     // licence gate still applies: a row without an approved licence is
     // silent, never a stand-in.
@@ -257,7 +257,7 @@ public static class AudioManager
             case "hunterhut": case "meatstore": case "dragonroost":
             // the four the audio fill covered (Kesho, 2026-12-29): before this they fell through to
             // `return false` and the tap was silent even though the building was tappable
-            case "bowworkshop": case "cookhouse": case "princess": case "wall":
+            case "bowworkshop": case "cookhouse": case "archertower": case "wall":
                 id = "bld_" + kind + "_tap"; break;
             default: return false;
         }

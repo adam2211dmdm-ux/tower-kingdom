@@ -2,7 +2,7 @@ using UnityEngine;
 using System.Collections;
 
 // -tkArcherProbe (2026-12-25, Instinct 186450+): raw measurement only.
-// Princess tower submesh bounds (dome vs body), dragonroost + blue-roof
+// archer tower submesh bounds (dome vs body), dragonroost + blue-roof
 // material colours, castle tower proportions. Inert without the arg.
 public class TKArcherProbe : MonoBehaviour
 {
@@ -58,15 +58,15 @@ public class TKArcherProbe : MonoBehaviour
         RenderSettings.fog = false;
         if (game.battle != null) game.battle.fogOff = true;
 
-        var pl = game.PlaceBuilding(0, "princess", new Vector3(-25f, 0, -43f));
-        var pd = game.PlaceBuilding(1, "princess", new Vector3(-25f, 0, 43f));
+        var pl = game.PlaceBuilding(0, "archertower", new Vector3(-25f, 0, -43f));
+        var pd = game.PlaceBuilding(1, "archertower", new Vector3(-25f, 0, 43f));
         var dr = game.PlaceBuilding(0, "dragonroost", new Vector3(0f, 0, -21f));
         var ba = game.PlaceBuilding(0, "barracks", new Vector3(-27f, 0, -33f));
         var fa = game.PlaceBuilding(0, "farm", new Vector3(-38f, 0, -24f));
         foreach (var e in new[] { pl, pd, dr, ba, fa }) if (e != null) e.constructT = 0;
         yield return null; yield return null;
-        Dump(pl, "princessLight");
-        Dump(pd, "princessDark");
+        Dump(pl, "archertowerLight");
+        Dump(pd, "archertowerDark");
         Dump(dr, "dragonroost");
         Dump(ba, "barracks");
         Dump(fa, "farm");

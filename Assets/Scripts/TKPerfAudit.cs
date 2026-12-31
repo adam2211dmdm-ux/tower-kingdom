@@ -285,12 +285,12 @@ public class TKPerfAudit : MonoBehaviour
             System.Tuple.Create("elixirstore", -41f, 51f + bs),
             System.Tuple.Create("elixirmine", -41f, 65f + bs),
             System.Tuple.Create("knighthall", 11f, 21f + bs),
-            System.Tuple.Create("princess", -25f, 31f + bs),
-            System.Tuple.Create("princess", 25f, 31f + bs),
+            System.Tuple.Create("archertower", -25f, 31f + bs),
+            System.Tuple.Create("archertower", 25f, 31f + bs),
             System.Tuple.Create("farm", -38f, 12f + bs),
             System.Tuple.Create("hospital", 32f, 18f + bs),
-            System.Tuple.Create("princess", -46f, 14f + bs),
-            System.Tuple.Create("princess", 46f, 14f + bs),
+            System.Tuple.Create("archertower", -46f, 14f + bs),
+            System.Tuple.Create("archertower", 46f, 14f + bs),
             System.Tuple.Create("port", 14f, BattleManager.RiverHalf + 2.8f),
             System.Tuple.Create("dragonroost", 0f, 9f + bs),
         };
@@ -304,7 +304,7 @@ public class TKPerfAudit : MonoBehaviour
             {
                 var e = Place(game, team, step.Item1 == "FIRST" ? first : step.Item1,
                               new Vector3(step.Item2, 0, s * step.Item3), ref legal);
-                if (team == 0 && step.Item1 == "princess" && step.Item2 == -25f) towerL = e;
+                if (team == 0 && step.Item1 == "archertower" && step.Item2 == -25f) towerL = e;
                 if (team == 0 && step.Item1 == "forge") forgeL = e;
                 if (team == 0 && step.Item1 == "knighthall") knightL = e;
             }

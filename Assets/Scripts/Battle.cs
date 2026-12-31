@@ -67,7 +67,7 @@ public class Entity : MonoBehaviour
     public int owner=-1; // ten-base 5v5 (Instinct 188171/188178/188274): player 0..9, -1 legacy/neutral.
                          // team stays the side so same-side units never acquire each other;
                          // economy/caps/control move to owner, they are NOT switched yet.
-    public string kind; // swordsman/archer/knight/princess/king/barracks/archery/knighthall
+    public string kind; // swordsman/archer/knight/archertower/king/barracks/archery/knighthall
     public bool isUnit, isTower;
     public bool isGate; // Instinct 188278#8: a gate is a wall segment with a gate in it (kind stays "wall"), never a new build-menu building.
     public bool frozen; // Instinct 188278#5: eliminated owner's units/buildings freeze in place (not removed, not neutral).
@@ -133,7 +133,7 @@ public class Entity : MonoBehaviour
     public float footprintHalfX, footprintHalfZ; // measured building rect (castle 34x30); scale-fix: every building
     public int civ; // faction model actually loaded (0 light, 1 dark)
     public float modelTopY; // measured model top rel. origin (garrison/wall-mark height)
-    public float platformY; // princess archer-platform top rel. origin (Instinct 186450)
+    public float platformY; // archertower archer-platform top rel. origin (Instinct 186450)
     public GameObject model;
     // v2.3 cavalry rig (Adam: horse slid with no movement, came backwards):
     // procedural gallop drives every joint in LateUpdate, after the Animator
@@ -691,7 +691,7 @@ public class BattleManager : MonoBehaviour
     public static int TypeCap(string kind){
         switch(kind){
             case "wall": return 40; // Instinct 186539/186540: wall has its OWN cap of 40 pieces, separate from the 24 building cap
-            case "princess": return 4; // v3.9.3 Adam: four towers, not two
+            case "archertower": return 4; // v3.9.3 Adam: four towers, not two
             case "elixirstore": case "meatstore": case "sawmill":
             case "hunterhut": case "cookhouse": case "fishery": case "farm":
             case "hospital":
@@ -760,12 +760,12 @@ public class BattleManager : MonoBehaviour
     readonly System.Collections.Generic.Dictionary<int,float> aiDroppedAt = new System.Collections.Generic.Dictionary<int,float>();
     bool AiStepDropped(int i){
         float at; return aiDroppedAt.TryGetValue(i,out at) && matchElapsed-at<AiDroppedRetrySeconds; }
-    // Instinct 187512: the CPU king stays shielded until his first princess
+    // Instinct 187512: the CPU king stays shielded until his first archertower
     // tower has actually stood (construction finished). Latched: once a
     // tower has stood, the normal rule applies and losing every tower
     // exposes him. A scaffold destroyed mid-build does not latch it.
     bool cpuFirstTowerStood;
-    // Instinct 187512: an empty princess tower still shoots. Base damage is
+    // Instinct 187512: an empty archer tower still shoots. Base damage is
     // one garrison archer's worth (34); each garrisoned archer adds 34 more.
     public const float TowerBaseDamage = 34f;
     public const float TowerGarrisonDamage = 34f;
@@ -1703,7 +1703,7 @@ public class BattleManager : MonoBehaviour
     public static int BuildingTier(string kind){
         switch(kind){
             case "barracks": case "archery": case "knighthall": case "forge": return 0;
-            case "princess": case "hospital": case "port": return 1;
+            case "archertower": case "hospital": case "port": return 1;
             case "dragonroost": return 3;
             default: return 2; // economy
         }
@@ -1821,7 +1821,7 @@ public class BattleManager : MonoBehaviour
     // what a level buys. Nothing here touches a unit stat: buildings only.
     void ApplyLevelBenefit(Entity e,int from,int to){
         int steps=Mathf.Max(1,to-from);
-        if(e.kind=="princess"){
+        if(e.kind=="archertower"){
             // the tower gets tougher and shoots further, the archers in it do not
             e.maxHp*=Mathf.Pow(1.35f,steps); e.hp=e.maxHp;
             e.range*=Mathf.Pow(1.08f,steps);
@@ -1920,7 +1920,7 @@ public class BattleManager : MonoBehaviour
                     int n=0; foreach(var u in entities) if(u.workBind==e&&u.kind==job&&u.Alive) n++; // 188599: his building only
                     txt=Loc.T("hud.workers",n);
                 } else if(e.kind=="elixirmine") txt=Loc.T("hud.mine_rate",MineRate(e.buildingLevel),Loc.T("ui.unit_sec")); // 189584: rate unit is ث in Arabic, the hardcoded "/s" was a bug
-                else if(e.kind=="princess"&&e.garrison>0) txt=Loc.T("hud.garrison",e.garrison,GarrisonCap(e));
+                else if(e.kind=="archertower"&&e.garrison>0) txt=Loc.T("hud.garrison",e.garrison,GarrisonCap(e));
             }
             if(txt==null){ if(e.infoLabel!=null) e.infoLabel.gameObject.SetActive(false);
                            if(e.infoBg!=null) e.infoBg.SetActive(false); continue; }
@@ -2001,9 +2001,9 @@ public class BattleManager : MonoBehaviour
                 if(e.dustT<=0f&&f<0.995f){ e.dustT=0.5f; DustBurst(e.buildSite.DustPoint(),1.2f,8); } // 188614 small pulse, not Burst(7)
             }
             if(e.constructT<=0){
-                if(e.team==1&&e.kind=="princess"&&!cpuFirstTowerStood){
+                if(e.team==1&&e.kind=="archertower"&&!cpuFirstTowerStood){
                     cpuFirstTowerStood=true; // 187512: from here the normal shield rule applies
-                    Debug.Log("[TKTOWER] t="+matchElapsed.ToString("F1")+" first CPU princess tower stood");
+                    Debug.Log("[TKTOWER] t="+matchElapsed.ToString("F1")+" first CPU archer tower stood");
                 }
                 // A building now occupies its footprint for real: the path grid has to
                 // learn about it here, not at placement, or pathing would route straight
@@ -2057,7 +2057,7 @@ public class BattleManager : MonoBehaviour
             // apart) interpenetrated at target heights (13 overlapping
             // pairs measured). New layout spreads over x -46..46,
             // z 21..77 (castle rect x+-17 z43..73): worst-case civ
-            // footprints (dark barracks first building, light princess)
+            // footprints (dark barracks first building, light archertower)
             // keep min rect gap 2.26 m, min centre distance 8.25 m, so
             // CanBuildAt holds sequentially for either civ. Port stays
             // on the shore band. Order of building is unchanged.
@@ -2070,7 +2070,7 @@ public class BattleManager : MonoBehaviour
                 System.Tuple.Create("sawmill",new Vector3(-41f,0,36f+BaseShift)),
                 System.Tuple.Create("forge",new Vector3(41f,0,36f+BaseShift)),
                 System.Tuple.Create("archery",new Vector3(-10f,0,21f+BaseShift)),
-                // Instinct 187512 (26 Dec): the first princess tower stands
+                // Instinct 187512 (26 Dec): the first archer tower stands
                 // third, not ninth. Measured on the code constants (peace
                 // model, CPU-TOWERS-AUDIT-2026-12-26): first tower placed at
                 // dark L1-L5 524/356/244/146/48 s, light 202/48/48/48/48 s -
@@ -2079,11 +2079,11 @@ public class BattleManager : MonoBehaviour
                 // the reserve hold are untouched, so tower-vs-second-
                 // battalion priority stays Adam's call (187512 point 5).
                 // The second inner tower keeps its old place after knighthall.
-                System.Tuple.Create("princess",new Vector3(-25f,0,31f+BaseShift)),
+                System.Tuple.Create("archertower",new Vector3(-25f,0,31f+BaseShift)),
                 // Instinct 188481: with the castle-only start the CPU is
                 // slow early, so the elixirmine moves up from step 8 to
                 // step 6 (sawmill is already step 2 since 188479). It
-                // stays behind archery + the first princess tower so
+                // stays behind archery + the first archer tower so
                 // army/defence order is untouched; hunterhut and
                 // elixirstore each slip one slot. The mine's 60 s build
                 // and 2 gold/s then start two plan slots earlier.
@@ -2091,10 +2091,10 @@ public class BattleManager : MonoBehaviour
                 System.Tuple.Create("hunterhut",new Vector3(39f,0,51f+BaseShift)),
                 System.Tuple.Create("elixirstore",new Vector3(-41f,0,51f+BaseShift)),
                 System.Tuple.Create("knighthall",new Vector3(11f,0,21f+BaseShift)),
-                System.Tuple.Create("princess",new Vector3(25f,0,31f+BaseShift)),
+                System.Tuple.Create("archertower",new Vector3(25f,0,31f+BaseShift)),
                 System.Tuple.Create("farm",new Vector3(-38f,0,12f+BaseShift)),
-                System.Tuple.Create("princess",new Vector3(-46f,0,14f+BaseShift)),
-                System.Tuple.Create("princess",new Vector3(46f,0,14f+BaseShift)),
+                System.Tuple.Create("archertower",new Vector3(-46f,0,14f+BaseShift)),
+                System.Tuple.Create("archertower",new Vector3(46f,0,14f+BaseShift)),
             };
             // v3.9.14 (Instinct, 25 Dec, Muse): the surplus list. Everything that costs real gold and is not
             // what keeps the CPU alive — the hospital, the port and the dragon roost — is out of the base plan
@@ -2232,7 +2232,7 @@ public class BattleManager : MonoBehaviour
             // training queue does not open the gate: the CPU waits for soldiers on the field, not for an order.
             if(!econBusy&&armyUp){
                 bool batUp=BattalionCount(1)>0;
-                foreach(string ek in new[]{"elixirmine","elixirstore","barracks","archery","knighthall","forge","princess","hospital","farm"}){
+                foreach(string ek in new[]{"elixirmine","elixirstore","barracks","archery","knighthall","forge","archertower","hospital","farm"}){
                     if(!batUp&&ek!="elixirmine") continue;
                     var eb=FindBuilding(1,ek);
                     if(eb==null||eb.constructT>0||eb.pendingLevel>0||eb.buildingLevel>=3) continue;
@@ -2256,7 +2256,7 @@ public class BattleManager : MonoBehaviour
         switch(kind){
             case "dragonroost": return 50f;
             case "port": return 40f;
-            case "princess": case "hospital": return 20f;
+            case "archertower": case "hospital": return 20f;
             case "barracks": case "archery": case "knighthall": case "forge": return 16f;
             case "elixirmine": return 20f; // main, 2026-12-30 18:35 EET: 60 -> 20, the four balance numbers
             default: return 10f;         // economy tier
@@ -2325,7 +2325,7 @@ public class BattleManager : MonoBehaviour
             case "farm": return 20;
             case "dragonroost": return 80;
             case "port": return 50;
-            case "princess": return 45;
+            case "archertower": return 45;
             case "elixirmine": case "elixirstore": case "cookhouse": case "hospital": return 35;
             case "wall": case "gate": return 10;  // per piece: Kesho's 10, so a 10-piece run is 100
             default: return 30;                    // the rest of the economy and army tier
@@ -2336,7 +2336,7 @@ public class BattleManager : MonoBehaviour
         switch(kind){
             case "wall": case "gate": return 5;
             case "forge": return 20;
-            case "princess": return 25;
+            case "archertower": return 25;
             case "port": return 30;
             default: return 0;
         }
@@ -2383,7 +2383,7 @@ public class BattleManager : MonoBehaviour
         switch(kind){
             case "hospital": return 350;
             case "farm": return 200;
-            case "princess": return 450;
+            case "archertower": return 450;
             case "wall": return WallCost; // Instinct 2026-12-29 14:09: 200 (was 250, was 80)
             case "hunterhut": return 300;
             case "dragonroost": return 800;
@@ -2849,9 +2849,25 @@ public class BattleManager : MonoBehaviour
             }
         }
     } // scales with player trophies, set by GameBootstrap
+    // The one place the old name survives, and it has to: a save written before 2026-12-31 keys this
+    // building's level as "lvl_<civ>_princess", and a rename that ignores it silently resets the
+    // player's tower to level 1. This string is data read once and copied forward, never written
+    // again, and it is the only occurrence of the old name left in the tree (Kesho via main,
+    // 2026-12-31 07:36 EET).
+    public const string LegacyTowerKind = "princess";
     public int LevelOf(int team,string kind){
         if(team==1) return Mathf.Clamp(cpuLevel,1,5);
-        return Mathf.Clamp(PlayerPrefs.GetInt("lvl_"+playerCiv+"_"+kind,1),1,5);
+        int lvl=PlayerPrefs.GetInt("lvl_"+playerCiv+"_"+kind,0);
+        if(lvl<=0 && kind=="archertower"){
+            int old=PlayerPrefs.GetInt("lvl_"+playerCiv+"_"+LegacyTowerKind,0);
+            if(old>0){
+                lvl=old;
+                PlayerPrefs.SetInt("lvl_"+playerCiv+"_"+kind,lvl);
+                PlayerPrefs.Save();
+                Debug.Log("[TKSAVE] carried the archer tower level over from the old key: "+old);
+            }
+        }
+        return Mathf.Clamp(lvl<1?1:lvl,1,5);
     }
     // hits land at the swing/shoot moment of the attack clip, not on button-press frame
     class PendingHit { public float t; public Entity from; public Entity target; public float dmg; public string fromKind; public bool ranged; }
@@ -3081,7 +3097,7 @@ public class BattleManager : MonoBehaviour
     }
 
     // Adam's sequence: break the towers first — the king is shielded and
-    // untargetable while either of his princess towers still stands.
+    // untargetable while either of his archer towers still stands.
     public bool KingShielded(Entity king)
     {
         if(king==null || king.kind!="king") return false;
@@ -3091,7 +3107,7 @@ public class BattleManager : MonoBehaviour
         // unchanged (his towers are his own choice).
         if(!IsTenBase&&king.team==1 && !cpuFirstTowerStood) return true; // CPU rule: 1v1 only (#4)
         foreach(var e in entities)
-            if(e.kind=="princess" && e.Alive &&
+            if(e.kind=="archertower" && e.Alive &&
                (IsTenBase? e.owner==king.owner : e.team==king.team)) return true;
         return false;
     }
@@ -3252,9 +3268,9 @@ public class BattleManager : MonoBehaviour
         return PerSoldierCost(swarm)*AiBattalionSize()+200; }
     // Instinct 187077 defensive recall radius, centre distance from the CPU
     // king. Grounded in the base layout, not a new balance number: the plan
-    // princess slots (+-25, 31+BaseShift=43) sit 29.2 from the king centre
+    // archer tower slots (+-25, 31+BaseShift=43) sit 29.2 from the king centre
     // (0, 46+BaseShift=58), so an enemy closer to the king than his own
-    // princess towers triggers the recall; on the front approach that is
+    // archer towers triggers the recall; on the front approach that is
     // z=28, just in front of the guard post (z=30) and the barracks/archery
     // line (z=33), well before ranged (5.8) or catapult (11.5) fire can
     // reach the king. Centre distance, not surface: the castle footprint is
@@ -4175,7 +4191,7 @@ public class BattleManager : MonoBehaviour
     }    static bool IsTank(string k){ return k=="knight"||k=="shadowknight"||k=="hero"||k=="octo"; }
     // ---- target search: spatial hash + refresh interval (2026-12-29) ----
     // Before: every unit scanned the whole entity list every frame, and for every candidate it
-    // scanned the whole list AGAIN to find the team's princess. At 60 units that is up to 3,600
+    // scanned the whole list AGAIN to find the team's archertower. At 60 units that is up to 3,600
     // full-list passes a second. Now the answer comes from a 4 m grid (the 3x3 neighbourhood
     // spans 12 m, wider than the widest aggro of 8 m), the tower list is built once with the
     // grid, and an answer is reused for TargetRefresh seconds. A dead target is re-acquired at
@@ -4185,7 +4201,7 @@ public class BattleManager : MonoBehaviour
     static int TgtW{ get{ return Mathf.CeilToInt((MapHalfX-3.5f)*2f/TgtCell)+1; } }
     static int TgtH{ get{ return Mathf.CeilToInt((MapHalfZ-3.5f)*2f/TgtCell)+1; } }
     List<Entity>[] tgtBuckets;
-    readonly List<Entity>[] tgtPrincess=new List<Entity>[10];
+    readonly List<Entity>[] tgtArcherTower=new List<Entity>[10];
     int tgtFrame=-1;
     public static int TargetScans;   // proof counter: real scans, not units x frames
     int TgtIx(float x){ int i=Mathf.FloorToInt((x+(MapHalfX-3.5f))/TgtCell); return i<0?0:(i>=TgtW?TgtW-1:i); }
@@ -4200,7 +4216,7 @@ public class BattleManager : MonoBehaviour
             for(int i=0;i<tgtBuckets.Length;i++) tgtBuckets[i]=new List<Entity>(4);
         }
         for(int i=0;i<tgtBuckets.Length;i++) tgtBuckets[i].Clear();
-        for(int t=0;t<10;t++){ if(tgtPrincess[t]==null) tgtPrincess[t]=new List<Entity>(2); else tgtPrincess[t].Clear(); }
+        for(int t=0;t<10;t++){ if(tgtArcherTower[t]==null) tgtArcherTower[t]=new List<Entity>(2); else tgtArcherTower[t].Clear(); }
         // 2026-12-29 (run 1370741): an entity whose GameObject was destroyed but which was still
         // in the list made e.Pos throw a NullReferenceException in Update on EVERY frame, so the
         // rest of the battle loop never ran and both proof passes sat to their 20-minute caps (the
@@ -4212,7 +4228,7 @@ public class BattleManager : MonoBehaviour
             Vector3 p;
             try{ p=e.Pos; }catch(System.Exception){ entities.RemoveAt(i); DeadRefsDropped++; continue; }
             tgtBuckets[TgtIz(p.z)*TgtW+TgtIx(p.x)].Add(e);
-            if(e.team>=0&&e.team<10&&e.kind=="princess") tgtPrincess[e.team].Add(e);
+            if(e.team>=0&&e.team<10&&e.kind=="archertower") tgtArcherTower[e.team].Add(e);
         }
         if(DeadRefsDropped>0&&!deadRefLogged){
             deadRefLogged=true;
@@ -4234,7 +4250,7 @@ public class BattleManager : MonoBehaviour
         // Defensive zone is at least 7 (leashed to the anchor, no auto-march).
         float aggro = Mathf.Max(e.range+2.4f,7f);
         int ax=TgtIx(e.Pos.x), az=TgtIz(e.Pos.z);
-        var princess = (e.team>=0&&e.team<10)?tgtPrincess[e.team]:null;
+        var archertower = (e.team>=0&&e.team<10)?tgtArcherTower[e.team]:null;
         for(int dz=-1;dz<=1;dz++) for(int dx=-1;dx<=1;dx++){
             int gx=ax+dx, gz=az+dz;
             if(gx<0||gz<0||gx>=TgtW||gz>=TgtH) continue;
@@ -4254,8 +4270,8 @@ public class BattleManager : MonoBehaviour
                 if(e.ranged && IsTank(o.kind)) score+=2.0f;                       // archers prefer softer targets
                 if(e.ranged && IsCavalry(o.kind)) score-=1.5f;                    // shoot charging cavalry first
                 score -= (1f-o.hp/Mathf.Max(1f,o.maxHp))*3.0f;                    // focus fire: finish wounded
-                if(princess!=null)
-                    foreach(var tw in princess)                                   // defend our towers
+                if(archertower!=null)
+                    foreach(var tw in archertower)                                   // defend our towers
                         if(tw.Alive && Vector3.Distance(o.Pos,tw.Pos)<9f){ score-=5f; break; }
                 if(score<bestD){ best=o; bestD=score; }
             }
@@ -5652,10 +5668,10 @@ public class BattleManager : MonoBehaviour
         // on top of the old ring/renderer hide. Hold the top here.
         if(e.garrisonTower!=null){
             if(e.garrisonTower.Alive){
-                // scale-fix: on the measured tower top (14 m princess;
+                // scale-fix: on the measured tower top (14 m archertower;
                 // fixed 4.6 m was inside the tower)
                 float topY=e.garrisonTower.platformY>0.1f?e.garrisonTower.platformY
-                                                          :GameBootstrap.PrincessPlatformY(e.garrisonTower.civ);
+                                                          :GameBootstrap.ArcherTowerPlatformY(e.garrisonTower.civ);
                 p.y=e.garrisonTower.Pos.y+topY; e.groundY=p.y;
                 e.groundFrame=Time.frameCount;
                 e.transform.position=p; e.prevPos=p; return;
@@ -6055,7 +6071,7 @@ public class BattleManager : MonoBehaviour
         if(t.kind=="ship") AudioManager.PlayId("cbt_ship_hit");
         // counters: armoured knights shrug off tower arrows and resist magic
         if(t.kind=="knight"||t.kind=="shadowknight"){
-            if(fromKind=="princess") dmg*=0.45f;
+            if(fromKind=="archertower") dmg*=0.45f;
             if(fromKind=="firemage"||fromKind=="magicarcher") dmg*=0.70f;
         }
         if(t.kind=="swordsman" && (fromKind=="firemage")) dmg*=1.30f; // AoE melts swarms
@@ -6232,7 +6248,7 @@ public class BattleManager : MonoBehaviour
                 // shield from the king below, which is the whole point of the tower.
                 if(t.team==1){ game.AddEventProgress("towers",1); game.AddXp(15); }
                 game.ShowBanner(t.team==1?Loc.T("bn.tower_down_ours"):Loc.T("bn.tower_down_theirs"));
-                RefreshKingExposure(); // both princess towers down -> king exposed
+                RefreshKingExposure(); // both archer towers down -> king exposed
             } else {
                 game.ShowBanner(t.team==1 ? Loc.T("bn.train_bldg_ours") : Loc.T("bn.train_bldg_theirs"));
             }
@@ -6261,7 +6277,7 @@ public class BattleManager : MonoBehaviour
             else ranged++;
         }
         int threatLane = threatX>=0?1:-1;
-        // weakest player princess tower = push lane
+        // weakest player archer tower = push lane
         int pushLane=1; float weakest=1e9f; Entity pushTarget=null;
         foreach(var e in entities)
             if(e.isTower&&e.team==0&&e.Alive&&e.hp<weakest){ weakest=e.hp; pushLane=e.Pos.x>=0?1:-1; pushTarget=e; }
@@ -6518,7 +6534,7 @@ public class BattleManager : MonoBehaviour
         // next AI tick, every tick, until full. (Base damage means it is
         // never silent while it waits for them.)
         foreach(var tw in entities)
-            if(tw.team==1&&tw.kind=="princess"&&tw.Alive&&tw.constructT<=0&&tw.garrison<GarrisonCap(tw))
+            if(tw.team==1&&tw.kind=="archertower"&&tw.Alive&&tw.constructT<=0&&tw.garrison<GarrisonCap(tw))
                 SendArchersToTower(tw);
         // flank wave: cavalry across the FAR bridge while main army pushes
         if(canAttack && cpuLevel>=2 && elixirC>=640f && rng.NextDouble()<0.5){
@@ -6991,7 +7007,7 @@ public class BattleManager : MonoBehaviour
     public int GarrisonCap(Entity tower){ return 4+(tower.buildingLevel-1); }
     public int SendArchersToTower(Entity tower)
     {
-        if(tower==null||tower.kind!="princess") return 0;
+        if(tower==null||tower.kind!="archertower") return 0;
         int sent=0;
         var cands=new List<Entity>();
         foreach(var e in entities)
@@ -7009,7 +7025,7 @@ public class BattleManager : MonoBehaviour
             // with no platform under them.
             float ang=(tower.garrison-1)*(Mathf.PI*2f/Mathf.Max(1,GarrisonCap(tower)))+0.4f;
             float ringR=0.86f*(tower.radius>0.01f?tower.radius:3.974f);
-            float topY=tower.platformY>0.1f?tower.platformY:GameBootstrap.PrincessPlatformY(tower.civ);
+            float topY=tower.platformY>0.1f?tower.platformY:GameBootstrap.ArcherTowerPlatformY(tower.civ);
             e.transform.position=tower.Pos+new Vector3(Mathf.Cos(ang)*ringR,topY,Mathf.Sin(ang)*ringR);
             e.holdPosition=true; e.hasOrder=false; e.vel=Vector3.zero; e.SetAnim(0);
         }
@@ -7998,7 +8014,7 @@ public static class HitFx
     public static int TypeOf(string fromKind)
     {
         switch(fromKind){
-            case "archer": case "magicarcher": case "princess": return 1;
+            case "archer": case "magicarcher": case "archertower": return 1;
             case "catapult": case "darkcatapult": case "meteor": return 2;
             case "firemage": return 3;
             case "dragon": case "octo": return 4;
@@ -8136,7 +8152,7 @@ public static class HitFx
             HitFlashFx.Spawn(pos,shD);   // hit flash v3 (approved 191389) carries the flash now
         }
         // arrow hit v4 (Echo, approved 191422): the arrow impact, replacing the pooled arrow-type
-        // particles for that class only. Type 1 is archer, magic archer and the princess tower, and
+        // particles for that class only. Type 1 is archer, magic archer and the archer tower, and
         // an arrow lands on units and buildings alike, so this is not gated on isUnit.
         if(t==1){
             var arCam=Camera.main;

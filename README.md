@@ -48,7 +48,7 @@ wanted: "Voice alerts generated with Gemini TTS (voice Alnilam)".
 ## Dark faction buildings: the count is 18, not 16
 
 The build menu has 19 entries. Three of them already have a dark model
-(`ca2/dark_castle_LOD0` for the king, `dark_tower` for the princess tower,
+(`ca2/dark_castle_LOD0` for the king, `dark_tower` for the archer tower,
 `dark_barracks` for the barracks), so it is tempting to say 16 are missing.
 It is 18.
 

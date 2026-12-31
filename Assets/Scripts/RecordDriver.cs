@@ -519,7 +519,7 @@ public class RecordDriver : MonoBehaviour
     // gfx3 (Instinct 186114) / final clip (186136/186138): 46 s proof clip,
     // no commentary/music. Opens on the exact default StartBattle camera,
     // orbits the light base (units moving), passes close by a garrisoned
-    // princess tower so the archers on its top (+4.6, ClampToLand hold)
+    // archer tower so the archers on its top (+4.6, ClampToLand hold)
     // are clearly visible, slow orbit on a bridge fight, then rises to a
     // top-down frame of the whole island and holds. Staging/camera only.
     // captureFramerate=20, every frame captured at 1280x720 -> 20 fps clip.
@@ -643,7 +643,7 @@ public class RecordDriver : MonoBehaviour
         // clip6 (mapchk re-record): gfx5 staging had NO sawmill/forge/
         // hospital/dark-base buildings to show - a match starts castle-
         // only and the CPU builds one building per 14 s. Stage the full
-        // CPU build plan (Battle.cs aiBuild slots, corrected princess
+        // CPU build plan (Battle.cs aiBuild slots, corrected archertower
         // +-23,49.5 and port 9,11.5) for BOTH sides, mirrored, finished
         // (constructT=0), so the clip shows the new ~3.4 m family and
         // the full-size dark base. Camera path/timing/units unchanged.
@@ -658,12 +658,12 @@ public class RecordDriver : MonoBehaviour
                 System.Tuple.Create("elixirstore",-23f,43f+bs),
                 System.Tuple.Create("elixirmine",-23f,48.5f+bs),
                 System.Tuple.Create("knighthall",14f,27f+bs),
-                System.Tuple.Create("princess",-23f,37.5f+bs),
-                System.Tuple.Create("princess",23f,37.5f+bs),
+                System.Tuple.Create("archertower",-23f,37.5f+bs),
+                System.Tuple.Create("archertower",23f,37.5f+bs),
                 System.Tuple.Create("farm",-8f,20f+bs),
                 System.Tuple.Create("hospital",8f,20f+bs),
-                System.Tuple.Create("princess",-30f,40f+bs),
-                System.Tuple.Create("princess",30f,40f+bs),
+                System.Tuple.Create("archertower",-30f,40f+bs),
+                System.Tuple.Create("archertower",30f,40f+bs),
                 System.Tuple.Create("port",9f,BattleManager.RiverHalf+2.8f),
                 System.Tuple.Create("dragonroost",0f,16f+bs),
             };
@@ -689,10 +689,10 @@ public class RecordDriver : MonoBehaviour
                 }
             }
         }
-        // garrison staging (186138): a real princess tower built on the
+        // garrison staging (186138): a real archer tower built on the
         // light field + real archers sent up by SendArchersToTower, so
         // the clip shows the ClampToLand tower-top hold at +4.6.
-        var garTower=game.PlaceBuilding(0,"princess",new Vector3(-18f,0,-28f));
+        var garTower=game.PlaceBuilding(0,"archertower",new Vector3(-18f,0,-28f));
         if(garTower!=null){ garTower.constructT=0f; garTower.hp=garTower.maxHp; }
         var garArc=game.battle.SpawnBattalion(0,UnitDef.DefsFor(game.playerCiv)[1],1,
             new Vector3(-18f,0,-23f),3); // +leader = 4 = garrison cap, all go up

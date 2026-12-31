@@ -408,12 +408,12 @@ public class TKStalemate : MonoBehaviour
             System.Tuple.Create("elixirstore", -41f, 51f + bs),
             System.Tuple.Create("elixirmine", -41f, 65f + bs),
             System.Tuple.Create("knighthall", 11f, 21f + bs),
-            System.Tuple.Create("princess", -25f, 31f + bs),
-            System.Tuple.Create("princess", 25f, 31f + bs),
+            System.Tuple.Create("archertower", -25f, 31f + bs),
+            System.Tuple.Create("archertower", 25f, 31f + bs),
             System.Tuple.Create("farm", -38f, 12f + bs),
             System.Tuple.Create("hospital", 32f, 18f + bs),
-            System.Tuple.Create("princess", -46f, 14f + bs),
-            System.Tuple.Create("princess", 46f, 14f + bs),
+            System.Tuple.Create("archertower", -46f, 14f + bs),
+            System.Tuple.Create("archertower", 46f, 14f + bs),
             System.Tuple.Create("port", 14f, BattleManager.RiverHalf + 2.8f),
             System.Tuple.Create("dragonroost", 0f, 9f + bs),
         };
@@ -450,8 +450,8 @@ public class TKStalemate : MonoBehaviour
         float real0 = Time.realtimeSinceStartup;
         float nextLog = 0f, nextTrain = 0f; int trainIx = 0;
         float kingDmg0 = -1f, kingDmg1 = -1f;
-        var princessFirstDmg = new Dictionary<Entity, float>();
-        var princessDeath = new Dictionary<Entity, float>();
+        var archertowerFirstDmg = new Dictionary<Entity, float>();
+        var archertowerDeath = new Dictionary<Entity, float>();
         dtSum = 0f; dtMax = 0f; dtFrames = 0;
         float prevT = game.battle.matchElapsed;
         game.battle.running = true;
@@ -490,22 +490,22 @@ public class TKStalemate : MonoBehaviour
                         + " supplyCap0=" + game.battle.SupplyCap(0));
                 }
             }
-            // crossing tracker + princess/king first damage, every frame
+            // crossing tracker + archertower/king first damage, every frame
             foreach (var e in game.battle.entities)
             {
                 if (e == null) continue;
-                if (e.kind == "princess")
+                if (e.kind == "archertower")
                 {
-                    if (!princessFirstDmg.ContainsKey(e) && e.hp < e.maxHp - 0.001f)
+                    if (!archertowerFirstDmg.ContainsKey(e) && e.hp < e.maxHp - 0.001f)
                     {
-                        princessFirstDmg[e] = t;
-                        Debug.Log("[STALE]|MATCH-EVENT|princess team=" + e.team + " pos=" + V(e.Pos)
+                        archertowerFirstDmg[e] = t;
+                        Debug.Log("[STALE]|MATCH-EVENT|archertower team=" + e.team + " pos=" + V(e.Pos)
                             + " firstDamage t=" + F(t) + " hp=" + F(e.hp) + "/" + F(e.maxHp));
                     }
-                    if (!princessDeath.ContainsKey(e) && !e.Alive)
+                    if (!archertowerDeath.ContainsKey(e) && !e.Alive)
                     {
-                        princessDeath[e] = t;
-                        Debug.Log("[STALE]|MATCH-EVENT|princess team=" + e.team + " pos=" + V(e.Pos)
+                        archertowerDeath[e] = t;
+                        Debug.Log("[STALE]|MATCH-EVENT|archertower team=" + e.team + " pos=" + V(e.Pos)
                             + " DESTROYED t=" + F(t));
                     }
                     continue;
@@ -618,10 +618,10 @@ public class TKStalemate : MonoBehaviour
                       + " hp=" + F(bat.attackTarget.hp))
                 + " hasDest=" + bat.hasDest + " dest=" + V(bat.dest));
         }
-        // princess final state
+        // archertower final state
         foreach (var e in game.battle.entities)
-            if (e != null && e.kind == "princess")
-                Debug.Log("[STALE]|MATCH-PRINCESS|team=" + e.team + " pos=" + V(e.Pos)
+            if (e != null && e.kind == "archertower")
+                Debug.Log("[STALE]|MATCH-ARCHERTOWER|team=" + e.team + " pos=" + V(e.Pos)
                     + " hp=" + F(e.hp) + "/" + F(e.maxHp) + " alive=" + e.Alive + " garrison=" + e.garrison);
     }
     static long RssMb()
@@ -636,7 +636,7 @@ public class TKStalemate : MonoBehaviour
         for (int team = 0; team < 2; team++)
         {
             int alive = 0, south = 0, river = 0, north = 0;
-            int tgtUnit = 0, tgtKing = 0, tgtPrincess = 0, tgtBldg = 0, tgtNone = 0;
+            int tgtUnit = 0, tgtKing = 0, tgtArcherTower = 0, tgtBldg = 0, tgtNone = 0;
             int atkOrd = 0, moveOrd = 0, hold = 0;
             foreach (var e in game.battle.entities)
             {
@@ -648,7 +648,7 @@ public class TKStalemate : MonoBehaviour
                 var t = e.target;
                 if (t == null) tgtNone++;
                 else if (t.kind == "king") tgtKing++;
-                else if (t.kind == "princess") tgtPrincess++;
+                else if (t.kind == "archertower") tgtArcherTower++;
                 else if (t.isUnit) tgtUnit++;
                 else tgtBldg++;
                 if (e.attackOrder) atkOrd++;
@@ -659,7 +659,7 @@ public class TKStalemate : MonoBehaviour
             foreach (var kv in tracks)
                 if (kv.Value.team == team) { spawned++; if (kv.Value.crossed) crossedEver++; }
             outp += "team" + team + "[alive=" + alive + " south/river/north=" + south + "/" + river + "/" + north
-                + " tgt unit/king/princess/bldg/none=" + tgtUnit + "/" + tgtKing + "/" + tgtPrincess + "/" + tgtBldg + "/" + tgtNone
+                + " tgt unit/king/archertower/bldg/none=" + tgtUnit + "/" + tgtKing + "/" + tgtArcherTower + "/" + tgtBldg + "/" + tgtNone
                 + " ord atk/move/hold=" + atkOrd + "/" + moveOrd + "/" + hold
                 + " crossedEver=" + crossedEver + "/" + spawned + "] ";
         }

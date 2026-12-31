@@ -93,12 +93,12 @@ public class TKArcherFix : MonoBehaviour
             System.Tuple.Create("elixirstore", -41f, 51f + bs),
             System.Tuple.Create("elixirmine", -41f, 65f + bs),
             System.Tuple.Create("knighthall", 11f, 21f + bs),
-            System.Tuple.Create("princess", -25f, 31f + bs),
-            System.Tuple.Create("princess", 25f, 31f + bs),
+            System.Tuple.Create("archertower", -25f, 31f + bs),
+            System.Tuple.Create("archertower", 25f, 31f + bs),
             System.Tuple.Create("farm", -38f, 12f + bs),
             System.Tuple.Create("hospital", 32f, 18f + bs),
-            System.Tuple.Create("princess", -46f, 14f + bs),
-            System.Tuple.Create("princess", 46f, 14f + bs),
+            System.Tuple.Create("archertower", -46f, 14f + bs),
+            System.Tuple.Create("archertower", 46f, 14f + bs),
             System.Tuple.Create("port", 14f, BattleManager.RiverHalf + 2.8f),
             System.Tuple.Create("dragonroost", 0f, 9f + bs),
         };
@@ -106,14 +106,14 @@ public class TKArcherFix : MonoBehaviour
         {
             // lean standalone staging for the final phase only: full-plan
             // staging OOM/thrashed twice (entities 517 / frozen at 397);
-            // castles + training buildings + princess towers is the
+            // castles + training buildings + archer towers is the
             // smallest state that still has to fight a real match out.
             plan = new List<System.Tuple<string, float, float>> {
                 System.Tuple.Create("FIRST", -27f, 21f + bs),
                 System.Tuple.Create("archery", -10f, 21f + bs),
                 System.Tuple.Create("knighthall", 11f, 21f + bs),
-                System.Tuple.Create("princess", -25f, 31f + bs),
-                System.Tuple.Create("princess", 25f, 31f + bs),
+                System.Tuple.Create("archertower", -25f, 31f + bs),
+                System.Tuple.Create("archertower", 25f, 31f + bs),
                 System.Tuple.Create("farm", -38f, 12f + bs),
             };
         }
@@ -126,8 +126,8 @@ public class TKArcherFix : MonoBehaviour
             {
                 var e = Place(game, team, step.Item1 == "FIRST" ? first : step.Item1,
                               new Vector3(step.Item2, 0, s * step.Item3));
-                if (team == 0 && step.Item1 == "princess" && step.Item2 < -20f && step.Item2 > -30f) towerL = e;
-                if (team == 1 && step.Item1 == "princess" && step.Item2 < -20f && step.Item2 > -30f) towerD = e;
+                if (team == 0 && step.Item1 == "archertower" && step.Item2 < -20f && step.Item2 > -30f) towerL = e;
+                if (team == 1 && step.Item1 == "archertower" && step.Item2 < -20f && step.Item2 > -30f) towerD = e;
                 if (team == 0 && step.Item1 == "dragonroost") roost = e;
                 if (team == 0 && step.Item1 == "FIRST") barracks = e;
             }

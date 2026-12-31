@@ -253,7 +253,7 @@ public class BuildingIdle : MonoBehaviour
         if (e == null || e.model == null) return;
         // wall, gate and tower are excluded: soldiers stand on them, and a moving wall reads as
         // the ground shifting under the men.
-        if (e.kind == "wall" || e.kind == "princess" || e.isGate)
+        if (e.kind == "wall" || e.kind == "archertower" || e.isGate)
         {
             if (idleAttachLogged.Add(e.kind + "|optout"))
                 Debug.Log("[TKIDLE] " + e.kind + " opts out of the idle driver (wall, tower or gate)");
@@ -374,7 +374,7 @@ public class BuildingIdle : MonoBehaviour
     // Kinds Attach refuses, so the static combine must not reserve anything for them.
     public static bool OptsOut(string kind, bool isGate)
     {
-        return kind == "wall" || kind == "princess" || isGate;
+        return kind == "wall" || kind == "archertower" || isGate;
     }
 
     // Would Build() actually end up driving this renderer? Mirrors Build's own decision, so a

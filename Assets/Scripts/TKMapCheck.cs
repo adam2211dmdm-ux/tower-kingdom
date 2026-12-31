@@ -147,7 +147,7 @@ public class TKMapCheck : MonoBehaviour
         game.BuildArena(null);
         for (int i = 0; i < 3; i++) yield return null;
         world = GameObject.Find("World");
-        string[] menuKinds = { "king", "princess", "barracks", "archery", "knighthall", "sawmill", "forge", "hunterhut" };
+        string[] menuKinds = { "king", "archertower", "barracks", "archery", "knighthall", "sawmill", "forge", "hunterhut" };
         foreach (Transform child in world.transform)
         {
             string n = child.gameObject.name;
@@ -208,12 +208,12 @@ public class TKMapCheck : MonoBehaviour
             System.Tuple.Create("elixirstore", -23f, 43f + bs),
             System.Tuple.Create("elixirmine", -23f, 48.5f + bs),
             System.Tuple.Create("knighthall", 14f, 27f + bs),
-            System.Tuple.Create("princess", -23f, 37.5f + bs),
-            System.Tuple.Create("princess", 23f, 37.5f + bs),
+            System.Tuple.Create("archertower", -23f, 37.5f + bs),
+            System.Tuple.Create("archertower", 23f, 37.5f + bs),
             System.Tuple.Create("farm", -8f, 20f + bs),
             System.Tuple.Create("hospital", 8f, 20f + bs),
-            System.Tuple.Create("princess", -30f, 40f + bs),
-            System.Tuple.Create("princess", 30f, 40f + bs),
+            System.Tuple.Create("archertower", -30f, 40f + bs),
+            System.Tuple.Create("archertower", 30f, 40f + bs),
             System.Tuple.Create("port", 9f, BattleManager.RiverHalf + 2.8f),
             System.Tuple.Create("dragonroost", 0f, 16f + bs),
         };

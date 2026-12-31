@@ -179,7 +179,7 @@ public static class TKSettings
     public static readonly string[] ProgressKeyNames={
         "civ","arena","playerName","gold","trophies","tutorial","cup","progress","wins","losses"};
     public static readonly string[] ProgressKinds={
-        "king","princess","barracks","archery","knighthall","forge","farm","waterworks","fishery",
+        "king","archertower","barracks","archery","knighthall","forge","farm","waterworks","fishery",
         "cookhouse","port","elixirstore","meatstore","sawmill","bowworkshop","hospital","hunterhut",
         "dragonroost","elixirmine"};
     public static int ProgressKeys()
@@ -198,7 +198,7 @@ public static class TKSettings
         PlayerPrefs.DeleteKey("losses");
         foreach(var k in new[]{"lvl_0_king","lvl_1_king"}) PlayerPrefs.DeleteKey(k);
         // every per-kind level key the battle writes
-        foreach(var kind in new[]{"king","princess","barracks","archery","knighthall","forge","farm",
+        foreach(var kind in new[]{"king","archertower","barracks","archery","knighthall","forge","farm",
                                   "waterworks","fishery","cookhouse","port","elixirstore","meatstore",
                                   "sawmill","bowworkshop","hospital","hunterhut","dragonroost","elixirmine"})
             for(int c=0;c<2;c++) PlayerPrefs.DeleteKey("lvl_"+c+"_"+kind);

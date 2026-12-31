@@ -113,12 +113,12 @@ public class TKScaleFix : MonoBehaviour
             System.Tuple.Create("elixirstore", -41f, 51f + bs),
             System.Tuple.Create("elixirmine", -41f, 65f + bs),
             System.Tuple.Create("knighthall", 11f, 21f + bs),
-            System.Tuple.Create("princess", -25f, 31f + bs),
-            System.Tuple.Create("princess", 25f, 31f + bs),
+            System.Tuple.Create("archertower", -25f, 31f + bs),
+            System.Tuple.Create("archertower", 25f, 31f + bs),
             System.Tuple.Create("farm", -38f, 12f + bs),
             System.Tuple.Create("hospital", 32f, 18f + bs),
-            System.Tuple.Create("princess", -46f, 14f + bs),
-            System.Tuple.Create("princess", 46f, 14f + bs),
+            System.Tuple.Create("archertower", -46f, 14f + bs),
+            System.Tuple.Create("archertower", 46f, 14f + bs),
             System.Tuple.Create("port", 14f, BattleManager.RiverHalf + 2.8f),
             System.Tuple.Create("dragonroost", 0f, 9f + bs),
         };
@@ -135,10 +135,10 @@ public class TKScaleFix : MonoBehaviour
         }
         for (int i = 0; i < 5; i++) yield return null;
 
-        // ---- garrison: 4 archers up the south inner princess ----
+        // ---- garrison: 4 archers up the south inner archertower ----
         Entity tower = null;
         foreach (var e in game.battle.entities)
-            if (e.team == 0 && e.kind == "princess" && Mathf.Abs(e.Pos.x + 25f) < 1f) tower = e;
+            if (e.team == 0 && e.kind == "archertower" && Mathf.Abs(e.Pos.x + 25f) < 1f) tower = e;
         var archerDef = UnitDef.DefsFor(0)[1];
         for (int i = 0; i < 4; i++)
             game.battle.SpawnUnit(0, archerDef, new Vector3(-25f + i * 1.2f, 0, -36f));

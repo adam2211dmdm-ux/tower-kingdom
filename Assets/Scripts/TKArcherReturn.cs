@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 
 // -tkArcherReturn (2026-12-25, Instinct 186479/186480): ONE run, three
-// checks. (1) Patch-133 archer return: garrison a princess tower,
+// checks. (1) Patch-133 archer return: garrison a archer tower,
 // destroy it, archers must exit as normal units; also exercise the
 // «أنزل الرماة» button path (SelRelease onClick) on a second tower.
 // (2) Tower selection panel frame, Arabic UI, release button visible.
@@ -117,8 +117,8 @@ public class TKArcherReturn : MonoBehaviour
 
         // ---- tower A: destroy-with-garrison ----
         var towerPos = new Vector3(-25f, 0, -(31f + bs));
-        bool legalA = game.CanBuildAt(0, "princess", towerPos);
-        var towerA = game.PlaceBuilding(0, "princess", towerPos);
+        bool legalA = game.CanBuildAt(0, "archertower", towerPos);
+        var towerA = game.PlaceBuilding(0, "archertower", towerPos);
         if (towerA != null) { towerA.constructT = 0; towerA.hp = towerA.maxHp; }
         Debug.Log("[RET]|TOWERA|canBuildAt=" + legalA + "|placed=" + (towerA != null)
             + "|pos=" + (towerA != null ? towerA.Pos.ToString("F2") : "-")
@@ -204,8 +204,8 @@ public class TKArcherReturn : MonoBehaviour
 
         // ---- (1b) «أنزل الرماة» button path on tower B ----
         var towerPosB = new Vector3(25f, 0, -(31f + bs));
-        bool legalB = game.CanBuildAt(0, "princess", towerPosB);
-        var towerB = game.PlaceBuilding(0, "princess", towerPosB);
+        bool legalB = game.CanBuildAt(0, "archertower", towerPosB);
+        var towerB = game.PlaceBuilding(0, "archertower", towerPosB);
         if (towerB != null) { towerB.constructT = 0; towerB.hp = towerB.maxHp; }
         var archersB = new List<Entity>();
         for (int i = 0; i < 4; i++)

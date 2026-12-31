@@ -262,7 +262,7 @@ public class TKPathIconDamage : MonoBehaviour
         // each tab is opened, its cards censused, then shot.
         foreach (var iconTab in new[] {
             new[] { "soldiers", "barracks", "archery", "knighthall", "forge" },
-            new[] { "defense", "princess", "wall", "hospital", "port" },
+            new[] { "defense", "archertower", "wall", "hospital", "port" },
             new[] { "economy", "farm", "elixirstore", "elixirmine", "meatstore",
                     "waterworks", "sawmill", "hunterhut", "fishery", "cookhouse" },
             new[] { "magic", "dragonroost" } })

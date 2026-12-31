@@ -1002,12 +1002,12 @@ public class GameBootstrap : MonoBehaviour
         System.Tuple.Create("elixirstore",-41f,76f),
         System.Tuple.Create("elixirmine",-41f,90f),
         System.Tuple.Create("knighthall",11f,46f),
-        System.Tuple.Create("princess",-25f,56f),
-        System.Tuple.Create("princess",25f,56f),
+        System.Tuple.Create("archertower",-25f,56f),
+        System.Tuple.Create("archertower",25f,56f),
         System.Tuple.Create("farm",-38f,37f),
         System.Tuple.Create("hospital",32f,43f),
-        System.Tuple.Create("princess",-46f,39f),
-        System.Tuple.Create("princess",46f,39f),
+        System.Tuple.Create("archertower",-46f,39f),
+        System.Tuple.Create("archertower",46f,39f),
         System.Tuple.Create("port",14f,11.5f),
         System.Tuple.Create("dragonroost",0f,34f),
         System.Tuple.Create("waterworks",24f,87f),
@@ -1629,7 +1629,7 @@ public class GameBootstrap : MonoBehaviour
             // at the approved positions, owner 0..9, team by side,
             // castle shrunk to the 30x30 plot (TenBaseCastleScale).
             // A match still starts with ONLY the castle (Adam v2.4) -
-            // princess towers are built by each owner, none pre-spawned,
+            // archer towers are built by each owner, none pre-spawned,
             // exactly as 1v1. Central castle: Instinct 188284(c) -
             // king model x1.2, HP x3, neutral at (0,0) from the start.
             for(int owner=0;owner<10;owner++)
@@ -1662,17 +1662,17 @@ public class GameBootstrap : MonoBehaviour
                 continue;
             }
             // menu backdrop only: keep every building outside the castle's 34x30 footprint.
-            // mapchk: princess z matches the corrected CPU slot (37.5+bs);
+            // mapchk: archertower z matches the corrected CPU slot (37.5+bs);
             // sawmill/forge/hunterhut menu scales follow the corrected
             // BuildingScale table at the menu's ~1.16x grandeur (was
             // 1.6/1.6/1.7, which after the 0.62 removal overlapped the
-            // princess towers by 7.99/4.10 m2 on the light side).
+            // archer towers by 7.99/4.10 m2 on the light side).
             int civ = team==0?playerCiv:1-playerCiv;
             // scale-fix: backdrop slots re-spaced on measured footprints
             // (sawmill/forge forward to z=38, hunterhut back to z=60) so
             // the menu cluster does not interpenetrate at target heights.
-            AddStructure(bm,team,"princess",new Vector3(-23f,0,s*(37.5f+bs)),rot,2.45f,1450,0,1.7f,17.4f,PlaceRadius("princess",civ));
-            AddStructure(bm,team,"princess",new Vector3( 23f,0,s*(37.5f+bs)),rot,2.45f,1450,0,1.7f,17.4f,PlaceRadius("princess",civ));
+            AddStructure(bm,team,"archertower",new Vector3(-23f,0,s*(37.5f+bs)),rot,2.45f,1450,0,1.7f,17.4f,PlaceRadius("archertower",civ));
+            AddStructure(bm,team,"archertower",new Vector3( 23f,0,s*(37.5f+bs)),rot,2.45f,1450,0,1.7f,17.4f,PlaceRadius("archertower",civ));
             string firstBuilding = "barracks"; // 188656: dark backdrop barracks too (dark_barracks)
             AddStructure(bm,team,firstBuilding,new Vector3(-14f,0,s*(25f+bs)),rot,2.2f,950,0,1f,0,PlaceRadius(firstBuilding,civ));
             AddStructure(bm,team,"archery",new Vector3(0,0,s*(25f+bs)),rot,2.2f,950,0,1f,0,PlaceRadius("archery",civ));
@@ -1691,7 +1691,7 @@ public class GameBootstrap : MonoBehaviour
                 string nm=tr.name;
                 if(nm.StartsWith("barracks_")||nm.StartsWith("archery_")||nm.StartsWith("knighthall_")||
                    nm.StartsWith("sawmill_")||nm.StartsWith("forge_")||nm.StartsWith("hunterhut_")||
-                   nm.StartsWith("princess_")||nm.StartsWith("king_")) BackdropBuildings.Add(tr.gameObject);
+                   nm.StartsWith("archertower_")||nm.StartsWith("king_")) BackdropBuildings.Add(tr.gameObject);
             }
             int kept=0, skipped=0; string firstSkip="none";
             foreach(var seg in PerimSegs){
@@ -2224,11 +2224,11 @@ public class GameBootstrap : MonoBehaviour
     // roof cone dia 5.008 y9.409..12.900. Platform top sits at the dome
     // base / collar top: a battlement walkway around the dome, NOT a
     // disc at the 13.694 finial tip floating above it.
-    public static float PrincessPlatformY(int civ){ return civ==1?8.90f:9.35f; }
+    public static float ArcherTowerPlatformY(int civ){ return civ==1?8.90f:9.35f; }
 
     void BuildArcherPlatform(GameObject go,GameObject model,int civ){
-        float R=PlaceRadius("princess",civ); // measured footprint radius: light 3.974, dark 3.216
-        float topY=PrincessPlatformY(civ);
+        float R=PlaceRadius("archertower",civ); // measured footprint radius: light 3.974, dark 3.216
+        float topY=ArcherTowerPlatformY(civ);
         // dome proportion: shrink the roof meshes toward the tower axis
         // (light dome 6.358 wide vs 5.624 body and vs castle towers;
         // dark cone 5.008 vs 3.794 shaft). x/z only for dark (own pivot),
@@ -2287,7 +2287,7 @@ public class GameBootstrap : MonoBehaviour
 
     // Instinct 186452/186457: dragon roost was black/blue-sheen foreign
     // (roost stone 0.16,0.18,0.24 / stone2 0.09,0.10,0.14 measured) vs
-    // the faction stone set (princess stone 0.33,0.37,0.44, stone_l
+    // the faction stone set (archertower stone 0.33,0.37,0.44, stone_l
     // 0.47,0.51,0.58); blue roofs (0.03,0.20,0.72 / roof_l 0.12,0.42,
     // 0.98) read plastic vs the castle. Runtime shared-material remap:
     // no FBX/material asset edits, one cached material per source+rule.
@@ -2374,7 +2374,7 @@ public class GameBootstrap : MonoBehaviour
     public static void RecolourPreviewModel(GameObject model,string modelName){
         int pciv=EffectivePreviewCiv();
         if(model==null||string.IsNullOrEmpty(modelName)||pciv<0) return;
-        string[] bkinds={"king","princess","barracks","archery","knighthall","hunterhut","hospital",
+        string[] bkinds={"king","archertower","barracks","archery","knighthall","hunterhut","hospital",
             "wall","bowworkshop","sawmill","forge","farm","waterworks","fishery","cookhouse","port",
             "elixirstore","meatstore","dragonroost","elixirmine"};
         foreach(var k in bkinds){
@@ -2417,7 +2417,7 @@ public class GameBootstrap : MonoBehaviour
                 // either way is caught. Newly caught by this: roof_blue,
                 // roof_dark_blue, accent_blue, accent_dark_blue (forge
                 // civ0) and roof_red, roof_dark_red, accent_red,
-                // accent_dark_red (forge civ1, dark church, dark princess).
+                // accent_dark_red (forge civ1, dark church, dark archertower).
                 // Desat 0.55 -> 0.72: at 0.55 the neighbour light roofs
                 // (b_blue_roof 0.128,0.205,0.439) still read bright plastic
                 // against the castle; 0.72 lands the whole set in slate.
@@ -2554,7 +2554,7 @@ public class GameBootstrap : MonoBehaviour
     // Audit (unity-perf-before2-20261225.log): 38 full-plan buildings =
     // 1125 enabled renderers / 1145 submeshes; most KayKit models are
     // already one renderer per material, but dragonroost is 65 renderers
-    // over 8 materials, dark princess 74 over 15 (44 model + 30 archer
+    // over 8 materials, dark archertower 74 over 15 (44 model + 30 archer
     // platform primitives), dark church 49 over 14. Combine every static
     // MeshRenderer of the building (model + platform parts) into one mesh
     // per (shadow mode, receive-shadows) group, one submesh per material,
@@ -2765,7 +2765,7 @@ public class GameBootstrap : MonoBehaviour
             // every building by a hidden 0.62 (dark: 0.62*0.16), while
             // BuildSite.Close restored model scale to e.baseScale (the full
             // PlaceBuilding scale) and the placement ghost previewed at full
-            // scale - three different sizes for one building. A princess
+            // scale - three different sizes for one building. A archertower
             // tower therefore stood 2.92 m tall until construction finished
             // (archers garrison at 4.60 m, floating 1.68 m), then jumped
             // x1.61 to 4.71 m; dark buildings jumped x6.25. The FBX import
@@ -2889,7 +2889,7 @@ public class GameBootstrap : MonoBehaviour
             // pennants now, so the swap runs here already: BlueBanner matches a banner/team texture
             // by name, and a material called *pennant* is matched by the pennant rule below.
             if(kind=="hospital"&&team==0) BlueBanner(model);
-            if(kind=="princess") BuildArcherPlatform(go,model,civ2);
+            if(kind=="archertower") BuildArcherPlatform(go,model,civ2);
             if(kind=="farm" && bm!=null){
                 float fs=team==0?-1f:1f;
                 var pc=new Vector3(pos.x,0,pos.z+fs*5.4f);
@@ -2915,7 +2915,7 @@ public class GameBootstrap : MonoBehaviour
             model.AddComponent<GateDoors>().Init(e,bm);
         e.civ=kind=="centralcastle"?playerCiv:(owner>=0?bm.CivOfOwner(owner):(team==0?playerCiv:1-playerCiv));
         if(kind=="centralcastle") bm.centralCastle=e;
-        e.isTower = kind=="king"||kind=="princess";
+        e.isTower = kind=="king"||kind=="archertower";
         e.hp=e.maxHp=hp; e.dmg=dmg; e.rate=rate; e.range=range;
         // scale-fix 2026-12-25 (Instinct 186429): every building carries
         // its measured footprint rect + radius (largest half-extent).
@@ -2999,7 +2999,7 @@ public class GameBootstrap : MonoBehaviour
         // Attach itself refuses walls, gates and towers, and keeps nothing when a model has no
         // Anim_ part, so this is one call for every building and no kind list to keep in step.
         if(kind!="king" && kind!="centralcastle") BuildingIdle.Attach(e);
-        if(kind=="princess") e.platformY=PrincessPlatformY(e.civ);
+        if(kind=="archertower") e.platformY=ArcherTowerPlatformY(e.civ);
         if(kind!="king"&&kind!="centralcastle") e.baseScale=model!=null?model.transform.localScale.x:scale;
         if(model!=null) Models.EnableInstancing(model); // batch identical buildings
         if(kind=="king" && model!=null){
@@ -3009,7 +3009,7 @@ public class GameBootstrap : MonoBehaviour
             if(ctrl!=null) e.anim.runtimeAnimatorController=ctrl;
             e.anim.applyRootMotion=false;
             e.SetAnim(0);
-            // shield flash while princess towers stand (gfx4b, Instinct
+            // shield flash while archer towers stand (gfx4b, Instinct
             // 186128; reshaped 188440): gameplay shield, but the old
             // 35.2x28.5x31.2 sphere at y=13.5 read as a balloon over the
             // castle whenever sustained hits kept re-opening it. It is
@@ -3312,6 +3312,9 @@ public class GameBootstrap : MonoBehaviour
         var p=s.Split('|');
         if(p.Length<5){ ClearUpgradeJob(); SaveUpgradeJob(); return; }
         upgKind=p[0];
+        // a job written before the 2026-12-31 rename names the tower the old way; carry it forward
+        // rather than leaving an upgrade that can never resolve (Kesho via main, 07:36 EET)
+        if(upgKind==BattleManager.LegacyTowerKind) upgKind="archertower";
         int.TryParse(p[1],out upgCiv);
         int.TryParse(p[2],out upgTo);
         long.TryParse(p[3],out upgEnd);
@@ -4037,7 +4040,7 @@ public class GameBootstrap : MonoBehaviour
     // mapping is a line in the log instead of a surprise on someone's phone (Kesho, 2026-12-29).
     public void LogBuildingMap()
     {
-        string[] kinds={"king","princess","barracks","archery","knighthall","hunterhut","hospital",
+        string[] kinds={"king","archertower","barracks","archery","knighthall","hunterhut","hospital",
             "wall","bowworkshop","sawmill","forge","farm","waterworks","fishery","cookhouse","port",
             "elixirstore","meatstore","dragonroost","elixirmine","gate"};
         var sb=new System.Text.StringBuilder();
@@ -5357,7 +5360,7 @@ public class GameBootstrap : MonoBehaviour
         string[][] builds={
             new[]{"barracks",Loc.T("b.barracks"),"soldiers"},new[]{"archery",Loc.T("b.archery"),"soldiers"},
             new[]{"knighthall",Loc.T("b.knighthall"),"soldiers"},new[]{"forge",Loc.T("b.forge"),"soldiers"},
-            new[]{"princess",Loc.T("b.princess"),"defense"},new[]{"wall",Loc.T("b.wall"),"defense"},new[]{"wallgate",Loc.T("b.gate"),"defense"},new[]{"hospital",Loc.T("b.hospital"),"defense"},
+            new[]{"archertower",Loc.T("b.archertower"),"defense"},new[]{"wall",Loc.T("b.wall"),"defense"},new[]{"wallgate",Loc.T("b.gate"),"defense"},new[]{"hospital",Loc.T("b.hospital"),"defense"},
             new[]{"port",Loc.T("b.port"),"defense"},
             new[]{"farm",Loc.T("b.farm"),"economy"},new[]{"elixirstore",Loc.T("b.elixirstore"),"economy"},
             new[]{"elixirmine",Loc.T("b.elixirmine"),"economy"},
@@ -5686,7 +5689,7 @@ public class GameBootstrap : MonoBehaviour
         new[]{"forge","bld.forge.name","bld.forge.desc","bld.rarity.rare","bld.race.dwarves","","","1"},
         new[]{"dragonroost","bld.dragonroost.name","bld.dragonroost.desc","bld.rarity.legendary","bld.race.all","800","8","2"},
         new[]{"hospital","bld.hospital.name","bld.hospital.desc","bld.rarity.rare","bld.race.all","350","8","1"},
-        new[]{"princess","bld.princess.name","bld.princess.desc","bld.rarity.common","bld.race.all","450","8","1"},
+        new[]{"archertower","bld.archertower.name","bld.archertower.desc","bld.rarity.common","bld.race.all","450","8","1"},
         new[]{"port","bld.port.name","bld.port.desc","bld.rarity.rare","bld.race.all","500","8","1"},
         new[]{"farm","bld.farm.name","bld.farm.desc","bld.rarity.common","bld.race.all","200","8","1"},
         new[]{"knighthall","bld.knighthall.name","bld.knighthall.desc","bld.rarity.rare","bld.race.dwarves","300","8","1"},
@@ -5716,7 +5719,7 @@ public class GameBootstrap : MonoBehaviour
         {"forge",new Rect(0.051f,0.041f,0.899f,0.918f)},
         {"dragonroost",new Rect(0.156f,0.041f,0.688f,0.920f)},
         {"hospital",new Rect(0.039f,0.045f,0.922f,0.911f)},
-        {"princess",new Rect(0.133f,0.039f,0.733f,0.918f)},
+        {"archertower",new Rect(0.133f,0.039f,0.733f,0.918f)},
         {"port",new Rect(0.039f,0.049f,0.920f,0.903f)},
         {"farm",new Rect(0.039f,0.056f,0.922f,0.887f)},
         {"knighthall",new Rect(0.039f,0.054f,0.922f,0.891f)},
@@ -6863,7 +6866,7 @@ public class GameBootstrap : MonoBehaviour
             case "knighthall": return Loc.T("bn.knighthall");
             case "hospital": return Loc.T("bn.hospital");
             case "farm": return Loc.T("bn.farm");
-            case "princess": return Loc.T("bn.princess");
+            case "archertower": return Loc.T("bn.archertower");
             case "dragonroost": return Loc.T("bn.dragonroost");
             case "port": return Loc.T("bn.port");
             case "elixirstore": return Loc.T("bn.elixirstore");
@@ -7411,7 +7414,7 @@ public class GameBootstrap : MonoBehaviour
             else { ShowBanner(Loc.T("sel.msg.hero_cost",BattleManager.HeroCost)); CantAfford("gold"); }
         } else if(k=="hunterhut"){
             if(!battle.UpgradeHut(0)) ShowBanner(Loc.T("sel.msg.hut_gold"));
-        } else if(k=="princess"){
+        } else if(k=="archertower"){
             int sent=battle.SendArchersToTower(selBuilding);
             if(sent==0) ShowBanner(selBuilding.garrison>=battle.GarrisonCap(selBuilding)
                 ?Loc.T("sel.msg.tower_full",selBuilding.garrison)
@@ -7489,7 +7492,7 @@ public class GameBootstrap : MonoBehaviour
 
     void OnSelRelease()
     {
-        if(selBuilding==null||selBuilding.kind!="princess") return;
+        if(selBuilding==null||selBuilding.kind!="archertower") return;
         int n=battle.ReleaseGarrison(selBuilding);
         if(n>0){ ShowBanner(Loc.T("bn.garrison_out",n)); AudioManager.PlayId("ui_click"); }
         RefreshSelectionRings(); // v3.9.8: a released archer gets its ring back the moment it can be ordered again
@@ -7646,19 +7649,19 @@ public class GameBootstrap : MonoBehaviour
             // default: at 9 m it would need an 11.93 x 9.70 rect on a 3.40 x 3.40 rig, at 3.973
             // it stands as drawn between the fishery (4.54) and the barracks (9.00).
             case "bowworkshop": return 3.973f;
-            case "princess": case "dragonroost": return 14f;
+            case "archertower": case "dragonroost": return 14f;
             case "king": return 28.3f; // unchanged
             default: return 9f;
         }
     }
     // Raw model height (m) at scale 1, per faction model actually loaded
-    // (Models.Building: dark civ has own models only for king/princess/
+    // (Models.Building: dark civ has own models only for king/archertower/
     // barracks; every other dark building loads the light model),
     // from Unity Renderer.bounds. 0 = unmeasured kind, caller falls back.
     public static float BuildingRawHeight(string kind,int civ){
         if(civ==1){
             if(kind=="king") return 28.588f;      // dark_castle
-            if(kind=="princess") return 9.2250f;  // dark_tower
+            if(kind=="archertower") return 9.2250f;  // dark_tower
             // dark barracks v2 is authored in metres: 11.29 x 7.36 x 7.00, drawn to the dark
             // barracks rect (5.645 x 3.682 half), so raw = target = 7.000 and the scale is 1.000
             // (main 2026-12-31 01:29 EET). The old 5.7000 was measured off the model it replaces.
@@ -7711,7 +7714,7 @@ public class GameBootstrap : MonoBehaviour
         }
         switch(kind){
             case "king": return 28.300f;
-            case "princess": return 2.2900f;
+            case "archertower": return 2.2900f;
             case "hospital": return 3.9509f;   // Blender said 3.821
             case "sawmill": return 4.4325f;
             case "forge": return 9.02f;     // forge v7, authored in metres (build-v7.log DIMS: 13.01 x 14.59 x 9.02)
@@ -7874,7 +7877,7 @@ public class GameBootstrap : MonoBehaviour
     public static Vector2 BuildingHalfExtents(string kind,int civ){
         if(civ==1){
             if(kind=="king") return new Vector2(17f,15f);
-            if(kind=="princess") return new Vector2(3.073f,3.216f);
+            if(kind=="archertower") return new Vector2(3.073f,3.216f);
             if(kind=="barracks") return new Vector2(5.645f,3.682f);
             // knighthall dark v3 measures 8.020 x 7.110 at authored size, so the dark side's rect is
             // the model's own half-extents. The light v5 hall keeps the rect measured off it in
@@ -7899,7 +7902,7 @@ public class GameBootstrap : MonoBehaviour
         }
         switch(kind){
             case "king": return new Vector2(17f,15f);
-            case "princess": return new Vector2(3.540f,3.974f);
+            case "archertower": return new Vector2(3.540f,3.974f);
             // hospital: the model stands 12.60 x 18.09 on the field (16.03 x 23.02 authored at the
             // 0.786 scale the 9.00 target gives it), so the old 10.764 x 11.344 rect was 0.92 m
             // short per side in x and 3.38 m per side in z and a neighbour placed legally beside it
@@ -7964,9 +7967,9 @@ public class GameBootstrap : MonoBehaviour
             if(team==0) ShowBanner(Loc.T("bld.cap",BattleManager.BuildCapPerSide));
             return null;
         }
-        float hp=kind=="hospital"?800:kind=="princess"?1450:kind=="wall"?BattleManager.WallHitPoints:950; // v3.9.9: the wall figure comes from BattleManager.WallHitPoints, one source (30,000 since 2026-12-29)
-        float dmg=kind=="princess"?BattleManager.TowerBaseDamage:0; // Instinct 187512: empty tower still shoots (base), garrison adds on top
-        float range=kind=="princess"?17.4f:0;
+        float hp=kind=="hospital"?800:kind=="archertower"?1450:kind=="wall"?BattleManager.WallHitPoints:950; // v3.9.9: the wall figure comes from BattleManager.WallHitPoints, one source (30,000 since 2026-12-29)
+        float dmg=kind=="archertower"?BattleManager.TowerBaseDamage:0; // Instinct 187512: empty tower still shoots (base), garrison adds on top
+        float range=kind=="archertower"?17.4f:0;
         float scale=BuildingScale(kind,team==0?playerCiv:1-playerCiv);
         // A gate absorbs the wall it lands on (Kesho via main, 2026-12-31 07:20 EET): the pieces under
         // it come down and the gate takes their place, so the wall stays closed on both sides with no
@@ -8753,7 +8756,7 @@ public class GameBootstrap : MonoBehaviour
                 ShowTrainingPanel(ownB);
             // Adam 188624 + Instinct 188627: tapping a building plays its own
             // sound (own tap file or the mapped kit sound); unmapped kinds
-            // (princess/cookhouse/wall) keep unt_select.
+            // (archertower/cookhouse/wall) keep unt_select.
             if(!AudioManager.PlayBuildingTap(ownB.kind)) AudioManager.PlayId("unt_select");
             return;
         }
@@ -9304,13 +9307,13 @@ public class GameBootstrap : MonoBehaviour
                 :Loc.T("sel.act.dragon",BattleManager.DragonCost,BattleManager.DragonMana);
             else if(k=="king") act=Loc.T("sel.act.hero",BattleManager.HeroCost);
             else if(k=="hunterhut") act=battle.hutLevel[0]>=3?Loc.T("sel.act.hutmax"):Loc.T("sel.act.hutup",300*battle.hutLevel[0]);
-            else if(k=="princess"){
+            else if(k=="archertower"){
                 int cap=battle.GarrisonCap(selBuilding);
                 // 2026-12-25 (Instinct 186524): a full garrison must not offer a live
                 // «ابعت رماة» button. Greyed + non-clickable + says it is full; the
                 // interactable flag is reset every refresh, so releasing re-enables it.
-                if(selBuilding.garrison>=cap){ act=Loc.T("sel.act.princess_full",selBuilding.garrison,cap); actDisabled=true; }
-                else act=Loc.T("sel.act.princess",selBuilding.garrison,cap);
+                if(selBuilding.garrison>=cap){ act=Loc.T("sel.act.archertower_full",selBuilding.garrison,cap); actDisabled=true; }
+                else act=Loc.T("sel.act.archertower",selBuilding.garrison,cap);
             }
             else if(k=="forge") act=Loc.T("sel.act.forge");
             else if(k=="fishery") act=Loc.T("sel.act.fishery");
@@ -9323,7 +9326,7 @@ public class GameBootstrap : MonoBehaviour
             selActionBtn.interactable=!actDisabled;
             if(selActionText!=null) selActionText.color=actDisabled?new Color(0.82f,0.84f,0.88f):Color.white;
             if(selReleaseBtn!=null){
-                bool canRelease=selBuilding!=null&&k=="princess"&&selBuilding.garrison>0;
+                bool canRelease=selBuilding!=null&&k=="archertower"&&selBuilding.garrison>0;
                 selReleaseBtn.gameObject.SetActive(canRelease);
                 if(canRelease) UiFactory.SetText(selReleaseText,Loc.T("sel.act.release"));
             }

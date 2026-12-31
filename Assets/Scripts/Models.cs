@@ -265,7 +265,7 @@ public static class Models
             "king_blue","king_red","dr_v4/dragon-v4-blue_LOD0","dr_v4/dragon-v4-red_LOD0",
             "dr_v7/dragon-v7-red_LOD0"});
         // every building, both sides, both civilisations
-        string[] bkinds={"king","princess","barracks","archery","knighthall","hunterhut","hospital",
+        string[] bkinds={"king","archertower","barracks","archery","knighthall","hunterhut","hospital",
             "wall","bowworkshop","sawmill","forge","farm","waterworks","fishery","cookhouse","port",
             "elixirstore","meatstore","dragonroost","elixirmine"};
         foreach(var k in bkinds){
@@ -920,7 +920,7 @@ public static class Models
         string c = team==0 ? "blue" : "red";
         if(civ==1){ // Dark faction buildings
             if(kind=="king") return "ca2/dark_castle_LOD0";
-            if(kind=="princess") return "dark_tower";
+            if(kind=="archertower") return "dark_tower";
             // barracks dark v2 (Muse, installed on main's word 2026-12-31 01:29 EET): its own model
             // instead of the dark_barracks the dark side shared with nobody. Per-LOD files in
             // db_v2, 11.29 x 7.36 x 7.00, drawn to the dark barracks rect. If the pack is missing
@@ -980,7 +980,7 @@ public static class Models
             // 8.015 x 7.111 instead of 13.24 across. Per-LOD files now, so the name carries the
             // _LOD0 suffix and AttachLods finds the other two beside it.
             case "knighthall": return "kh_v5/kh_v5_LOD0";
-            case "princess": return "building_tower_A_"+c;
+            case "archertower": return "building_tower_A_"+c;
             // castle v2 (2026-12-29, Muse, Kesho approved): per-LOD files, 34.01 x 30.08 x 28.30 m,
             // roof, brick variation and moss come from the pack textures in ca2/textures.
             case "king":     return "ca2/building_castle_"+c+"_LOD0";
@@ -1834,7 +1834,7 @@ public static class Loc
         Add("b.archery","رماية","Archery");
         Add("b.knighthall","فرسان","Knight Hall");
         Add("b.forge","حدادة","Forge");
-        Add("b.princess","برج","Tower");
+        Add("b.archertower","برج","Tower");
         Add("b.hospital","مستشفى","Hospital");
         Add("b.port","ميناء","Port");
         Add("b.farm","مزرعة","Farm");
@@ -1882,7 +1882,7 @@ public static class Loc
         Add("bn.knighthall","قاعة الفرسان","Knight Hall");
         Add("bn.hospital","المستشفى","Hospital");
         Add("bn.farm","مزرعة الإمداد","Supply Farm");
-        Add("bn.princess","برج الرماية","Archer Tower");
+        Add("bn.archertower","برج الرماية","Archer Tower");
         Add("bn.dragonroost","مبنى الخوارق","Magic Roost");
         Add("bn.port","الميناء الحربي","War Port");
         Add("bn.elixirstore","مخزن الإكسير","Elixir Store");
@@ -2058,8 +2058,8 @@ Add("bn.bldg_attacked","مبنى تحت الهجوم","A building is under attac
         Add("bld.dragonroost.desc","عش التنين. لمستنا الخاصة، درّب تنيناً يطير وينفث النار.","The dragon's nest. Train a dragon that flies and breathes fire.");
         Add("bld.hospital.name","المستشفى","Hospital");
         Add("bld.hospital.desc","يعالج جنودك القريبين أثناء المعركة.","Heals your nearby soldiers during the battle.");
-        Add("bld.princess.name","برج الرماية","Archery tower");
-        Add("bld.princess.desc","برج دفاعي يرمي السهام على الأعداء.","A defensive tower that shoots arrows at the enemy.");
+        Add("bld.archertower.name","برج الرماية","Archery tower");
+        Add("bld.archertower.desc","برج دفاعي يرمي السهام على الأعداء.","A defensive tower that shoots arrows at the enemy.");
         Add("bld.port.name","الميناء الحربي","War port");
         Add("bld.port.desc","حوض سفن على ضفة النهر. يبني سفناً حربية ترمي من بعيد.","A ship basin on the river bank. Builds warships that fire from a distance.");
         Add("bld.farm.name","مزرعة الإمداد","Supply farm");
@@ -2094,9 +2094,9 @@ Add("bn.bldg_attacked","مبنى تحت الهجوم","A building is under attac
         Add("sel.queued","في طابور البناء، مستني عامل","Queued — waiting for a builder");
         Add("sel.act.hutmax","الكوخ أقصى مستوى","The hut is at max level");
         Add("sel.act.hutup","طور الكوخ {0} إكسير","Upgrade the hut {0} elixir");
-        Add("sel.act.princess","ابعت رماة للبرج، الحامية {0}/{1}","Send archers to the tower — garrison {0}/{1}");
+        Add("sel.act.archertower","ابعت رماة للبرج، الحامية {0}/{1}","Send archers to the tower — garrison {0}/{1}");
         Add("sel.act.release","إنزال","Release");
-        Add("sel.act.princess_full","الحامية مليانة {0}/{1}","Garrison full {0}/{1}");
+        Add("sel.act.archertower_full","الحامية مليانة {0}/{1}","Garrison full {0}/{1}");
         Add("sel.act.forge","طوّر الدروع والأسلحة + درّب منجنيق","Upgrade armour and weapons + train a catapult");
         Add("sel.act.fishery","الصيادين بيصطادوا سمك من المية","Fishermen catch fish from the water");
         Add("sel.act.cookhouse","الطباخين بيعملوا وجبات من السمك واللحمة","Cooks make meals from fish and meat");
@@ -2309,7 +2309,7 @@ Add("bn.bldg_attacked","مبنى تحت الهجوم","A building is under attac
         Add("ev.wins.title","تحدي الانتصارات","Win streak challenge");
         Add("ev.wins.desc","اكسب {0} ماتشات","Win {0} matches");
         Add("ev.towers.title","محطم الأبراج","Tower breaker");
-        Add("ev.towers.desc","دمّر {0} أبراج أميرات","Destroy {0} princess towers");
+        Add("ev.towers.desc","دمّر {0} أبراج أميرات","Destroy {0} archer towers");
         Add("ev.king.title","قاتل الملوك","King slayer");
         Add("ev.king.desc","اقضي على ملك العدو مرة","Kill the enemy king once");
         Add("ev.train.title","جيش عظيم","Great army");

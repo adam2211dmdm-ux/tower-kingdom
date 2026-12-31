@@ -42,10 +42,10 @@ Current half extents (x = half width, z = half depth), light faction:
 | port | 4.256 | 5.314 | 8.5 x 10.6 |
 | archery | 3.666 | 3.449 | 7.3 x 6.9 |
 | barracks | 3.583 | 3.530 | 7.2 x 7.1 |
-| princess (tower) | 3.540 | 3.974 | 7.1 x 7.9 |
+| archertower (tower) | 3.540 | 3.974 | 7.1 x 7.9 |
 | goldstore | 2.933 | 2.766 | 5.9 x 5.5 |
 
-Dark faction overrides three: king 17.0 x 15.0, princess 3.073 x 3.216,
+Dark faction overrides three: king 17.0 x 15.0, archertower 3.073 x 3.216,
 barracks 5.645 x 3.682.
 
 **The rule that follows:** a new model must fit its rectangle, measured to

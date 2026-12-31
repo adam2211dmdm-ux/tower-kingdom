@@ -140,7 +140,7 @@ public class TKPanelRiver : MonoBehaviour
 
         // ---- tower A: 4/4 full -> send disabled, release label ----
         var towerPosA = new Vector3(-25f, 0, -(31f + bs));
-        var towerA = game.PlaceBuilding(0, "princess", towerPosA);
+        var towerA = game.PlaceBuilding(0, "archertower", towerPosA);
         if (towerA != null) { towerA.constructT = 0; towerA.hp = towerA.maxHp; }
         var archersA = new List<Entity>();
         for (int i = 0; i < 4; i++)
@@ -160,7 +160,7 @@ public class TKPanelRiver : MonoBehaviour
         Debug.Log("[PR]|FULL-A|" + BtnDump("SelAction"));
         Debug.Log("[PR]|FULL-A|" + BtnDump("SelRelease"));
         Debug.Log("[PR]|FULL-A|locRelease=[" + Loc.T("sel.act.release") + "] locFull=["
-            + Loc.T("sel.act.princess_full", towerA.garrison, game.battle.GarrisonCap(towerA)) + "]");
+            + Loc.T("sel.act.archertower_full", towerA.garrison, game.battle.GarrisonCap(towerA)) + "]");
         Shot(game, "panel-full-20261225.png",
              new Vector3(-39, 20, towerPosA.z + 16f), new Vector3(-25, 6f, towerPosA.z));
 
@@ -200,7 +200,7 @@ public class TKPanelRiver : MonoBehaviour
         Debug.Log("[PR]|PARTIAL-PREP|archersA alive=" + archersA.FindAll(e => e.Alive).Count);
         // ---- tower B: 2/4 partial -> enabled, onClick really sends ----
         var towerPosB = new Vector3(25f, 0, -(31f + bs));
-        var towerB = game.PlaceBuilding(0, "princess", towerPosB);
+        var towerB = game.PlaceBuilding(0, "archertower", towerPosB);
         if (towerB != null) { towerB.constructT = 0; towerB.hp = towerB.maxHp; }
         for (int i = 0; i < 2; i++)
             game.battle.SpawnUnit(0, archerDef, new Vector3(25f + i * 1.2f, 0, towerPosB.z - 5f));

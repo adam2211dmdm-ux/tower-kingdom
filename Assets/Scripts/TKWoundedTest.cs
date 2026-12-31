@@ -61,7 +61,7 @@ public class TKWoundedTest : MonoBehaviour
 
         // ---- garrison: enter a tower and come back out
         var tower = FindTower(bm, e.team);
-        if (tower == null) sb.AppendLine("TKWND E garrison: NOT RUN (no princess tower standing)");
+        if (tower == null) sb.AppendLine("TKWND E garrison: NOT RUN (no archer tower standing)");
         else
         {
             e.garrisonTower = tower; tower.garrison++;
@@ -141,7 +141,7 @@ public class TKWoundedTest : MonoBehaviour
     static Entity FindTower(BattleManager bm, int team)
     {
         foreach (var b in bm.entities)
-            if (b != null && b.kind == "princess" && b.team == team && b.Alive) return b;
+            if (b != null && b.kind == "archertower" && b.team == team && b.Alive) return b;
         return null;
     }
 
