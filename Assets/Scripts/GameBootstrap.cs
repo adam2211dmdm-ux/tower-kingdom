@@ -7714,14 +7714,21 @@ public class GameBootstrap : MonoBehaviour
         switch(kind){
             case "king": return new Vector2(17f,15f);
             case "princess": return new Vector2(3.540f,3.974f);
-            case "hospital": return new Vector2(5.382f,5.672f);
+            // hospital: the model stands 12.60 x 18.09 on the field (16.03 x 23.02 authored at the
+            // 0.786 scale the 9.00 target gives it), so the old 10.764 x 11.344 rect was 0.92 m
+            // short per side in x and 3.38 m per side in z and a neighbour placed legally beside it
+            // overlapped it. The rect is the model now (main 2026-12-31 02:22 EET, Kesho's call:
+            // the 1.3% of the base it costs is cheap for a visible defect).
+            case "hospital": return new Vector2(6.300f,9.045f);
             // sawmill v10 at its 7.50 target: the model is 13.77 x 11.29 authored, so at the
             // 0.942 scale it stands 12.97 x 10.63 and the old 10.01 x 11.81 rect left 2.96 m of
             // its own width outside. The chute reaches x 5.05 and the water-wheel frame 6.55 -
             // structure, not scenery, so the rect grows and the target stays (main 2026-12-31
             // 00:52 EET). z clears: 11.82 of rect against 10.63 of model.
             case "sawmill": return new Vector2(6.490f,5.910f);
-            case "forge": return new Vector2(4.633f,4.043f);
+            // forge: same fault, smaller - the model stands 10.35 x 13.42 on the field against a
+            // 9.266 x 8.086 rect (main 2026-12-31 02:22 EET).
+            case "forge": return new Vector2(5.175f,6.710f);
             case "cookhouse": return new Vector2(4.600f,3.975f); // cookhouse v4: 9.20 x 7.95
             case "hunterhut": return new Vector2(5.126f,2.958f);
             case "port": return new Vector2(4.256f,5.314f);
