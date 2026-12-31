@@ -2242,12 +2242,23 @@ public class TestDriver : MonoBehaviour
                                        "cookhouse","port","elixirstore","meatstore","dragonroost","elixirmine" };
                 var made = new List<Entity>();
                 int ok = 0; float used = 0f;
-                float px = -52f, pz = -84f;
+                // Run 52910453295: this walked a blind grid and 12 of 19 came back FAILED. The grid was
+                // the problem, not the buildings: rows 2 and 3 sat at z=-118 and z=-152 on a map whose
+                // half-depth is 90, and every kind with its own placement band (the port on the sea, the
+                // fishery on the river, the waterworks behind the castle) was being asked to stand in a
+                // row like a barracks. A building is proven buildable when it can be placed where that
+                // kind is allowed to go, so each kind now searches the map for a legal spot and the log
+                // says where it found one, or why the last candidate was refused.
                 for (int i = 0; i < allKinds.Length; i++) {
                     string k = allKinds[i];
-                    if (px > 52f) { px = -52f; pz -= 34f; }
-                    var ent = game.PlaceBuilding(0, k, new Vector3(px, 0f, pz), 0f, false);
-                    Vector2 rectH = BattleManager.BuildingHalfExtents(ent != null ? ent : null);
+                    Vector3 spot = Vector3.zero; bool found = false; string lastWhy = "";
+                    for (float cz = -86f; cz <= 86f && !found; cz += 9f)
+                        for (float cx = -54f; cx <= 54f && !found; cx += 7f) {
+                            var cand = new Vector3(cx, 0f, cz);
+                            if (game.CanBuildAt(0, k, cand)) { spot = cand; found = true; }
+                            else lastWhy = game.lastPlaceRefusal;
+                        }
+                    var ent = found ? game.PlaceBuilding(0, k, spot, 0f, false) : null;
                     if (ent != null) {
                         if (ent.buildSite != null) { ent.buildSite.Close(); ent.buildSite = null; }
                         ent.constructT = 0f; ent.constructTotal = 0f; ent.hp = ent.maxHp;
@@ -2257,16 +2268,15 @@ public class TestDriver : MonoBehaviour
                         used += area;
                         ok++;
                         Vector2 rawBody = GameBootstrap.BodyHalfExtents(ent.model);
-                        Debug.Log("[TKFIT] built " + k + " at " + px.ToString("F0") + "," + pz.ToString("F0") +
+                        Debug.Log("[TKFIT] built " + k + " at " + spot.x.ToString("F0") + "," + spot.z.ToString("F0") +
                                   " measured=" + (rawBody.x * 2f).ToString("F2") + "x" + (rawBody.y * 2f).ToString("F2") +
                                   " reserved=" + (rh.x * 2f).ToString("F2") + "x" + (rh.y * 2f).ToString("F2") +
                                   " area=" + area.ToString("F1") + "m2" +
                                   (Mathf.Abs(rawBody.x - rh.x) > 0.05f || Mathf.Abs(rawBody.y - rh.y) > 0.05f ? " FELL-BACK-TO-RECT" : "") +
                                   " model=" + (ent.model != null ? ent.model.name : "none"));
                     } else {
-                        Debug.Log("[TKFIT] built " + k + " FAILED at " + px.ToString("F0") + "," + pz.ToString("F0"));
+                        Debug.Log("[TKFIT] built " + k + " FAILED no legal spot on the map, last refusal=[" + lastWhy + "]");
                     }
-                    px += Mathf.Max(rectH.x * 2f, 12f) + 2f;
                 }
                 yield return new WaitForSeconds(0.5f);
                 float landArea = (BattleManager.MapHalfX * 2f) * (BattleManager.MapHalfZ * 2f);
@@ -2274,12 +2284,18 @@ public class TestDriver : MonoBehaviour
                           used.ToString("F0") + "m2 of " + landArea.ToString("F0") + "m2 = " + (used / landArea * 100f).ToString("F2") + "%");
                 Check("every building kind can be placed (" + ok + " of " + allKinds.Length + ")", ok == allKinds.Length);
                 // the opposite: the same spot twice
-                var a1 = game.PlaceBuilding(0, "farm", new Vector3(0f, 0f, -84f), 0f, false);
+                // Run 52910453295 answered this with reason=[type-cap]: the farm was already at its cap
+                // of two, so the refusal was the cap and the overlap rule was never exercised. A wall
+                // (cap 40) on the archer tower's own spot can only be refused for one reason.
+                Vector3 onTop = made.Count > 0 ? made[0].Pos : new Vector3(-52f, 0f, -84f);
+                var a1 = game.PlaceBuilding(0, "wall", onTop, 0f, false);
                 yield return null;
-                bool refused = !game.CanBuildAt(0, "farm", new Vector3(0f, 0f, -84f));
-                Debug.Log("[TKFIT] overlap test: second farm on the first one refused=" + refused +
-                          " reason=[" + game.lastPlaceRefusal + "]");
-                Check("a second building is refused on top of the first ([" + game.lastPlaceRefusal + "])", refused);
+                bool refused = !game.CanBuildAt(0, "wall", onTop);
+                Debug.Log("[TKFIT] overlap test: wall on " + (made.Count > 0 ? made[0].kind : "the first building") +
+                          " at " + onTop.x.ToString("F0") + "," + onTop.z.ToString("F0") +
+                          " refused=" + refused + " reason=[" + game.lastPlaceRefusal + "]");
+                Check("a second building is refused on top of the first ([" + game.lastPlaceRefusal + "])",
+                      refused && !game.lastPlaceRefusal.Contains("type-cap"));
                 if (a1 != null) { a1.hp = 0f; a1.dead = true; Destroy(a1.gameObject); game.battle.entities.Remove(a1); }
                 foreach (var m in made) if (m != null) { m.hp = 0f; m.dead = true; Destroy(m.gameObject); game.battle.entities.Remove(m); }
                 game.battle.InvalidatePaths();
