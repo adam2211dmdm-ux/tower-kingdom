@@ -45,6 +45,13 @@ OUT=$(cd "$WORK" && DOTNET_CLI_TELEMETRY_OPTOUT=1 "$DOTNET" build -v q --nologo 
 # (Models.LodChild written as LodChild in TestDriver). It is reported, and only a name that is not
 # a Unity type fails the check, so a stripped assembly cannot make this cry wolf.
 HITS=$(echo "$OUT" | grep -E 'error (CS0103|CS0106|CS0116|CS0128|CS0136|CS0161|CS0165|CS0201|CS1002|CS1003|CS1022|CS1513|CS1519|CS1520|CS1525|CS1529|CS1597|CS8803)' | sort -u)
+# CS0122 is "inaccessible due to its protection level". Run 52932556030 lost its build to exactly
+# that: the test driver called BattleManager.AcquireTarget, which is private, and this gate passed it
+# because CS0122 was not in any family it counted. A stripped Unity assembly can report CS0122 too,
+# so the Unity types are filtered out the same way CS0246 is - a call into a private member of OUR
+# own type is a real error and fails here.
+PROTECTED=$(echo "$OUT" | grep -E "error CS0122" | sort -u | grep -vE "UnityEngine|UnityEditor|TMPro|System\." || true)
+if [ -n "$PROTECTED" ]; then HITS=$(printf '%s\n%s' "$HITS" "$PROTECTED"); fi
 MISSING=$(echo "$OUT" | grep -E "error CS0246" | sort -u | grep -vE "UnityEngine|UnityEditor|TMPro|System\.|NUnit" || true)
 if [ -n "$MISSING" ]; then HITS=$(printf '%s\n%s' "$HITS" "$MISSING"); fi
 

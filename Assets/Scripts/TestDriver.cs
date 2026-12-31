@@ -8087,7 +8087,8 @@ public class TestDriver : MonoBehaviour
             // prints the state that decides it instead of guessing (main, 2026-12-30 15:04 EET).
             Debug.Log("[TKANSWER] victimHurtT="+(Time.time-victim26.lastHurtT).ToString("F1")+
                       " provokedUntil="+victim26.provokedUntil.ToString("F1")+" now="+Time.time.ToString("F1")+
-                      " directAcquire="+(game.battle.AcquireTarget(victim26)!=null?game.battle.AcquireTarget(victim26).kind:"none")+
+                      " victimTarget="+(victim26.target!=null?victim26.target.kind:"none")+
+                      " lastAttacker="+(victim26.lastAttacker!=null?victim26.lastAttacker.kind:"none")+
                       " over="+game.battle.over+" shooterKind="+shooter.kind+
                       " shooterRanged="+shooter.ranged+" shooterTarget="+(shooter.target!=null?shooter.target.kind:"none")+
                       " shooterHold="+shooter.holdPosition+" victimTarget="+(victim26.target!=null?victim26.target.kind:"none")+
