@@ -955,11 +955,22 @@ public static class Models
     {
         var set=TempTextures(folder);
         if(set.Length==0) return null;
-        string n=NormName(matName);
+        // A duplicate material arrives from the artist as "castle_stone.002", and the sheet is
+        // castle_stone.png. Without this the dark castle's stone and roof could not reach their own
+        // sheets while the blue castle's could - the difference between the two models is a suffix
+        // (main, 2026-12-31 19:39 EET, dark castle render).
+        string baseName=matName??"";
+        int dot=baseName.LastIndexOf('.');
+        if(dot>0&&dot<baseName.Length-1){
+            bool digits=true;
+            for(int i=dot+1;i<baseName.Length;i++) if(baseName[i]<'0'||baseName[i]>'9'){ digits=false; break; }
+            if(digits) baseName=baseName.Substring(0,dot);
+        }
+        string n=NormName(baseName);
         foreach(var t in set) if(NormName(t.name)==n) return t;    // the file is named after the material
         // Flat by design: an exact-named sheet still wins above, but the fuzzy table must not reach
         // these. Smoke, crystals and glows take their own names, never a stone sheet.
-        if(IsFlatByDesign(matName)) return null;
+        if(IsFlatByDesign(baseName)) return null;
         string[] want;
         // Characters (main, 2026-12-31 17:19 EET, Muse's spy/doctor mapping). The sheets sit in
         // Resources/Characters/<role>/textures, and the model the game spawns is the LOD FBX there -
