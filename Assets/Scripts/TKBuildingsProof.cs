@@ -98,7 +98,7 @@ public class TKBuildingsProof : MonoBehaviour
         for (int i = 0; i < 10; i++) yield return null;
         Debug.Log("[TKBLD] BEGIN mode=" + mode + " lang=" + Loc.Lang + " rtl=" + Loc.Rtl);
         SetField(game, "coins", 3380);
-        SetField(game, "gems", 86);
+        SetField(game, "gems", 10);   // the starting balance, Kesho via main 2026-12-31 07:24 EET
         SetField(game, "trophies", 1236);
         SetField(game, "accountLevel", 7);
         game.playerCiv = 0;

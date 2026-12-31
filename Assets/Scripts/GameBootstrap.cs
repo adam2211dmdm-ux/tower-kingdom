@@ -410,7 +410,10 @@ public class GameBootstrap : MonoBehaviour
             coins = PlayerPrefs.GetInt("coins",2450);
             // gems was read here and never written back: a session change died on restart.
             // It is now persisted beside coins at every wallet save point below.
-            gems = PlayerPrefs.GetInt("gems",86);
+            // Kesho via main, 2026-12-31 07:24 EET: every account starts with 10 gems, not 86, and
+            // there is no gem sink yet - the sink comes later and is not to be invented here. The
+            // default only reaches a fresh install; a wallet already saved keeps its own number.
+            gems = PlayerPrefs.GetInt("gems",10);
             // v3.9.8 Kesho: the free two belong to a local calendar day, so the day is stored too.
             // A restart on the same day must not hand out a second two.
             scrollsFree = PlayerPrefs.GetInt("scrollsFree",FreeScrollsPerDay);
