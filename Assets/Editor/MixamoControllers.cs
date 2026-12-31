@@ -266,19 +266,12 @@ public static class MixamoControllers
             if (states[i] == "Idle") idle = st;
         }
         if (idle != null) sm.defaultState = idle;
-        // the integer path the rest of the game already drives: 0 idle, 1 move, 2 attack, 3 die
-        int[] codes = { 0, 1, 1, 2, 3 };
-        string[] codeStates = { "Idle", "Walk", "Run", "Attack", "Die" };
-        for (int i = 0; i < codeStates.Length; i++)
-        {
-            int si = states.IndexOf(codeStates[i]);
-            if (si < 0) continue;
-            var tr = sm.AddAnyStateTransition(sm.states[si].state);
-            tr.hasExitTime = false;
-            tr.duration = 0.14f;
-            tr.AddCondition(AnimatorConditionMode.Equals, codes[i], "State");
-            tr.canTransitionToSelf = false;
-        }
+        // No transitions. Run 53022004512 showed why: an any-state transition on "State" fires
+        // every frame the parameter is 0, which is its default, so the frame after UnitAnimator
+        // cross-faded to Attack the controller pulled the unit straight back to Idle - 13 of 15
+        // roles reported clipAttack=<role>_idle. UnitAnimator drives states by name with
+        // CrossFade, so nothing here needs a transition, and the named path can no longer be
+        // overruled by one. The parameter stays declared as the documented fallback.
         EditorUtility.SetDirty(ctrl);
         Debug.Log("[TKMX] " + path + " [" + r.note + "] -> " + string.Join(", ", notes.ToArray()));
     }

@@ -4927,8 +4927,12 @@ public class TestDriver : MonoBehaviour
                 yield return new WaitForSeconds(0.2f);
                 string clipIdle=ClipName(an);
                 if(ctrl!=null) an.CrossFade(Animator.StringToHash("Attack"),0.05f);
-                float lo=999f,hi=-999f; int samples=0; float t0=Time.time;
-                while(Time.time-t0<1.2f){
+                // A bounded angle, not an atan2 that wraps (main, 2026-12-31 21:45 EET): the first
+                // version reported 312 and 290 degrees for a swing, which is the measure wrapping at
+                // +-180, not an arm doing three hundred degrees. This is the largest angle between
+                // the first sample's arm direction and any later one, so it can only read 0..180.
+                Vector3 firstDir=Vector3.zero; float maxAng=0f; int samples=0; float t0=Time.time;
+                while(Time.time-t0<2.0f){
                     // GetBoneTransform is only legal on a humanoid avatar: a body whose avatar
                     // failed would throw here and take the whole proof down with it, so the
                     // lookup is guarded and the line reports human=false instead.
@@ -4938,13 +4942,14 @@ public class TestDriver : MonoBehaviour
                         Vector3 d=rf.position-ra.position;
                         if(d.sqrMagnitude>0.000001f){
                             Vector3 loc=go.transform.InverseTransformDirection(d.normalized);
-                            float a=Mathf.Atan2(loc.y,loc.z)*Mathf.Rad2Deg;
-                            if(a<lo) lo=a; if(a>hi) hi=a; samples++;
+                            if(samples==0) firstDir=loc;
+                            else { float ang=Vector3.Angle(firstDir,loc); if(ang>maxAng) maxAng=ang; }
+                            samples++;
                         }
                     }
                     yield return null;
                 }
-                float swing=(samples>1&&hi>-999f)?(hi-lo):-1f;
+                float swing=samples>1?maxAng:-1f;
                 bool ok=human&&ctrl!=null&&swing>=5f;
                 if(ok) rigMoving++;
                 Debug.Log("[TKRIGROLE] role="+role+" body="+bodyPath+

@@ -209,7 +209,11 @@ public static class BuildScript
             bool body = cpath.EndsWith("_Tpose.fbx") || cpath.EndsWith("_raw.fbx")
                 || cpath.Contains("/Characters/doctor/") || cpath.Contains("/Characters/spy/")
                 || cpath.Contains("/Characters/spy_dark/");
-            bool clip = cpath.Contains("/Anim9/") || cpath.Contains("/Characters/Clips/");
+            // the two clips that sit beside the bodies rather than in Clips/: the builder's own
+            // loop. They were on neither branch, so their takes kept the Mixamo name and the Build
+            // state read "Build<-mixamo.com" in the run log (2026-12-31 21:12).
+            bool clip = cpath.Contains("/Anim9/") || cpath.Contains("/Characters/Clips/")
+                || cpath.Contains("/Characters/worker_build") || cpath.Contains("/Characters/worker_dig");
             if (!body && !clip) continue;
             var cimp = AssetImporter.GetAtPath(cpath) as ModelImporter;
             if (cimp == null) continue;

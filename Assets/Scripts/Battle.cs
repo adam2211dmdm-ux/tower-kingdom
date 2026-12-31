@@ -229,6 +229,11 @@ public class Entity : MonoBehaviour
                             // hammer label counts bound workers, never the whole team.
     public bool mineOrphan; // legacy orphan flag; 188686 mine crew dies with the mine, so no new orphans
     public bool boundDead; // Adam 188686/188687: died WITH his building - never revives, never rebinds
+    // Once a builder is in hammer range he stays latched to the site until it is finished or he is
+    // pushed clear of the building (Instinct, 2026-12-31 21:45 EET). Without this the half-plane
+    // test flipped on a few centimetres of drift and every flip cost a full 20 s lap: run
+    // 53022004512 cycled 16.33 / 19.97 / 18.31 / 4.23 m for a whole minute while constructT crawled.
+    public bool builderLatch;
     public Entity builderSite; // Instinct 188712: the ONE site this builder is building
     public Entity siteBuilder; // Instinct 188712: builder claimed on this site, null = queued
     // castle tier and forge equipment are separate ladders from building levels,
@@ -1908,12 +1913,24 @@ public class BattleManager : MonoBehaviour
         Grid.WorldToCell(p,out int cx,out int cz);
         return Grid.BlockedFor(cx,cz,team);
     }
+    // One definition of "he is at the spot", so the tick and the log cannot disagree about it.
+    public bool AtBuildSpot(Entity e, Entity site)
+    {
+        if(e==null||site==null) return false;
+        Vector3 spot=BuilderSpot(site);
+        return Vector3.Distance(e.Pos,spot)<=0.7f
+            ||(SurfaceDistance(e.Pos,site)<=2.0f&&e.Pos.z<=site.Pos.z);
+    }
     public string BuilderState(Entity site)
     {
         if(site==null) return "no site";
         var e=site.siteBuilder;
         Vector3 spot=BuilderSpot(site);
-        bool atSpot=e!=null&&Vector3.Distance(e.Pos,spot)<=0.7f;
+        // The same test BuilderTick uses (Instinct, 2026-12-31 21:45 EET). This line printed the
+        // narrow 0.7 m test only, so every sample read atSpot=False while he was in hammer range
+        // at 4.23 m and constructT was falling - a number that measured something else than the
+        // behaviour it was quoted for.
+        bool atSpot=AtBuildSpot(e,site);
         return "builder="+(e!=null?e.kind:"none")+
                " alive="+(e!=null&&e.Alive)+" dead="+(e!=null&&e.dead)+
                " dist="+(e!=null?Vector3.Distance(e.Pos,spot).ToString("F2"):"-")+
@@ -1956,8 +1973,12 @@ public class BattleManager : MonoBehaviour
             // walks to the corner, or hammers from the south half if the
             // corner itself is blocked by a neighbour.
             Vector3 spot=BuilderSpot(site);
-            bool atSpot=Vector3.Distance(e.Pos,spot)<=0.7f
-                ||(SurfaceDistance(e.Pos,site)<=2.0f&&e.Pos.z<=site.Pos.z);
+            bool atSpot=AtBuildSpot(e,site);
+            // Sticky arrival: once he has been in hammer range he stays there until the building is
+            // done or something pushes him clear of its own footprint. Re-testing the half-plane
+            // every frame is what sent him round the same five-node route again and again.
+            if(!atSpot&&e.builderLatch&&SurfaceDistance(e.Pos,site)<=site.radius) atSpot=true;
+            e.builderLatch=atSpot;
             // Adam 189090: he hammers at the corner, and passing within 2 m of a wall is not
             // building. But a corner that a neighbour blocks can never be reached, and the site
             // then waited for ever - the proof run watched constructT 10.00 -> 10.00 across 15 s

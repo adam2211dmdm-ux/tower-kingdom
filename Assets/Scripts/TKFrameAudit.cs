@@ -13,6 +13,22 @@ using UnityEngine.Rendering;
 // started in Awake and read in Audit: a recorder started and read in the same frame reports nothing.
 public class TKFrameProbe : MonoBehaviour
 {
+    // Everything not spawned through Models.Spawn used to land in one "(no ModelSource)" bucket,
+    // which is how 276,852 drawn triangles went unnamed in run 53022004512 - nearly half the scene
+    // that nobody could point at (main, 2026-12-31 21:50 EET: name every contributor). The key is
+    // the object's own name with its instance suffix cut, so a runtime-built cliff, a combined
+    // building or a water plane names itself instead of hiding in the bucket.
+    static string UntaggedKey(Renderer r)
+    {
+        string n=r.gameObject.name;
+        if(n.EndsWith("(Clone)")) n=n.Substring(0,n.Length-7);
+        int cut=n.IndexOf('(');
+        if(cut>0) n=n.Substring(0,cut);
+        n=n.Trim();
+        return string.IsNullOrEmpty(n)?"?(unnamed)":"?"+n;
+    }
+
+
     public static int RenderersTotal{get;private set;}
     public static int RenderersInFrustum{get;private set;}
     public static long TrisInFrustum{get;private set;}
@@ -90,7 +106,7 @@ public class TKFrameProbe : MonoBehaviour
             if(r==null||!r.enabled) continue;
             RenderersTotal++;
             var src=r.GetComponentInParent<ModelSource>();
-            string key=(src!=null&&!string.IsNullOrEmpty(src.requested))?src.requested:"(no ModelSource)";
+            string key=(src!=null&&!string.IsNullOrEmpty(src.requested))?src.requested:UntaggedKey(r);
             int[] row;
             if(!byModel.TryGetValue(key,out row)){ row=new int[2]; byModel[key]=row; }
             row[0]++;
@@ -168,15 +184,21 @@ public class TKFrameProbe : MonoBehaviour
                 trisIn+=t;
                 // drawn = in the frustum AND, when the model has a LODGroup, in the level that group
                 // would show at this distance. A renderer with no LODGroup is always drawn.
-                if(!HasLodGroupAncestor(r)||activeByLod.Contains(r.GetEntityId())) trisDrawn+=t;
+                // The same test decides the total and the per-model table (main, 2026-12-31 21:50
+                // EET). Before this, trisByModel summed EVERY LOD level of every renderer in
+                // frustum while trisDrawn counted only the active level, so a model's row could be
+                // several times what it actually draws - bush_detailed read 251,110 that way. The
+                // rows now add up to trisDrawn, which is the number the ceiling is judged on.
+                bool drawn=!HasLodGroupAncestor(r)||activeByLod.Contains(r.GetEntityId());
+                if(drawn) trisDrawn+=t;
                 if(r.sharedMaterial!=null) matsInFrustum.Add(r.sharedMaterial.GetEntityId());
                 var mf0=r.GetComponent<MeshFilter>();
                 var sm0=r as SkinnedMeshRenderer;
                 var msh=mf0!=null?mf0.sharedMesh:(sm0!=null?sm0.sharedMesh:null);
                 if(msh!=null) meshesInFrustum.Add(msh.GetEntityId());
                 var src=r.GetComponentInParent<ModelSource>();
-                string key=(src!=null&&!string.IsNullOrEmpty(src.requested))?src.requested:"(no ModelSource)";
-                long cur; perModelTris.TryGetValue(key,out cur); perModelTris[key]=cur+t;
+                string key=(src!=null&&!string.IsNullOrEmpty(src.requested))?src.requested:UntaggedKey(r);
+                if(drawn){ long cur; perModelTris.TryGetValue(key,out cur); perModelTris[key]=cur+t; }
             }
             // A world-bounds diagonal over 120 m cannot be culled usefully: one corner on screen keeps
             // the whole renderer. The threshold is stated here so the number can be argued with.
