@@ -2079,6 +2079,132 @@ public class GameBootstrap : MonoBehaviour
         }
         // one static batch for the whole boundary: a handful of draw calls, not hundreds
         StaticBatchingUtility.Combine(root);
+        // The cut in the rim is closed with Muse's arch, placed after the batch so the arch keeps
+        // its own renderer and LOD group instead of being baked into the boundary's static batch.
+        PlaceChannelArches();
+    }
+    // ---- cliff arch at the channel cut (Kesho via main, 2026-12-31 16:05 EET) ----
+    // The cut a water channel makes in the rim was a hole with the sea showing through it.
+    // Muse's cliff arch v3 now stands in it. CutWaterChannelGap and CloseWaterChannelGap both end
+    // in RebuildCliffWalls and the arch is a child of the ring root that rebuild destroys, so
+    // placing it here is what makes the cut and the closing symmetric. The open gap is the
+    // fallback: with no model the rim keeps exactly today's hole and says so, so a missing asset
+    // can never make a placed station look broken.
+    public const string CliffArchModel="Models/arc_v3/cliff-arch_LOD0";
+    readonly System.Collections.Generic.List<GameObject> channelArches=new System.Collections.Generic.List<GameObject>();
+    void PlaceChannelArches()
+    {
+        channelArches.Clear();
+        if(cliffRoot==null||openGaps.Count==0) return;
+        foreach(var g in openGaps){
+            float x=g.x; int side=(int)g.y;
+            var prefab=Resources.Load<GameObject>(CliffArchModel);
+            if(prefab==null){
+                Debug.Log("[TKARCH] NO MODEL at "+CliffArchModel+" - the rim keeps its open gap x="
+                    +x.ToString("F2")+" side="+side);
+                continue;
+            }
+            // Measured on the shipped files before the install (cliff-arch_LOD0/1/2.fbx, identical
+            // on all three): 7.20 x 4.00 x 3.60 with the origin at the base centre, clear opening
+            // 3.20 wide x 1.70 high. The base sits on the channel bed - the same terrain height the
+            // dug bed uses - so the water runs through the opening and the 4.0 m of rock above it
+            // closes the cut. Nothing here is a scale: the file is in metres and imports at metres
+            // (its meta turns the file's centimetre declaration off), so a wrong size in the game
+            // means a wrong file, not a wrong constant.
+            float zc=side*(BattleManager.MapHalfZ-1.4f);   // seaward face 0.4 m past the map edge
+            float baseY=BattleManager.TerrainHeightAt(x,zc);
+            // The holder carries the position and the yaw; the model keeps its own import rotation,
+            // because Muse's FBX carries a -90 X node and writing the yaw onto that node lays the
+            // arch on its side.
+            var holder=new GameObject("CliffArch");
+            holder.transform.SetParent(cliffRoot.transform,false);
+            holder.transform.position=new Vector3(x,baseY,zc);
+            holder.transform.rotation=Quaternion.Euler(0f,side<0f?180f:0f,0f); // facade faces the sea
+            var go=Instantiate(prefab,holder.transform);
+            go.name="CliffArchModel";
+            Models.TemporaryTextureBinding(go,CliffArchModel);
+            Models.AttachLods(go,CliffArchModel);
+            channelArches.Add(holder);
+        }
+    }
+    // Measured in the game, on the mesh Unity actually imported, from the class that owns the arch
+    // (main, 2026-12-31 11:35 EET: a diagnostic prints from inside the class that owns the member).
+    // A 0.01 import scale, a LOD that never loaded or a flat material is invisible in a diff and
+    // obvious in these numbers. Returns whether every arch stands in its cut and clears the water.
+    public bool AuditChannelArch()
+    {
+        if(channelArches.Count==0){
+            Debug.Log("[TKARCH] no arch standing, openGaps="+openGaps.Count+" cliffRoot="+(cliffRoot!=null));
+            return false;
+        }
+        bool ok=true;
+        foreach(var holder in channelArches){
+            if(holder==null) continue;
+            var rs=holder.GetComponentsInChildren<Renderer>(true);
+            Bounds b=new Bounds(holder.transform.position,Vector3.one); bool first=true; int nR=0;
+            var bare=new System.Collections.Generic.HashSet<string>();
+            foreach(var r in rs){
+                if(r==null||r is ParticleSystemRenderer) continue;
+                if(first){ b=r.bounds; first=false; } else b.Encapsulate(r.bounds);
+                nR++;
+                foreach(var m in r.sharedMaterials) if(m!=null&&m.mainTexture==null) bare.Add(m.name);
+            }
+            // The opening, from the imported mesh in the holder's frame: +Y is up, +X across the
+            // cut. clearHalf is the jamb face (half the clear width), crown is the lowest stone on
+            // the centre line, lowOverBed is the lowest stone over the 2.2 m bed the water runs in.
+            float clearHalf=0f, crown=1e9f, lowOverBed=1e9f, top=0f; bool measured=false;
+            foreach(var mf in holder.GetComponentsInChildren<MeshFilter>(true)){
+                var mesh=mf!=null?mf.sharedMesh:null;
+                if(mesh==null||!mesh.isReadable) continue;
+                measured=true;
+                var vs=mesh.vertices;
+                for(int i=0;i<vs.Length;i++){
+                    Vector3 v=holder.transform.InverseTransformPoint(mf.transform.TransformPoint(vs[i]));
+                    if(v.y>top) top=v.y;
+                    if(Mathf.Abs(v.x)<=1.05f&&v.y<lowOverBed) lowOverBed=v.y;
+                    if(v.y>0.15f&&Mathf.Abs(v.x)<0.15f&&v.y<crown) crown=v.y;
+                    if(v.y<0.15f&&Mathf.Abs(v.x)>clearHalf) clearHalf=Mathf.Abs(v.x);
+                }
+            }
+            float waterTop=ChannelWaterTopNear(holder.transform.position.x,holder.transform.position.z);
+            bool hasWater=!float.IsNaN(waterTop);
+            bool clear=measured&&hasWater&&lowOverBed>waterTop+0.2f;
+            if(!clear) ok=false;
+            string bareList=bare.Count==0?"none":string.Join(",",new System.Collections.Generic.List<string>(bare).ToArray());
+            Debug.Log("[TKARCH] arch x="+holder.transform.position.x.ToString("F2")
+                +" side="+((int)Mathf.Sign(holder.transform.position.z))
+                +" model="+CliffArchModel+" renderers="+nR
+                +" body="+b.size.x.ToString("F2")+"x"+b.size.y.ToString("F2")+"x"+b.size.z.ToString("F2")
+                +" baseY="+holder.transform.position.y.ToString("F2")+" top="+top.ToString("F2")
+                +(measured
+                    ? " opening="+(clearHalf*2f).ToString("F2")+"x"+crown.ToString("F2")
+                      +" lowestStoneOverBed="+lowOverBed.ToString("F2")
+                    : " opening=NOT MEASURED (mesh not readable)")
+                +" waterTopY="+(hasWater?waterTop.ToString("F2"):"none")
+                +" clearAboveWater="+(measured&&hasWater?(lowOverBed-waterTop).ToString("F2"):"-")
+                +" clearsWater="+clear
+                +" texMissing="+bareList);
+        }
+        return ok;
+    }
+    // The water surface of the channel that cut this gap, measured from its own segments. The
+    // arch does not carry the channel, so the channel is asked rather than guessed.
+    float ChannelWaterTopNear(float x,float z)
+    {
+        float top=float.NaN;
+        if(battle==null) return top;
+        int side=(int)Mathf.Sign(z);
+        foreach(var e in battle.entities){
+            if(e==null||e.channelWaterSegs==null) continue;
+            if(e.channelSide!=side||Mathf.Abs(e.channelX-x)>3f) continue;
+            foreach(var w in e.channelWaterSegs){
+                if(w==null||!w.activeSelf) continue;
+                if(Mathf.Abs(w.transform.position.z-z)>6f) continue;
+                float t=w.transform.position.y+w.transform.lossyScale.y*0.5f;
+                if(float.IsNaN(top)||t>top) top=t;
+            }
+        }
+        return top;
     }
     GameObject CliffSegment(Transform parent,Material[] mats,System.Random rng,Vector3 c,float yaw,int edgeSide=0)
     {

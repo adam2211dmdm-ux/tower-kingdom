@@ -2748,6 +2748,10 @@ public class TestDriver : MonoBehaviour
                     Check("the channel mouth is past the island edge (sea end z=" + lastZ.ToString("F1") + ", edge " + (ww.channelSide * mz).ToString("F1") + ")",
                           Mathf.Abs(lastZ) >= mz);
                     float chnX = ww.channelX; float chnMid = (ww.Pos.z + mouthZ) * 0.5f;
+                    // The arch stands in the cut the channel made (main, 2026-12-31 16:05 EET). Its
+                    // numbers come from the class that owns it; this asks for the verdict only.
+                    bool archOk = game.AuditChannelArch();
+                    Check("the rim arch stands in the channel cut and its opening clears the water", archOk);
                     HudForEntityShot(true);
                     // 1: the whole run, station at the near end and the mouth in the sea at the far end
                     game.camOverride = true;
@@ -2765,6 +2769,14 @@ public class TestDriver : MonoBehaviour
                     game.camOverrideLook = new Vector3(chnX, -0.4f, mouthZ + 1f);
                     yield return new WaitForSeconds(0.5f);
                     Capture("05c-water-channel-mouth-at-sea");
+                    // 4: the arch in the cut, from the gameplay camera's own rig (-19,25,-15) at its
+                    // default zoom, so it is judged at the angle the player sees it and not a beauty
+                    // angle (main, 2026-12-31 16:05 EET: judged in the game at the gameplay camera).
+                    Vector3 archMid = new Vector3(chnX, 2.4f, ww.channelSide * (mz - 1.4f));
+                    game.camOverridePos = archMid + new Vector3(-19f, 25f, -15f) * 0.9f;
+                    game.camOverrideLook = archMid;
+                    yield return new WaitForSeconds(0.6f);
+                    Capture("05i-channel-arch-gameplay-camera");
                     game.camOverride = false;
                     HudForEntityShot(false);
                     // take the station away the way a fallen station goes, so the channel leaves with
