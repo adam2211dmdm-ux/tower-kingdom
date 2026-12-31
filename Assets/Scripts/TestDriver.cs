@@ -2184,6 +2184,54 @@ public class TestDriver : MonoBehaviour
                     Destroy(pgo);
                 }
             }
+            // Fishery dark v3 (Muse, approved by Kesho, installed 2026-12-31 08:38 EET): same treatment
+            // as the port above - spawned on open ground, measured, and photographed from the play
+            // camera. The model is bigger than the v5 rect it replaces (4.465 x 5.075 against 4.21 x
+            // 4.57), and the footprint follows the measured body, so this line is what says whether
+            // the reservation grew with it.
+            {
+                var fgo = Models.Spawn("fy_v6/red/fishery-dark_LOD0", null, new Vector3(-6f, 0f, -84f), 0f, 1f);
+                if (fgo == null) { Debug.Log("[TKFY3] dark fishery model did not load"); CheckAbsent("fishery dark v3 install", "Models.Spawn returned null"); }
+                else {
+                    yield return new WaitForSeconds(0.6f);
+                    var fr = fgo.GetComponentInChildren<Renderer>();
+                    Vector3 fsz = fr != null ? fr.bounds.size : Vector3.zero;
+                    var fparts = new List<Transform>();
+                    foreach (var t in fgo.GetComponentsInChildren<Transform>(true))
+                        if (t != null && t.name.ToLowerInvariant().StartsWith("anim_")) {
+                            bool copy = false;
+                            for (var pt = t; pt != null && pt != fgo.transform; pt = pt.parent)
+                                if (pt.GetComponent<Models.LodChild>() != null) { copy = true; break; }
+                            if (!copy) fparts.Add(t);
+                        }
+                    var fq = new Quaternion[fparts.Count]; var fp = new Vector3[fparts.Count];
+                    var fs = new Vector3[fparts.Count];
+                    for (int i = 0; i < fparts.Count; i++) { fq[i] = fparts[i].localRotation; fp[i] = fparts[i].localPosition; fs[i] = fparts[i].localScale; }
+                    yield return new WaitForSeconds(1.4f);
+                    int fmoved = 0;
+                    for (int i = 0; i < fparts.Count; i++) {
+                        float dr = Quaternion.Angle(fq[i], fparts[i].localRotation);
+                        float dp = Vector3.Distance(fp[i], fparts[i].localPosition);
+                        float ds = Vector3.Distance(fs[i], fparts[i].localScale);
+                        if (dr > 0.5f || dp > 0.002f || ds > 0.0005f) fmoved++;
+                    }
+                    Debug.Log("[TKFY3] dark fishery model=" + fgo.name +
+                              " size=" + fsz.x.ToString("F2") + "x" + fsz.z.ToString("F2") + "x" + fsz.y.ToString("F2") + "m" +
+                              " animParts=" + fparts.Count + " moved=" + fmoved);
+                    Check("fishery dark v3 measures 4.46x5.08x5.11 (" + fsz.x.ToString("F2") + "x" + fsz.z.ToString("F2") + "x" + fsz.y.ToString("F2") + ")",
+                          Mathf.Abs(fsz.x - 4.465f) <= 0.15f && Mathf.Abs(fsz.z - 5.075f) <= 0.15f && Mathf.Abs(fsz.y - 5.106f) <= 0.15f);
+                    Check("fishery dark v3 carries its 6 idle parts (" + fparts.Count + ")", fparts.Count == 6);
+                    Check("fishery dark v3 moves (" + fmoved + " of " + fparts.Count + ")", fmoved > 0);
+                    Vector3 flook;
+                    game.camOverride = true;
+                    game.camOverridePos = ClearCamSpot(fgo.transform.position + Vector3.up * 2.4f, Vector3.forward, 22f, 7f, out flook, fgo.transform);
+                    game.camOverrideLook = flook;
+                    yield return new WaitForSeconds(0.5f);
+                    Capture("04f-fishery-dark-gameplay");
+                    game.camOverride = false;
+                    Destroy(fgo);
+                }
+            }
             // Every building, one at a time, on empty ground (Kesho via main, 2026-12-31 07:26 EET):
             // the reservation change must not make anything unbuildable. 19 kinds, each placed and
             // measured, and the share of the land they take printed at the end. Then the opposite:

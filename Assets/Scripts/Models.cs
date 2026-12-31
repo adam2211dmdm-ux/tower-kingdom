@@ -1045,7 +1045,16 @@ public static class Models
             // fishery used to borrow. Authored in metres to the existing code rect
             // (4.21 x 4.57, half 2.104 x 2.284) and per LOD, so the name carries the _LOD0
             // suffix. One package per side: the team colour is in the textures.
-            case "fishery": return "fy_v5/fishery-v5-"+c+"_LOD0";
+            // fishery dark v3 (Muse, approved by Kesho, installed 2026-12-31 08:38 EET): the fish
+            // ribcage and skull the light side knows, with a banner redrawn to read at gameplay
+            // distance (pale bone disc, border, stitch line, burnt jagged bottom) and the leaping fish
+            // enlarged 44%. 4.465 x 5.075 x 5.106 m in all three LODs, base on y=0, 17 objects
+            // (11 Static merged per material + 6 Anim_), 12 materials named after their sheets, raw
+            // tris 23984 / 11042 / 5853. Dark side only; the light side keeps the v5 pair.
+            case "fishery":
+                if(team==1 && Resources.Load<GameObject>("Models/fy_v6/red/fishery-dark_LOD0")!=null)
+                    return "fy_v6/red/fishery-dark_LOD0";
+                return "fy_v5/fishery-v5-"+c+"_LOD0";
             // cookhouse v4 (2026-12-28, Muse, Kesho approved): its own model instead of the forge,
             // which it shared and which made the two buildings identical on screen.
             // cookhouse dark v2 (Muse, approved Instinct 194095/194098, installed 2026-12-31 07:42 EET):
