@@ -1701,6 +1701,50 @@ public class BattleManager : MonoBehaviour
     // Is this point's cell blocked for this team in the movement grid? A frozen builder is almost
     // always one of three things - he is dead, his route is empty, or the cell he stands in is blocked
     // so no route can start there - and this names which, from inside the class that owns the grid.
+    // ---- texture audit (Kesho via main, 2026-12-31 15:32 EET: "راجع علي التكستشرات كلها") ----
+    // The light wall rendered as six flat colours for who knows how long and nobody caught it until
+    // Kesho circled stripes in a screenshot. This walks every model the match has spawned, counts the
+    // distinct materials and how many of them carry no main texture, and prints one line per kind
+    // that is short, then a single summary line. Deduplicated by material name, so the LOD copies do
+    // not inflate the count, and it never modifies anything.
+    public void AuditTextures()
+    {
+        var perKind=new System.Collections.Generic.Dictionary<string,int[]>(); // [materials, bare]
+        var bareNames=new System.Collections.Generic.Dictionary<string,string>();
+        foreach(var e in entities){
+            if(e==null||e.model==null) continue;
+            string tag=e.kind+(e.isUnit?(" team="+e.team):(" civ="+e.civ+" team="+e.team));
+            var seen=new System.Collections.Generic.HashSet<string>();
+            int mats=0, bare=0;
+            foreach(var r in e.model.GetComponentsInChildren<Renderer>(true)){
+                if(r==null) continue;
+                foreach(var m in r.sharedMaterials){
+                    if(m==null) continue;
+                    if(!seen.Add(m.name)) continue;
+                    mats++;
+                    if(m.mainTexture==null){
+                        bare++;
+                        string key=e.kind;
+                        string prev; if(!bareNames.TryGetValue(key,out prev)||prev.Length<200)
+                            bareNames[key]=(prev==null?"":prev)+" "+m.name;
+                    }
+                }
+            }
+            int[] acc; if(!perKind.TryGetValue(tag,out acc)){ acc=new int[2]; perKind[tag]=acc; }
+            acc[0]+=mats; acc[1]+=bare;
+        }
+        int totalMat=0, totalBare=0; string offenders="";
+        foreach(var kv in perKind){
+            totalMat+=kv.Value[0]; totalBare+=kv.Value[1];
+            if(kv.Value[1]>0){
+                string nm; bareNames.TryGetValue(kv.Key.Split(' ')[0],out nm);
+                Debug.Log("[TKTEXAUDIT] "+kv.Key+" materials="+kv.Value[0]+" untextured="+kv.Value[1]+" ->"+(nm==null?"":nm));
+                if(offenders.Length<400) offenders+=kv.Key.Split(' ')[0]+"("+kv.Value[1]+"/"+kv.Value[0]+") ";
+            }
+        }
+        Debug.Log("[TKTEXAUDIT] SUMMARY models="+perKind.Count+" materials="+totalMat+" untextured="+totalBare+
+                  (totalBare>0?" offenders="+offenders.Trim():" - every material carries a texture"));
+    }
     public bool BlockedForTest(Vector3 p,int team)
     {
         Grid.WorldToCell(p,out int cx,out int cz);

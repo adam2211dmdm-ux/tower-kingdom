@@ -2227,6 +2227,11 @@ public class TestDriver : MonoBehaviour
                 Check("no gap in the closed ring (worst " + ringWorst.ToString("F3") + "m)", ringWorst <= 0.05f);
                 Check("the game reads the base as sealed while no gate stands (sealed=" + sealedNoGate + ")", sealedNoGate);
                 Check("the player's own gate reopens it (sealed=" + sealedWithGate + ")", !sealedWithGate);
+                // The standing texture check (Kesho via main, 2026-12-31 15:32 EET): every model the
+                // match has spawned, one line per kind that is short and one summary. It runs HERE so
+                // the ring's 30 wall pieces are in the count - the light wall was untextured for who
+                // knows how long and nobody caught it until Kesho circled stripes.
+                game.battle.AuditTextures();
                 // the frames Kesho asked for: the whole ring around the base, from the play camera
                 HudForEntityShot(false);
                 game.camOverride = false;
