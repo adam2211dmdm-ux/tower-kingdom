@@ -928,7 +928,10 @@ public static class Models
         // "Characters/spy/spy_light_LOD0" and load from Resources/Characters/spy. Both roots are
         // tried, each also one folder down in textures/, so a sheet next to the model or one level
         // below it is found wherever the pack put it (main, 2026-12-31 17:19 EET, character sheets).
-        string[] roots={"Models/"+folder,"Models/"+folder+"/textures",folder,folder+"/textures"};
+        // cv1, rk_v1 and tv1 ship their sheets in a "tex" subfolder, not "textures", so the rock
+        // pack was entirely flat with its own albedo sitting one directory away (main, 2026-12-31
+        // 20:11 EET, the materials report). Both spellings are tried.
+        string[] roots={"Models/"+folder,"Models/"+folder+"/textures","Models/"+folder+"/tex",folder,folder+"/textures",folder+"/tex"};
         var tried=new HashSet<string>();
         foreach(var root in roots){
             if(!tried.Add(root)) continue;
