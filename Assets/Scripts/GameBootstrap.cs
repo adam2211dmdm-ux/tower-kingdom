@@ -2965,11 +2965,16 @@ public class GameBootstrap : MonoBehaviour
         // LOD copies are in the tree - which is exactly the static body. The castle keeps its 34x30:
         // that rect is a design rule, not a measurement.
         if(model!=null && kind!="king" && kind!="centralcastle" && !isGate){
-            int decor=0;
-            Vector2 body=BodyHalfExtents(model,out decor);
-            if(decor>0)
+            int decor=0, dpieces=0; float dshare=0f;
+            Vector2 body=BodyHalfExtents(model,out decor,out dpieces,out dshare);
+            if(decor>0){
                 Debug.Log("[TKFIT] body "+kind+" civ="+e.civ+" core="+(body.x*2f).ToString("F2")+"x"+(body.y*2f).ToString("F2")+
                           "m with "+decor+" decoration piece(s) left out of the reservation");
+                if(dshare>0.5f)
+                    Debug.Log("[TKFIT] SUSPECT "+kind+" civ="+e.civ+" decoration takes "+(dshare*100f).ToString("F0")+
+                              "% of its footprint ("+decor+" piece(s)) - a building more than half set dressing is a "+
+                              "building that looks wrong, and the number is not to be trusted until it is looked at");
+            }
             if(body.x>0.05f&&body.y>0.05f){
                 if(body.x*2f>FitMaxBodyMetres||body.y*2f>FitMaxBodyMetres){
                     // the cap, not the body: a bad read never reserves land (Kesho via main, 07:26)
@@ -7799,9 +7804,15 @@ public class GameBootstrap : MonoBehaviour
     }
     public static Vector2 BodyHalfExtents(GameObject m){ int skipped; return BodyHalfExtents(m,out skipped); }
     public static Vector2 BodyHalfExtents(GameObject m,out int decorSkipped){
-        decorSkipped=0;
+        int n; float pct; return BodyHalfExtents(m,out decorSkipped,out n,out pct);
+    }
+    // Also reports how much of the footprint the decoration would have added. main, 2026-12-31 07:28
+    // EET: a building more than half decoration is a suspicious building, not a bad measurement, and
+    // it has to be named before its number is trusted.
+    public static Vector2 BodyHalfExtents(GameObject m,out int decorSkipped,out int decorPieces,out float decorShare){
+        decorSkipped=0; decorPieces=0; decorShare=0f;
         if(m==null) return Vector2.zero;
-        Bounds b=new Bounds(); bool first=true;
+        Bounds b=new Bounds(), all=new Bounds(); bool first=true, firstAll=true;
         try {
             foreach(var r in m.GetComponentsInChildren<Renderer>(true)){
                 if(r==null||r is ParticleSystemRenderer) continue;
@@ -7809,11 +7820,16 @@ public class GameBootstrap : MonoBehaviour
                 for(var pt=r.transform; pt!=null&&pt!=m.transform; pt=pt.parent)
                     if(pt.GetComponent<Models.LodChild>()!=null){ copy=true; break; }
                 if(copy) continue;
+                if(firstAll){ all=r.bounds; firstAll=false; } else all.Encapsulate(r.bounds);
                 if(IsDecor(r.gameObject.name)){ decorSkipped++; continue; }
                 if(first){ b=r.bounds; first=false; } else b.Encapsulate(r.bounds);
             }
         } catch(System.Exception ex){ Debug.Log("[TKBODY] body read failed "+ex.GetType().Name); }
         if(first) return Vector2.zero;
+        if(!firstAll){
+            float coreA=b.size.x*b.size.z, allA=all.size.x*all.size.z;
+            if(allA>0.01f){ decorPieces=decorSkipped; decorShare=Mathf.Clamp01(1f-coreA/allA); }
+        }
         return new Vector2(b.size.x*0.5f,b.size.z*0.5f);
     }
     // What the placement gate judges the candidate by: the ghost's own body, measured once and kept
