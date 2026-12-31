@@ -444,6 +444,7 @@ public class GameBootstrap : MonoBehaviour
         Safe("show", ()=>ShowScreen("login"));
         Safe("arena", ()=>BuildArena(null));
         Safe("show2", ()=>ShowScreen("login"));
+        gameObject.AddComponent<TKFrameProbe>();   // [TKPFRAME] read-only frame audit, 12 s into a match
         gameObject.AddComponent<TestDriver>();
         gameObject.AddComponent<RecordDriver>();
         // last, so a tier the player saved wins over the device optimisation above
@@ -2932,6 +2933,8 @@ public class GameBootstrap : MonoBehaviour
             // decided=constant-band, decided=constant-nobounds, decided=measured-bridge.
             if(model!=null && kind!="king" && kind!="centralcastle"){
                 float raw=MeasuredRawHeight(model,modelScale);
+                string coreNote=" core="+s_lastCorePieces+"p unionH="+s_lastUnionHeight.ToString("F2")+
+                                " coreReliable="+s_lastCoreReliable;
                 // The same measurement's footprint, printed with it. A rect is compared against
                 // the model's own width and depth, and the field pass cannot answer that: it
                 // measures a live building whose idle parts are moving (run 52844285331 printed
@@ -2953,15 +2956,15 @@ public class GameBootstrap : MonoBehaviour
                         sizeFix=ratio;
                         Debug.Log("[TKSCALE] kind="+kind+" civ="+bciv+" constant="+constant.ToString("F3")+
                                   " measured="+raw.ToString("F3")+" scale "+modelScale.ToString("F3")+" -> "+
-                                  measuredScale.ToString("F3")+" decided=measured-bridge rect=bridge x"+ratio.ToString("F3")+fp);
+                                  measuredScale.ToString("F3")+" decided=measured-bridge rect=bridge x"+ratio.ToString("F3")+fp+coreNote);
                     } else {
                         Debug.Log("[TKSCALE] kind="+kind+" civ="+bciv+" constant="+constant.ToString("F3")+
-                                  " measured="+raw.ToString("F3")+" scale kept="+modelScale.ToString("F3")+" decided=constant-band rect=unchanged"+fp);
+                                  " measured="+raw.ToString("F3")+" scale kept="+modelScale.ToString("F3")+" decided=constant-band rect=unchanged"+fp+coreNote);
                     }
                 } else {
                     // bounds unreadable: the constant decides exactly as it always has
                     Debug.Log("[TKSCALE] kind="+kind+" civ="+bciv+" constant="+constant.ToString("F3")+
-                              " measured=0 scale kept="+modelScale.ToString("F3")+" decided=constant-nobounds rect=unchanged"+fp);
+                              " measured=0 scale kept="+modelScale.ToString("F3")+" decided=constant-nobounds rect=unchanged"+fp+coreNote);
                 }
             }
             // Kesho, 2026-12-29: the cookhouse drew the forge's prefab. Nothing in the mapping
@@ -6529,6 +6532,39 @@ public class GameBootstrap : MonoBehaviour
             if(++n>=25){ Debug.Log("[TKHUD] (stopped at 25)"); break; }
         }
         Debug.Log("[TKHUD] scanned="+n);
+        // The bars are not on this canvas: the scan above finds only the two 30x24 scroll triangles
+        // rotated, and they are 30 px wide. So the question stops being "which HUD element" and
+        // becomes "what else can draw there". Two candidates are left and both are cheap to list:
+        // another Canvas in the scene (a world-space one draws wherever its geometry is), and a
+        // LineRenderer, which is what a long thin diagonal bar is most likely to be. Read-only.
+        var canvases=UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None);
+        foreach(var cv in canvases){
+            if(cv==null) continue;
+            int kids=cv.GetComponentsInChildren<RectTransform>(true).Length;
+            Debug.Log("[TKHUD2] canvas "+cv.name+" mode="+cv.renderMode+" plane="+cv.planeDistance.ToString("F2")
+                +" order="+cv.sortingOrder+" cam="+(cv.worldCamera!=null?cv.worldCamera.name:"NULL")
+                +" active="+cv.gameObject.activeInHierarchy+" rects="+kids
+                +" root="+(cv.rootCanvas!=null?cv.rootCanvas.name:"NULL"));
+        }
+        // Anything drawn as a long thin diagonal, found without naming a type that the shipped
+        // player may not contain: a LineRenderer is a Renderer, so an elongated world bounds is
+        // what a diagonal bar looks like from here. Prints the component's own type name.
+        var rends=UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None);
+        int elongated=0;
+        foreach(var r in rends){
+            if(r==null||!r.enabled) continue;
+            var b=r.bounds; Vector3 sz=b.size;
+            float big=Mathf.Max(sz.x,Mathf.Max(sz.y,sz.z));
+            float mid=Mathf.Max(Mathf.Min(sz.x,sz.y),Mathf.Min(Mathf.Max(sz.x,sz.y),sz.z));
+            if(big<12f||mid<=0.01f||big/mid<8f) continue;
+            elongated++;
+            Debug.Log("[TKHUD2] elongated "+r.name+" type="+r.GetType().Name+" active="+r.gameObject.activeInHierarchy
+                +" size="+sz.x.ToString("F1")+"x"+sz.y.ToString("F1")+"x"+sz.z.ToString("F1")
+                +" at "+b.center.x.ToString("F1")+","+b.center.y.ToString("F1")+","+b.center.z.ToString("F1")
+                +" layer="+r.gameObject.layer
+                +" mat="+(r.sharedMaterial!=null?r.sharedMaterial.name:"NULL"));
+        }
+        Debug.Log("[TKHUD2] canvases="+canvases.Length+" renderers="+rends.Length+" elongated="+elongated);
     }
     public void SetCamForTest(float zoom,float panZ){ camZoom=zoom; camPan=new Vector3(0,0,panZ); }
     public void SetCamForTest(float zoom,float panX,float panZ){ camZoom=zoom; camPan=new Vector3(panX,0,panZ); }
@@ -7933,18 +7969,63 @@ public class GameBootstrap : MonoBehaviour
     // the BuildingRawHeight constant then decides, which is exactly what the game did before this
     // existed. Renderer bounds are world-space, so a model that was turned upright by Spawn is
     // measured after the turn, which is the height the player sees.
+    // The height of the BUILDING, not of everything in the file (main, 2026-12-31 17:03 EET: measure
+    // the core body for scale and base placement, leave decoration out of both). The light barracks
+    // is the case that forced it: barracks-v4-red_LOD0.fbx measures 25.86 m tall and 31 m across
+    // because three parts sit far from the building - BarracksLite_BushLight, _Bush and _BushDark
+    // (decoration, named) and BarracksLite_StoneTrim, which is building-named but is modelled 11.7 m
+    // below the walls and 15 m along z. The union scaled the whole barracks to 31% and put its base
+    // 3.28 m under the ground.
+    // The rule is measured, not guessed: the building is the parts whose CENTRE stands over the
+    // footprint of the largest part by volume, and decoration is left out by name as before. A
+    // model whose building and decoration cannot be separated this way is not silently shrunk -
+    // the union decides and the line says core-unreliable, which is main's condition 2.
     public static float MeasuredRawHeight(GameObject model,float spawnedAt)
     {
+        return MeasuredCoreHeight(model,spawnedAt,out s_lastCorePieces,out s_lastUnionHeight,out s_lastCoreReliable);
+    }
+    public static int s_lastCorePieces; public static float s_lastUnionHeight; public static bool s_lastCoreReliable;
+    public static float MeasuredCoreHeight(GameObject model,float spawnedAt,out int pieces,out float unionHeight,out bool reliable)
+    {
+        pieces=0; unionHeight=0f; reliable=false;
         if(model==null) return 0f;
         var rs=model.GetComponentsInChildren<Renderer>(true);
         if(rs==null||rs.Length==0) return 0f;
-        bool has=false; Bounds b=new Bounds(model.transform.position,Vector3.one);
+        var list=new System.Collections.Generic.List<Renderer>();
+        Bounds all=new Bounds(model.transform.position,Vector3.one); bool hasAll=false;
         foreach(var r in rs){
-            if(r==null) continue;
-            if(!has){ b=r.bounds; has=true; } else b.Encapsulate(r.bounds);
+            if(r==null||r is ParticleSystemRenderer) continue;
+            bool copy=false;
+            for(var pt=r.transform; pt!=null&&pt!=model.transform; pt=pt.parent)
+                if(pt.GetComponent<Models.LodChild>()!=null){ copy=true; break; }
+            if(copy) continue;
+            if(!hasAll){ all=r.bounds; hasAll=true; } else all.Encapsulate(r.bounds);
+            if(IsDecor(r.gameObject.name)) continue;
+            list.Add(r);
         }
-        if(!has) return 0f;
-        return b.size.y/Mathf.Max(0.0001f,spawnedAt);
+        if(!hasAll||list.Count==0) return 0f;
+        unionHeight=all.size.y;
+        // the largest part by volume is the building's anchor
+        Renderer anchor=list[0]; float bestVol=0f;
+        foreach(var r in list){
+            Vector3 sz=r.bounds.size; float vol=sz.x*sz.y*sz.z;
+            if(vol>bestVol){ bestVol=vol; anchor=r; }
+        }
+        Bounds core=anchor.bounds; bool hasCore=false;
+        Bounds fp=anchor.bounds;
+        foreach(var r in list){
+            Vector3 c=r.bounds.center;
+            bool over=c.x>=fp.min.x-0.5f&&c.x<=fp.max.x+0.5f&&c.z>=fp.min.z-0.5f&&c.z<=fp.max.z+0.5f;
+            if(!over) continue;
+            if(!hasCore){ core=r.bounds; hasCore=true; } else core.Encapsulate(r.bounds);
+            pieces++;
+        }
+        if(!hasCore) return unionHeight/Mathf.Max(0.0001f,spawnedAt);
+        // A core that is a sliver of the union means the parts do not separate cleanly: the union
+        // decides and the line says so, rather than shrinking a building Kesho has seen.
+        reliable=core.size.y>=unionHeight*0.34f;
+        Bounds use=reliable?core:all;
+        return use.size.y/Mathf.Max(0.0001f,spawnedAt);
     }
     // Measured footprint half-extents (m) at final scale, from the same
     // Renderer.bounds: largest extent from the entity centre on each
@@ -7977,6 +8058,7 @@ public class GameBootstrap : MonoBehaviour
     // of them take a cell.
     static readonly string[] DecorWords = { "bush","plant","grass","reed","flower","tree","shrub",
                                             "vine","flag","banner","pennant","standard","lantern" };
+    public static bool IsDecorForAudit(string n){ return IsDecor(n); }
     static bool IsDecor(string n){
         if(string.IsNullOrEmpty(n)) return false;
         string l=n.ToLowerInvariant();
@@ -8136,14 +8218,27 @@ public class GameBootstrap : MonoBehaviour
         }
     }
     static readonly System.Collections.Generic.HashSet<int> wallRenderersLogged=new System.Collections.Generic.HashSet<int>();
+    // Colours the approved build card was created with, per graphic. The cap greying is a tint on top
+    // and must come off exactly, so the original is remembered the first time a graphic is seen and
+    // never recomputed from the current colour (main, 2026-12-31 17:14 EET).
+    static readonly System.Collections.Generic.Dictionary<int,Color> cardOrigColour=new System.Collections.Generic.Dictionary<int,Color>();
+    public bool lastPlaceCap; // true when the last PlaceBuilding call was refused by the per-side cap
     public Entity PlaceBuilding(int team,string kind,Vector3 pos,float rotY=float.NaN,bool isGate=false)
     {
         // Adam: a hard cap per side. Every building is its own draw-call cluster
         // on a phone; 24 keeps the base readable and the frame cost flat.
         // Instinct 186539: wall pieces have their own 40 cap and never eat
         // building slots, so the 24 check does not apply to them.
+        lastPlaceCap=false;
         if(kind!="wall"&&!battle.CanPlaceMore(team)){
             if(team==0) ShowBanner(Loc.T("bld.cap",BattleManager.BuildCapPerSide));
+            // The per-side cap, said out loud (main, 2026-12-31 17:14 EET). A null return used to
+            // carry no reason at all, and the caller printed whatever refusal it had seen last - so
+            // the meat store read as "rock at 31.6,-111.3" and the elixir mine as "too close to
+            // elixirstore" when both were simply the 24th building. The flag is what the caller
+            // reads; lastPlaceRefusal stays for the placement path that shows it to the player.
+            lastPlaceCap=true;
+            lastPlaceRefusal="build-cap";
             return null;
         }
         float hp=kind=="hospital"?800:kind=="archertower"?1450:kind=="wall"?BattleManager.WallHitPoints:950; // v3.9.9: the wall figure comes from BattleManager.WallHitPoints, one source (30,000 since 2026-12-29)
@@ -8299,6 +8394,9 @@ public class GameBootstrap : MonoBehaviour
             // dust but no shake (188610 - 40 pieces = broken control).
             battle.DustBurst(pos+Vector3.up*0.25f,2.5f,kind=="wall"?14:30);
             if(team==0&&kind!="wall") ShakeCamera(0.06f,0.12f);
+            // the 24th building turns the menu grey as it lands, not on the next tab switch
+            if(team==0&&kind!="wall"&&buildMenu!=null&&buildMenu.activeInHierarchy&&!battle.CanPlaceMore(0))
+                RefreshBuildCards();
         }
         return e;
     }
@@ -9235,6 +9333,24 @@ public class GameBootstrap : MonoBehaviour
         }
     }
     public int BattalionScroll{ get{ return battalionScroll; } }
+    public static int CardsGreyed{ get; private set; }
+    // One card, dimmed while the per-side building cap is reached. The tint is a multiplier on the
+    // colour the card already had, so the card keeps its approved design and only loses brightness.
+    void GreyBuildCard(GameObject card,bool greyed)
+    {
+        if(card==null) return;
+        var gs=card.GetComponentsInChildren<Graphic>(true);
+        for(int i=0;i<gs.Length;i++){
+            var g=gs[i]; if(g==null) continue;
+            int id=g.GetInstanceID(); Color o;
+            if(!cardOrigColour.TryGetValue(id,out o)){ o=g.color; cardOrigColour[id]=o; }
+            g.color=greyed?new Color(o.r*0.45f,o.g*0.45f,o.b*0.45f,o.a):o;
+        }
+    }
+    // Test entry points for the build menu, so the proof run can capture the cap frame without
+    // clicking through the UI. They only open, refresh and close the menu the player already has.
+    public void ShowBuildMenuForTest(string cat){ buildCategory=cat; if(buildMenu!=null){ buildMenu.SetActive(true); RefreshBuildCards(); } }
+    public void HideBuildMenuForTest(){ if(buildMenu!=null) buildMenu.SetActive(false); }
     public void RefreshBuildCards(){
         // Build menu layout (2026-12-26, Instinct 187159): a two-row grid,
         // 5 cards on the top row and the rest below, inside the 1180-wide
@@ -9262,6 +9378,7 @@ public class GameBootstrap : MonoBehaviour
                 new Vector2(1180f-3f,panelH-3f); // FlatRimW 1.5 per side (sheet flat, 187169)
         }
         int shown=0;
+        CardsGreyed=0;
         foreach(var c in buildCards){
             bool vis=c.Item2==buildCategory;
             c.Item3.SetActive(vis);
@@ -9320,6 +9437,12 @@ public class GameBootstrap : MonoBehaviour
                     LayoutBuildPrice(ch.parent,pk,peff,cardW);
                 }
             }
+            // At the per-side building cap every card is dimmed, so the cap is visible before the tap
+            // that would be refused (main, 2026-12-31 17:14 EET). Wall pieces have their own cap and
+            // are not part of this one, and the wall's own card is left alone with them.
+            bool capped=battle!=null&&!battle.CanPlaceMore(0)&&c.Item1!="wall"&&c.Item1!="wallgate";
+            if(capped) CardsGreyed++;
+            GreyBuildCard(c.Item3,capped);
         }
         foreach(var t in buildTabs){
             bool sel=t.Item1==buildCategory;

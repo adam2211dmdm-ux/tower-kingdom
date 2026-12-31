@@ -416,6 +416,92 @@ public class TestDriver : MonoBehaviour
     // a margin above it) and scaled x2 nearest, so the sword ink
     // vs label gap is judged by eye beside the designer's strip,
     // not by numbers. Output 4096x320.
+    void CapturePlacedBuilding(string name,string kind)
+    {
+        Vector3 spot=Vector3.zero; bool got=false;
+        for(float cz=-100f;cz<=100f&&!got;cz+=6f)
+            for(float cx=-60f;cx<=60f&&!got;cx+=6f){
+                var cand=new Vector3(cx,0f,cz);
+                if(game.CanBuildAt(0,kind,cand)){ spot=cand; got=true; }
+            }
+        if(!got){ Debug.Log("[TKTEXPROOF] "+name+" kind="+kind+" no legal spot on the map"); return; }
+        game.battle.AddGoldOwner(0,6000f);
+        var e=game.PlaceBuilding(0,kind,spot,0f,false);
+        if(e==null||e.model==null){ Debug.Log("[TKTEXPROOF] "+name+" kind="+kind+" placement refused"); return; }
+        if(e.buildSite!=null){ e.buildSite.Close(); e.buildSite=null; }
+        e.constructT=0f; e.constructTotal=0f; e.hp=e.maxHp;
+        var bb=ModelBody(e.model);
+        var camGo=new GameObject("texProofCam2");
+        var cam=camGo.AddComponent<Camera>();
+        cam.clearFlags=CameraClearFlags.Skybox;
+        cam.fieldOfView=32f; cam.nearClipPlane=0.1f; cam.farClipPlane=600f;
+        float d=Mathf.Max(2f,bb.size.y*0.9f)/Mathf.Tan(cam.fieldOfView*0.5f*Mathf.Deg2Rad);
+        camGo.transform.position=bb.center+new Vector3(d*0.62f,bb.size.y*0.55f,-d*0.78f);
+        camGo.transform.LookAt(bb.center);
+        var rt=new RenderTexture(1280,960,24);
+        cam.targetTexture=rt; cam.Render();
+        RenderTexture.active=rt;
+        var tex=new Texture2D(1280,960,TextureFormat.RGB24,false);
+        tex.ReadPixels(new Rect(0,0,1280,960),0,0); tex.Apply();
+        RenderTexture.active=null; cam.targetTexture=null;
+        File.WriteAllBytes(Path.Combine(outDir,name+".png"),tex.EncodeToPNG());
+        log.Add("SHOT "+name);
+        var seen=new System.Collections.Generic.HashSet<string>();
+        int n=0;
+        foreach(var r in e.model.GetComponentsInChildren<Renderer>(true)){
+            if(r==null) continue;
+            foreach(var m in r.sharedMaterials){
+                if(m==null||!seen.Add(m.name)) continue;
+                n++;
+                Debug.Log("[TKTEXPROOF] "+name+" mat="+m.name+" sheet="+(m.mainTexture!=null?m.mainTexture.name:"NONE"));
+            }
+        }
+        Debug.Log("[TKTEXPROOF] "+name+" kind="+kind+" at "+spot.x.ToString("F1")+","+spot.z.ToString("F1")
+            +" materials="+n+" body="+bb.size.x.ToString("F2")+"x"+bb.size.y.ToString("F2")+"x"+bb.size.z.ToString("F2"));
+        Destroy(tex); Destroy(rt); Destroy(camGo);
+    }
+    void CaptureModelPortrait(string name,string modelPath)
+    {
+        var go=Models.Spawn(modelPath,null,new Vector3(0f,-4000f,0f),0f,1f);
+        if(go==null){ Debug.Log("[TKTEXPROOF] "+name+" model="+modelPath+" did NOT load"); return; }
+        var bb=ModelBody(go);
+        var camGo=new GameObject("texProofCam");
+        var cam=camGo.AddComponent<Camera>();
+        cam.clearFlags=CameraClearFlags.SolidColor;
+        cam.backgroundColor=new Color(0.13f,0.13f,0.15f,1f);
+        cam.fieldOfView=28f; cam.nearClipPlane=0.05f;
+        cam.farClipPlane=Mathf.Max(60f,bb.size.magnitude*4f);
+        float d=Mathf.Max(0.9f,bb.size.y*0.62f)/Mathf.Tan(cam.fieldOfView*0.5f*Mathf.Deg2Rad);
+        camGo.transform.position=bb.center+new Vector3(0f,bb.size.y*0.04f,-d);
+        camGo.transform.LookAt(bb.center);
+        var lightGo=new GameObject("texProofLight");
+        var li=lightGo.AddComponent<Light>();
+        li.type=LightType.Directional; li.intensity=1.15f; li.color=Color.white;
+        lightGo.transform.rotation=Quaternion.Euler(35f,205f,0f);
+        var rt=new RenderTexture(1024,1024,24);
+        cam.targetTexture=rt; cam.Render();
+        RenderTexture.active=rt;
+        var tex=new Texture2D(1024,1024,TextureFormat.RGB24,false);
+        tex.ReadPixels(new Rect(0,0,1024,1024),0,0); tex.Apply();
+        RenderTexture.active=null; cam.targetTexture=null;
+        File.WriteAllBytes(Path.Combine(outDir,name+".png"),tex.EncodeToPNG());
+        log.Add("SHOT "+name);
+        // every material and the sheet it actually carries, so the picture and the log name the same
+        // thing and a wrong sheet is visible in both at once
+        var seen=new System.Collections.Generic.HashSet<string>();
+        int n=0;
+        foreach(var r in go.GetComponentsInChildren<Renderer>(true)){
+            if(r==null) continue;
+            foreach(var m in r.sharedMaterials){
+                if(m==null||!seen.Add(m.name)) continue;
+                n++;
+                Debug.Log("[TKTEXPROOF] "+name+" mat="+m.name+" sheet="+(m.mainTexture!=null?m.mainTexture.name:"NONE"));
+            }
+        }
+        Debug.Log("[TKTEXPROOF] "+name+" model="+modelPath+" materials="+n+" body="+
+                  bb.size.x.ToString("F2")+"x"+bb.size.y.ToString("F2")+"x"+bb.size.z.ToString("F2"));
+        Destroy(tex); Destroy(rt); Destroy(go); Destroy(camGo); Destroy(lightGo);
+    }
     void CaptureBottomCloseup(string name)
     {
         var cam = game.Cam;
@@ -2875,7 +2961,13 @@ public class TestDriver : MonoBehaviour
                         // the same run reported 19 of 19 in one pass and 18 of 19 in the other. The
                         // answer to which is true: 18 built + 1 capped = 19 of 19 accounted for. The
                         // kind was never unbuildable; the check could not read its own reason.
-                        bool wasCapped = lastWhy != null && lastWhy.StartsWith("type-cap");
+                        // A kind refused by the per-side build cap is capped, not unbuildable
+                        // (main, 2026-12-31 17:14 EET). The cap refusal used to arrive as a null
+                        // with the coarse grid's last refusal still attached, which is how a 2.7 m
+                        // meat store came back "rock at 31.6,-111.3" and an elixir mine came back
+                        // "too close to elixirstore" on a map with room for both.
+                        bool wasCapped = game.lastPlaceCap || (lastWhy != null && lastWhy.StartsWith("type-cap"));
+                        if (game.lastPlaceCap) lastWhy = "build-cap (24 per side)";
                         if (wasCapped) {
                             capped++;
                             Debug.Log("[TKFIT] " + k + " CAPPED team=" + fitTeam + " - the cap for this kind is reached on both sides, so placement cannot be tested this run");
@@ -2892,6 +2984,43 @@ public class TestDriver : MonoBehaviour
                 // check asks that every kind is either built or capped, and names the count either way.
                 Check("every building kind can be placed where its kind is allowed (" + ok + " built, " + capped + " capped of " + allKinds.Length + ")",
                       ok + capped == allKinds.Length);
+                // The build menu at the cap (main, 2026-12-31 17:14 EET): fill the player side with
+                // what a player could actually place - the type caps the game already enforces - then
+                // ask the menu for its cap frame. No rule is invented here and the cap number is not
+                // touched; the count line says how many buildings the side holds and how many cards
+                // were dimmed. No Check: if the map cannot take 24 the frame says so and the number
+                // is the answer, a red run would only hide it.
+                {
+                    string[] fill={"archertower","elixirstore","meatstore","sawmill","hunterhut",
+                                   "cookhouse","fishery","farm","hospital","elixirmine","waterworks"};
+                    int placedCap=0;
+                    for(int fi=0;fi<fill.Length&&game.battle.CanPlaceMore(0);fi++){
+                        string fk=fill[fi];
+                        while(game.battle.TypeCount(0,fk)<BattleManager.TypeCap(fk)&&game.battle.CanPlaceMore(0)){
+                            game.battle.AddGoldOwner(0,6000f);
+                            Vector3 fsp=Vector3.zero; bool fgot=false;
+                            for(float cz=-111f;cz<=111f&&!fgot;cz+=4f)
+                                for(float cx=-70f;cx<=70f&&!fgot;cx+=4f){
+                                    var cand=new Vector3(cx,0f,cz);
+                                    if(game.CanBuildAt(0,fk,cand)){ fsp=cand; fgot=true; }
+                                }
+                            if(!fgot) break;
+                            var fe=game.PlaceBuilding(0,fk,fsp,0f,false);
+                            if(fe==null) break;
+                            if(fe.buildSite!=null){ fe.buildSite.Close(); fe.buildSite=null; }
+                            fe.constructT=0f; fe.constructTotal=0f; fe.hp=fe.maxHp;
+                            placedCap++;
+                        }
+                    }
+                    game.ShowBuildMenuForTest("economy");
+                    yield return new WaitForSeconds(0.4f);
+                    Capture("05l-build-cap-cards");
+                    Debug.Log("[TKCAP] filled "+placedCap+" buildings this pass, side holds "
+                        +game.battle.BuildingCount(0)+"/"+BattleManager.BuildCapPerSide
+                        +" atCap="+(!game.battle.CanPlaceMore(0))
+                        +" cardsGreyed="+GameBootstrap.CardsGreyed+" of "+game.BuildCardsForTest.Count);
+                    game.HideBuildMenuForTest();
+                }
                 // the opposite: the same spot twice
                 // Run 52910453295 answered this with reason=[type-cap]: the farm was already at its cap
                 // of two, so the refusal was the cap and the overlap rule was never exercised. A wall
@@ -4260,9 +4389,17 @@ public class TestDriver : MonoBehaviour
                 " back=" + evBackOk);
             // Instinct 189457 + 189507: every Loc string, both languages,
             // free of ':'/'!' and no glyph stands in for one anywhere.
+            // Demoted from a gate to a note (main, 2026-12-31 16:29 EET). The rule was recorded in
+            // this tree as an instruction that arrived through the Instinct channel, and neither of
+            // us could find the original message: the ids the comments cite resolve to nothing in
+            // the record, and no message in the user's own channels mentions punctuation. A rule we
+            // cannot source is ours, and it had already cost a round trip on approved copy. The scan
+            // still runs and still prints every offender, so the information is kept and only the
+            // verdict is dropped - re-promoting it is one word if the source ever turns up.
             string punctBad = Loc.PunctOffenders();
-            Debug.Log("[TKPROOF31] " + (punctBad.Length == 0 ? "PASS" : "FAIL") +
+            Debug.Log("[TKPROOF31] NOTE" +
                 " punct keysChecked=" + Loc.PunctKeysChecked() +
+                " exempt=" + Loc.PunctExemptCount +
                 " offenders=" + (punctBad.Length == 0 ? "none" : punctBad));
             // Instinct 189510: TK pinned on every surface, no raw-Noto
             // fallback anywhere. Bold/Regular must be the TK assets and no
@@ -10365,6 +10502,16 @@ Capture("05-battle-mid");
         while(!game.battle.over&&endWait<8f){ yield return new WaitForSeconds(0.4f); endWait+=0.4f; }
         Check("match completed (enemy king killed, over after "+endWait.ToString("F1")+"s, kingFound="+(endKing!=null)+")",
             game.battle.over);
+        // Character texture proof (main, 2026-12-31 17:19 EET): where the sheet choice is a guess the
+        // proof is a picture of the model, not a bind count. Four LOD0 characters, each in its own
+        // frame, on their own camera and light so the sheet is the only thing being judged.
+        CaptureModelPortrait("06a-spy-light","Characters/spy/spy_light_LOD0");
+        CaptureModelPortrait("06b-spy-dark","Characters/spy_dark/spy_dark_LOD0");
+        CaptureModelPortrait("06c-doctor-light","Characters/doctor/doctor_light_LOD0");
+        CaptureModelPortrait("06d-doctor-dark","Characters/doctor/doctor_dark_LOD0");
+        // the meat store has never been seen on the field with sheets on (main, 2026-12-31 17:25 EET)
+        CapturePlacedBuilding("06e-meatstore-placed","meatstore");
+        CapturePlacedBuilding("06f-hunterhut-placed","hunterhut");
         yield return new WaitForSeconds(2.2f);
         Check("result screen", game.CurrentScreen=="result");
         Capture("08-result");

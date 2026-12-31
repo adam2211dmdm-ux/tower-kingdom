@@ -1692,6 +1692,11 @@ public class BattleManager : MonoBehaviour
     // minute, constructT 45.00, hammering=False). A straight line cannot go round a building; a path can.
     // The path is dropped and asked for again when the target moves, when it runs out, and when he has
     // made no progress for a second - so a new building on his route is answered by a new route.
+    // The two fallback limits, named once (main, 2026-12-31 17:40 EET): routing is abandoned after
+    // 8 s and the builder is stepped onto the site after 20 s. Both are seconds of walking, not
+    // frames, so the numbers in the log and the numbers here are the same thing.
+    const float BuilderStraightAfter=8f;
+    const float BuilderStepAfter=20f;
     void BuilderWalk(Entity e,Vector3 spot,float dt)
     {
         if(e.buildPath==null || e.buildPathIx>=e.buildPath.Count ||
@@ -1704,14 +1709,27 @@ public class BattleManager : MonoBehaviour
         // froze the builder at dist=57.24 for the whole minute on exactly that. So a one-point answer
         // is treated as no answer and he walks straight at the corner, which is the old behaviour and
         // always makes progress until something is in the way.
-        bool usable=e.buildPath!=null&&e.buildPath.Count>=2;
+        // Fallback (main, 2026-12-31 17:40 EET, after run 52979575919): after 8 s of walking without
+        // arriving, routing is switched off and he walks straight at the spot. That run's own lines
+        // show why it is needed: ix froze at 3 of 79, distWp circled between 0.12 and 1.26 m, net
+        // movement 0.13 m/s against a 1.85 m/s walk, and the stuck timer stayed at 0.00 because it
+        // measures progress to the site one frame at a time and a circle fakes half a metre of
+        // progress every other frame. A path that does not arrive is worse than a straight line.
+        bool usable=e.buildPath!=null&&e.buildPath.Count>=2&&e.builderWaitT<=BuilderStraightAfter;
         float before=Vector3.Distance(e.Pos,spot);
         if(!usable){
             MoveToward(e,spot,dt);
         } else {
             Vector3 wp=e.buildPath[Mathf.Min(e.buildPathIx,e.buildPath.Count-1)];
-            if(Vector3.Distance(e.Pos,wp)<1.2f && e.buildPathIx<e.buildPath.Count-1) e.buildPathIx++;
+            // Advance on the nearest approach, not only on a frame that starts inside the radius
+            // (main, 2026-12-31 18:03 EET). A unit circling a waypoint is inside it at the end of
+            // every other frame and outside at the start, so a start-only test never fires: run
+            // 52979575919 held the index at 3 of 79 for a whole minute while distWp went 0.12 to
+            // 1.26 m. Checking after the step as well as before is what makes the circle count.
+            bool closeBefore=Vector3.Distance(e.Pos,wp)<1.2f;
             MoveToward(e,wp,dt);
+            bool closeAfter=Vector3.Distance(e.Pos,wp)<1.2f;
+            if((closeBefore||closeAfter)&&e.buildPathIx<e.buildPath.Count-1) e.buildPathIx++;
         }
         float gained=before-Vector3.Distance(e.Pos,spot);
         if(gained<0.02f){
@@ -1785,15 +1803,23 @@ public class BattleManager : MonoBehaviour
             if(e==null||e.model==null||e.isUnit) continue;   // units are covered by the body dump
             string key=e.kind+"|"+e.team;
             if(!seen.Add(key)) continue;
-            Bounds b=new Bounds(e.Pos,Vector3.one); bool first=true;
+            // The CORE body, decoration left out (main, 2026-12-31 17:03 EET). The union includes
+            // decor flung metres from the building, which is what made the light barracks read as
+            // BURIED by 3.28 m when its walls were standing on the ground. Both numbers are printed
+            // so the difference is visible instead of argued about.
+            Bounds b=new Bounds(e.Pos,Vector3.one); Bounds ball=b; bool first=true, firstAll=true;
+            int decor=0;
             foreach(var r in e.model.GetComponentsInChildren<Renderer>(true)){
                 if(r==null||r is ParticleSystemRenderer) continue;
                 bool copy=false;
                 for(var pt=r.transform;pt!=null&&pt!=e.model.transform;pt=pt.parent)
                     if(pt.GetComponent<Models.LodChild>()!=null){ copy=true; break; }
                 if(copy) continue;
+                if(firstAll){ ball=r.bounds; firstAll=false; } else ball.Encapsulate(r.bounds);
+                if(GameBootstrap.IsDecorForAudit(r.gameObject.name)){ decor++; continue; }
                 if(first){ b=r.bounds; first=false; } else b.Encapsulate(r.bounds);
             }
+            if(first) b=ball;
             var lg=e.model.GetComponent<LODGroup>();
             string lod="none";
             if(lg!=null){
@@ -1808,6 +1834,7 @@ public class BattleManager : MonoBehaviour
                       " body="+b.size.x.ToString("F2")+"x"+b.size.y.ToString("F2")+"x"+b.size.z.ToString("F2")+
                       " rect="+(rect.x*2f).ToString("F2")+"x"+(rect.y*2f).ToString("F2")+
                       " baseY="+(b.min.y-e.Pos.y).ToString("F2")+
+                      " unionBaseY="+(ball.min.y-e.Pos.y).ToString("F2")+" decor="+decor+
                       ((b.min.y-e.Pos.y)>0.3f?" FLOATING":((b.min.y-e.Pos.y)<-0.3f?" BURIED":"")));
         }
     }
@@ -1842,7 +1869,13 @@ public class BattleManager : MonoBehaviour
                 }
                 foreach(var m in r.sharedMaterials){
                     if(m==null) continue;
-                    if(!seen.Add(m.name)) continue;
+                    // Dedup by the material's OWN name: binding replaces a material with a copy, and
+                    // Unity names the copy "X (Instance)", so the same material was counted twice -
+                    // the light barracks read as 41 materials when its model carries 20 (Muse's list
+                    // says 22 and the FBX says 20; the 41 was this audit's own arithmetic).
+                    string mname=m.name; int inst=mname.IndexOf(" (Instance)");
+                    if(inst>0) mname=mname.Substring(0,inst);
+                    if(!seen.Add(mname)) continue;
                     mats++;
                     if(m.mainTexture==null){
                         bare++;
@@ -1927,6 +1960,19 @@ public class BattleManager : MonoBehaviour
             if(!atSpot){
                 e.builderWaitT+=dt;
                 if(e.builderWaitT>6f&&SurfaceDistance(e.Pos,site)<=2.0f) atSpot=true;
+                // Hard fallback (main, 2026-12-31 17:40 EET): a builder that always builds is worth
+                // more than a correct pathfinder that arrives next week. Twenty seconds of walking at
+                // a spot he has not reached and he is put on it, and the line says so, so the next run
+                // reports how often the fallback was needed instead of hiding it.
+                if(!atSpot&&e.builderWaitT>BuilderStepAfter){
+                    float was=Vector3.Distance(e.Pos,spot);
+                    e.transform.position=new Vector3(spot.x,e.transform.position.y,spot.z);
+                    e.vel=Vector3.zero; e.buildPath=null; e.buildStuckT=0f; e.builderWaitT=0f;
+                    atSpot=true;
+                    Debug.Log("[TKBLDSTEP] "+e.kind+" team="+e.team+" stepped onto the site after "
+                        +BuilderStepAfter.ToString("F0")+"s of walking; distance was "+was.ToString("F2")
+                        +"m, route was "+(e.buildPath!=null?e.buildPath.Count.ToString():"none"));
+                }
             } else e.builderWaitT=0f;
             if(!atSpot){ e.hunterState=0; BuilderWalk(e,spot,dt); }
             else {

@@ -823,8 +823,28 @@ public static class Models
             }
             if(ch) r.sharedMaterials=mats;
         }
+        // The count is not enough: brk_v4/textures holds one png on disk while this line reported 41,
+        // so the number a reader would take for "the package has sheets to bind" was not the number
+        // of sheets. The names are printed with it, so the next run can be read instead of trusted
+        // (main, 2026-12-31 17:03 EET: the K>0 test is a permanent column, so it has to be honest).
+        var sheetSet=TempTextures(folder);
+        string sheetNames="";
+        for(int si=0;si<sheetSet.Length&&si<12;si++) if(sheetSet[si]!=null) sheetNames+=(si>0?",":"")+sheetSet[si].name;
+        // Is the set actually this package's? main, 2026-12-31 17:04 EET: if LoadAll is walking the
+        // whole Resources tree instead of the folder, the binder has been matching against every
+        // texture in the game, which would explain a count that cannot be trusted for any kind. Each
+        // sheet is asked for again by its exact path in this model's own folder; the ones that come
+        // back are this package's, the rest are somebody else's. Printed, not acted on, until the
+        // next run says which of the two it is.
+        int ownFolder=0;
+        for(int si=0;si<sheetSet.Length;si++){
+            var t=sheetSet[si]; if(t==null) continue;
+            if(Resources.Load<Texture2D>("Models/"+folder+"/"+t.name)==t
+               ||Resources.Load<Texture2D>("Models/"+folder+"/textures/"+t.name)==t) ownFolder++;
+        }
         Debug.Log("[TKTEX] "+modelName+": "+missing.Count+" materials had no texture, "+bound+
-                  " bound, package ships "+TempTextures(folder).Length+
+                  " bound, package ships "+sheetSet.Length+" inOwnFolder="+ownFolder+
+                  " ["+sheetNames+(sheetSet.Length>12?",...":"")+"]"+
                   " textures (TEMPORARY - Muse fixes the export)");
         // A smoke or plume material must be TRANSPARENT. This runs even when the FBX already
         // carried the texture - which is exactly the case the first version missed: the port's
@@ -904,18 +924,29 @@ public static class Models
         Texture2D[] set;
         if(tmpTexSets.TryGetValue(folder,out set)) return set;
         var list=new List<Texture2D>();
-        var a=Resources.LoadAll<Texture2D>("Models/"+folder);
-        if(a!=null) list.AddRange(a);
-        var b=Resources.LoadAll<Texture2D>("Models/"+folder+"/textures");   // forge v10 ships its kit here
-        if(b!=null) list.AddRange(b);
+        // Buildings spawn as "gm_v5/x" and load from Resources/Models/gm_v5; characters spawn as
+        // "Characters/spy/spy_light_LOD0" and load from Resources/Characters/spy. Both roots are
+        // tried, each also one folder down in textures/, so a sheet next to the model or one level
+        // below it is found wherever the pack put it (main, 2026-12-31 17:19 EET, character sheets).
+        string[] roots={"Models/"+folder,"Models/"+folder+"/textures",folder,folder+"/textures"};
+        var tried=new HashSet<string>();
+        foreach(var root in roots){
+            if(!tried.Add(root)) continue;
+            var a=Resources.LoadAll<Texture2D>(root);
+            if(a!=null) list.AddRange(a);
+        }
         set=list.ToArray();
         tmpTexSets[folder]=set;
         return set;
     }
     static string NormName(string s)
     {
+        // Digits are kept. Dropping them collapsed two different character atlases onto one name:
+        // Ch31_1002_Diffuse (the spy) and Ch30_1002_Normal (the doctor) both became "chdiffuse" and
+        // "chnormal", so a sheet could be matched across characters and the match could not be
+        // argued with from the log (main, 2026-12-31 17:19 EET, spy/doctor sheets).
         var sb=new System.Text.StringBuilder();
-        foreach(char c in s.ToLowerInvariant()) if(c>='a'&&c<='z') sb.Append(c);
+        foreach(char c in s.ToLowerInvariant()) if((c>='a'&&c<='z')||(c>='0'&&c<='9')) sb.Append(c);
         return sb.ToString();
     }
     // Material name -> the texture the kit shipped for it. The first entry that the package
@@ -926,39 +957,89 @@ public static class Models
         if(set.Length==0) return null;
         string n=NormName(matName);
         foreach(var t in set) if(NormName(t.name)==n) return t;    // the file is named after the material
+        // Flat by design: an exact-named sheet still wins above, but the fuzzy table must not reach
+        // these. Smoke, crystals and glows take their own names, never a stone sheet.
+        if(IsFlatByDesign(matName)) return null;
         string[] want;
-        if(n.Contains("elixir")) want=new[]{"elixirglow","crystal","glow"};
-        else if(n.Contains("teamred")) want=new[]{"teamred"};
-        else if(n.Contains("teamblue")) want=new[]{"teamblue"};
+        // Characters (main, 2026-12-31 17:19 EET, Muse's spy/doctor mapping). The sheets sit in
+        // Resources/Characters/<role>/textures, and the model the game spawns is the LOD FBX there -
+        // whose material names are NOT the names in Muse's list, because that list is the raw
+        // spy.fbx / medic_team.fbx. These rows are keyed to the LOD names, which are what renders.
+        // The doctor's two LOD FBX share one textures folder, so the body atlas is chosen by
+        // material name (Peasant_Man_02 light, Ch30_Body dark), never by folder.
+        if(n.Contains("ch31body")) want=new[]{"ch311002diffuse","leonarddiffuse"};
+        else if(n.Contains("ch24body")) want=new[]{"ninjadiffusedark"};
+        else if(n.Contains("ch30body")) want=new[]{"maynarddiffuse2","doctordiffuse"};
+        else if(n.Contains("peasantman")) want=new[]{"doctordiffuse","maynarddiffuse1"};
+        else if(n.Contains("teamscarf")) want=new[]{"texscarfblue"};
+        else if(n.Contains("teamstrap")) want=new[]{"texteamred"};
+        else if(n.Contains("teamtabard")) want=new[]{"textabardred","textabardblue"};
+        else if(n.Contains("teamblue")) want=new[]{"textabardblue","teamblue"};
+        else if(n.Contains("teamred")) want=new[]{"textabardred","texteamred","teamred"};
+        else if(n.Contains("elixir")) want=new[]{"elixirglow","crystal","glow"};
         else if(n.Contains("banner")||n.Contains("team")) want=new[]{"bannerred","teamred","banner"};
-        else if(n.Contains("bush")||n.Contains("grass")||n.Contains("leaf")) want=new[]{"grasskit","bush"};
+        // Muse's correction (main, 2026-12-31 17:19 EET): dirt_kit and grass_kit have NO material in
+        // any shipped FBX - the ground, path and grass materials lived in Muse's source scene and were
+        // never exported. The 17:15 mapping of grass_kit to Grass and dirt_kit to DirtPathApron* is
+        // cancelled, those sheets stay unbound, and ground stays as the code already draws it. Bush,
+        // BushDark and BushLight are flat by design and are matched by exact name before this table.
+        else if(n.Contains("bush")||n.Contains("leaf")) want=new[]{"bush"};
         else if(n.Contains("gravel")) want=new[]{"gravel"};
-        // castle v2 (2026-12-29): its body material is castle_blue / castle_red / castle_dark,
-        // which matched no row here, so the walls would have arrived flat under a roof and
-        // moss that were textured. The pack ships one stone sheet for all three.
-        else if(n.Contains("castleblue")||n.Contains("castlered")||n.Contains("castledark")) want=new[]{"castlestone","stonewall"};
-        else if(n.Contains("castleroof")) want=new[]{"castleroof","shingleroof","shingle"};
-        else if(n.Contains("castlemoss")) want=new[]{"castlemoss","grasskit"};
+        // egg_stone is the khawariq egg, cave_gradient is the cave rock - both named by Muse, neither
+        // reachable from the material names EggScale and CaveRock without a row (main, 17:15 EET).
+        else if(n.Contains("egg")) want=new[]{"eggstone","egg"};
+        else if(n.Contains("caverock")) want=new[]{"cavegradient","cave"};
+        // kh_v7's sheet set, read off its own MATERIALS.txt (Muse pack 1, 2026-12-31): three names the
+        // table could not reach - Bone takes bone.png, StoneTrim takes stonetrim_baked (the generic
+        // stone row's want list has no stonetrim in it), and RockDarkB takes rockdarkb_baked before
+        // the generic rock row takes it to rockdark_baked.
+        else if(n.Contains("bone")) want=new[]{"bone","bonewhite"};
+        else if(n.Contains("rockdarkb")) want=new[]{"rockdarkbbaked","rockdarkb"};
+        else if(n.Contains("trim")&&n.Contains("stone")) want=new[]{"stonetrimbaked","stonetrim"};
+        // brk_v4's three slate roof materials are SlateRoof / SlateRoofB / SlateRoofC and its sheets
+        // are slate_roof, slateroofb_baked, slateroofc_baked. The generic slate row pointed at ashlar
+        // and stonewall, so B and C stayed bare with their own sheets sitting in the folder.
+        else if(n.Contains("shinglelean")) want=new[]{"shingleleanbaked","shinglelean"};
+        else if(n.Contains("shinglea")) want=new[]{"shingleabaked","shinglea"};
+        else if(n.Contains("shingleb")) want=new[]{"shinglebbaked","shingleb"};
+        else if(n.Contains("shinglec")) want=new[]{"shinglecbaked","shinglec"};
+        else if(n.Contains("shingle")) want=new[]{"shingleabaked","shingle"};
+        else if(n.Contains("meatdark")) want=new[]{"meatdarkbaked","meatdark"};
+        else if(n.Contains("slateroofb")) want=new[]{"slateroofbbaked","slateroofb"};
+        else if(n.Contains("slateroofc")) want=new[]{"slateroofcbaked","slateroofc"};
+        else if(n.Contains("castleroof")||n.Contains("roof")) want=new[]{"castleroof","shingleroof","shingle"};
+        else if(n.Contains("castlemoss")||n.Contains("moss")) want=new[]{"castlemoss"};
         else if(n.Contains("flagstone")) want=new[]{"flagstone"};
-        else if(n.Contains("shingle")||n.Contains("roof")) want=new[]{"shingleroof","shingle"};
         else if(n.Contains("darktimber")) want=new[]{"darktimber","darkwood"};
         else if(n.Contains("timber")||n.Contains("wood")||n.Contains("plank")||n.Contains("cart")) want=new[]{"woodplanks","wood","timber"};
         else if(n.Contains("canvas")||n.Contains("awning")||n.Contains("sack")||n.Contains("cloth")) want=new[]{"canvasawning","canvas","cloth"};
-        else if(n.Contains("leather")||n.Contains("apron")) want=new[]{"leatherapron","leather"};
+        // tex_leather_spy is the spy's, tex_leather_dark/light the doctor's; each pack ships only its
+        // own, so the folder decides between them and the building rows keep working as before.
+        else if(n.Contains("leather")||n.Contains("apron")) want=new[]{"texleatherspy","texleatherdark","texleatherlight","leatherapron","leather"};
         else if(n.Contains("flame")) want=new[]{"flamegradient","flame","furnacefire"};
         else if(n.Contains("fire")||n.Contains("glow")||n.Contains("furnace")) want=new[]{"furnacefire","fire","glow","flamegradient"};
-        else if(n.Contains("dirt")||n.Contains("mud")||n.Contains("soil")) want=new[]{"dirtkit","dirt"};
         // v4 elixir store material names (Kesho, 2026-12-29): ashlar stone and iron plate are its
         // two largest surfaces and neither name was in this table, so both would have arrived flat
         // and the store would have read as a painted block.
         else if(n.Contains("ashlar")||n.Contains("slate")) want=new[]{"darkashlar","ashlar","stonewall","stonedark"};
         else if(n.Contains("ironplate")||n.Contains("plate")||n.Contains("steel")||n.Contains("bronze")) want=new[]{"ironplate","steeldark","metal","bronze"};
         else if(n.Contains("iron")||n.Contains("steel")||n.Contains("metal")) want=new[]{"steeldark","stonedark","stonewall","rockcrag","metal","bronze"};
+        // castle v2 (2026-12-29): its body material is castle_blue / castle_red / castle_dark,
+        // which matched no row here, so the walls would have arrived flat under a roof and
+        // moss that were textured. The pack ships one stone sheet for all three.
+        // The castle BODY row sits here, after every specific family, and that order is the fix
+        // (main, 2026-12-31 16:14 EET: sweep for a general prefix tested before a specific one).
+        // It used to sit above the roof, moss, timber, iron and glow rows, and every material on
+        // ca2's castles is named castle34_blue_*, so the general prefix caught all of them: the
+        // roof took the stone sheet, and castle_roof.png and castle_moss.png were shipped and
+        // never bound at all. Nothing shows that today because the meshes have no UVs, and it
+        // would have surfaced the day Muse's unwrap landed as a stone roof with no explanation.
+        else if(n.Contains("castleblue")||n.Contains("castlered")||n.Contains("castledark")) want=new[]{"castlestone","stonewall"};
         else if(n.Contains("rock")||n.Contains("recess")||n.Contains("soot")||n.Contains("stone")||n.Contains("wall")||n.Contains("trim")) want=new[]{"rockcrag","stonewall","stonedark","rock"};
         else want=new string[0];
         foreach(var w in want){
-            foreach(var t in set) if(!IsNormalTex(t.name)&&NormName(t.name)==w) return t;
-            foreach(var t in set) if(!IsNormalTex(t.name)&&NormName(t.name).Contains(w)) return t;
+            foreach(var t in set) if(!IsDataMap(t.name)&&NormName(t.name)==w) return t;
+            foreach(var t in set) if(!IsDataMap(t.name)&&NormName(t.name).Contains(w)) return t;
         }
         return null;
     }
@@ -966,6 +1047,41 @@ public static class Models
     // binder carried no path for them, so every surface read as smooth plastic. A texture named
     // <material>_n or <material>_normal in the model's folder or its textures/ is that material's
     // bump map. Nothing is invented: a material with no such file keeps a flat normal.
+    // A map that is not albedo: normal, roughness/metalness, AO, specular. The binder skipped only
+    // normal maps, so a "_rough" sheet was eligible as an ALBEDO - with Muse's kh_v7 pack installed
+    // that would have painted the whole roost, its smoke and its gold with stone_wall_rough.png
+    // (found 2026-12-31 17:17 EET by simulating the install before any run).
+    static bool IsDataMap(string name){
+        string l=name.ToLowerInvariant();
+        return IsNormalTex(name)||l.Contains("rough")||l.Contains("metal")||l.Contains("_ao")||l.Contains("specular");
+    }
+    // Materials Muse lists as flat BY DESIGN in its own MATERIALS.txt - smoke, crystals, glows, bushes
+    // and shadows. Binding a stone sheet to a smoke card is worse than leaving it flat, so the table
+    // does not reach these at all (main, 2026-12-31 17:15 EET: they "stay flat").
+    static bool IsFlatByDesign(string matName){
+        string n=NormName(matName);
+        // SmokePlume is NOT on this list (main, 2026-12-31 17:37 EET): Muse's SmokePlume carries
+        // smoke_plume.png, so it is a textured material, and the only reason it draws flat in our
+        // tree is that the sheet is in neither model's own textures folder. An exact-named sheet
+        // binds before this list is consulted, so the list never blocked the file itself.
+        // The exact names Muse lists as flat, not tokens: "glow" as a token would block LanternGlow
+        // and InteriorGlow, which DO have sheets (window_glow.png and interiorglow_baked.png).
+        string[] flat={"bush","bushdark","bushlight","caveshadow","crystal","crystalheart",
+                       "emberglow","fireglow","gold","iron","recess","smoke","smokefade","smokemid",
+                       "curedmeat","fat","material","rope","steel","flame","goldfinial",
+                       // spy and doctor flats, from Muse's list (main, 2026-12-31 17:19 EET): no sheet
+                       // exists for any of these, and the model is drawn with a solid colour.
+                       "black","ivory","lips","brass","coingold","eyebrown","eyeblue","eyered",
+                       "gemred","hairbrown","lootsack","spyvial","steel","steeld","armorblue",
+                       "medicred","stretchercanvas","ch31hair","matbrass","matcork","matcorkdark",
+                       "matblackeye","matbonetrim","matcageglow","matcagething","matsteel",
+                       "matsteeldark","matirondark","matembereyes","matvoidface"};
+        for(int i=0;i<flat.Length;i++) if(n==flat[i]) return true;
+        // the doctor's five potion vials and the dark doctor's four are separate materials with
+        // numbered names and no sheets; a numbered set cannot be listed one by one forever.
+        if(n.StartsWith("matvial")||n.StartsWith("matdarkvial")) return true;
+        return false;
+    }
     static bool IsNormalTex(string name)
     {
         // the raw name, not the normalised one: "banner" ends in n and is cloth, while
@@ -1933,10 +2049,23 @@ public static class Loc
     // between list items, never between a name and its value.
     // Meaning punctuation stays: '?'/'؟' and a sentence-final '.'.
     // Proof31 asserts this list stays empty.
+    // Exemptions from the punctuation lint, each with the reason it is exempt (main, 2026-12-31
+    // 16:28 EET: "where the lint and approved copy conflict, the copy wins and the lint gets an
+    // exemption with a reason next to it. If it starts growing, that means the rule is wrong, not
+    // the copy."). Keep it short enough to read at a glance.
+    static readonly System.Collections.Generic.Dictionary<string,string> punctExempt=
+        new System.Collections.Generic.Dictionary<string,string>{
+            // The in-match HUD banner. Kesho approved the HUD as it is, and the em dash there is
+            // doing real work - a statement, then the fix. Rewording approved copy to satisfy a
+            // lint of our own is the tail wagging the dog.
+            {"bld.sealed","approved HUD banner, signed off as it is; the em dash separates the statement from the fix"},
+        };
+    public static int PunctExemptCount{ get{ return punctExempt.Count; } }
     public static string PunctOffenders(){
         Ensure();
         string bad="";
         foreach(var kv in table){
+            if(punctExempt.ContainsKey(kv.Key)) continue;
             foreach(string s in kv.Value){
                 if(s!=null && (s.IndexOf(':')>=0 || s.IndexOf('!')>=0
                     || (s==kv.Value[0] && s!="—" && s.IndexOf('—')>=0))){
@@ -2409,14 +2538,14 @@ Add("bn.bldg_attacked","مبنى تحت الهجوم","A building is under attac
         Add("res.win_reward","+{0} كأس   •   +{1} ذهب","+{0} cups • +{1} gold");
         Add("res.lose_reward","-{0} كأس   •   +{1} ذهب","-{0} cups • +{1} gold");
         Add("res.flat_reward","+{0} ذهب","+{0} gold");
-        Add("res.chest","صندوق {4}: {0} كأس، {1} ذهب، {2} جوهرة، {3} قطعة","{4} chest: {0} cups, {1} gold, {2} gems, {3} pieces");
+        Add("res.chest","صندوق {4} {0} كأس، {1} ذهب، {2} جوهرة، {3} قطعة","{4} chest {0} cups, {1} gold, {2} gems, {3} pieces");
         // Kesho via main, 2026-12-30 20:38 EET: a chest pays no gems any more, so the line drops the
         // gem segment rather than printing a zero. Kept beside the old key so a chest queued before
         // the change, which still carries gems, reads correctly.
-        Add("res.chest_nogem","صندوق {3}: {0} كأس، {1} ذهب، {2} قطعة","{3} chest: {0} cups, {1} gold, {2} pieces");
+        Add("res.chest_nogem","صندوق {3} {0} كأس، {1} ذهب، {2} قطعة","{3} chest {0} cups, {1} gold, {2} pieces");
         Add("res.cups","+{0} كأس","+{0} cups");
         // the result screen credits nothing now: the chest pays once, when it opens on the main screen
-        Add("res.chest_waiting","صندوق {0} في انتظارك — هيتفتح في الشاشة الرئيسية","{0} chest waiting — it opens on the main screen");
+        Add("res.chest_waiting","صندوق {0} في انتظارك، هيتفتح في الشاشة الرئيسية","{0} chest waiting, it opens on the main screen");
         Add("chest.title","صندوق {0}","{0} chest");
         Add("chest.t_wood","خشبي","Wooden");
         Add("chest.t_silver","فضي","Silver");
