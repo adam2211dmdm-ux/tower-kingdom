@@ -1658,6 +1658,33 @@ public class BattleManager : MonoBehaviour
             if(e.buildStuckT>1.0f){ e.buildPath=null; e.buildStuckT=0f; }   // ask the grid again
         } else e.buildStuckT=0f;
     }
+    // The builder's own state, printed by the class that owns him (main, 2026-12-31 11:35 EET:
+    // "diagnostics and check code print from inside the class that owns the member, never from the
+    // driver reaching in"). The driver used to reconstruct this from the outside and got the subject
+    // wrong: it printed spotBlocked from CanBuildAt, and a wall can never stand on a corner 1 m off a
+    // wall, so that read True even when the corner was perfectly clear. This asks the builder's own
+    // question - is the corner clear of other buildings - and adds the state that decides a stall:
+    // whether he is alive at all, how far he still is, whether he has a route and how long he has
+    // been stuck on it.
+    public string BuilderState(Entity site)
+    {
+        if(site==null) return "no site";
+        var e=site.siteBuilder;
+        Vector3 spot=BuilderSpot(site);
+        bool atSpot=e!=null&&Vector3.Distance(e.Pos,spot)<=0.7f;
+        return "builder="+(e!=null?e.kind:"none")+
+               " alive="+(e!=null&&e.Alive)+" dead="+(e!=null&&e.dead)+
+               " dist="+(e!=null?Vector3.Distance(e.Pos,spot).ToString("F2"):"-")+
+               " spot="+spot.x.ToString("F1")+","+spot.z.ToString("F1")+
+               " spotClear="+!BuilderSpotBlocked(spot,site)+
+               " atSpot="+atSpot+
+               " route="+(e!=null&&e.buildPath!=null?e.buildPath.Count.ToString():"none")+
+               " routeIx="+(e!=null?e.buildPathIx:0)+
+               " stuckT="+(e!=null?e.buildStuckT.ToString("F2"):"-")+
+               " hammering="+BuilderHammering(site)+
+               " constructT="+site.constructT.ToString("F2")+
+               " pending="+site.pendingLevel;
+    }
     void BuilderTick(Entity e,float dt)
     {
         if(e.dead){

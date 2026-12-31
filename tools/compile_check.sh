@@ -62,25 +62,17 @@ if [ -n "$MISSING" ]; then HITS=$(printf '%s\n%s' "$HITS" "$MISSING"); fi
 # error code: if the type that is missing the member is one of ours, the compile fails here.
 OURTYPES=$(grep -hoE '(class|struct|enum)[[:space:]]+[A-Za-z_][A-Za-z0-9_]*' "$ROOT"/Assets/Scripts/*.cs \
            | awk '{print $2}' | sort -u)
-MEMBERS=$(echo "$OUT" | grep -E "error (CS1061|CS0117|CS0426)" | sort -u)
-if [ -n "$MEMBERS" ]; then
-    while IFS= read -r line; do
-        [ -z "$line" ] && continue
-        recv=$(printf '%s' "$line" | sed -n "s/.*'\([A-Za-z_][A-Za-z0-9_.]*\)' does not contain.*/\1/p")
-        [ -z "$recv" ] && recv=$(printf '%s' "$line" | sed -n "s/.*type or namespace name '\([A-Za-z_][A-Za-z0-9_]*\)'.*/\1/p")
-        [ -z "$recv" ] && continue
-        mem=$(printf '%s' "$line" | sed -n "s/.*does not contain a definition for '\([A-Za-z_][A-Za-z0-9_]*\)'.*/\1/p")
-        # members every MonoBehaviour inherits from UnityEngine.Object: a stripped assembly drops
-        # them, so a CS1061 on one of these is the reference set talking, not our code
-        case "$mem" in
-            name|hideFlags|GetInstanceID|GetHashCode|Equals|ToString|GetType|transform|gameObject|enabled|isActiveAndEnabled|tag) continue ;;
-        esac
-        base=${recv##*.}
-        if printf '%s\n' "$OURTYPES" | grep -qx "$base"; then
-            HITS=$(printf '%s\n%s' "$HITS" "$line")
-        fi
-    done <<< "$MEMBERS"
-fi
+# The rule, from 2026-12-31 11:35 EET (main): do not enumerate error codes. Ask the one question
+# that matters - does this error name one of OUR types? Enumerating codes lost three runs in one
+# day (CS1061 on Entity.id, CS0619 on GetInstanceID, CS0122 on AcquireTarget), each found only after
+# a build had died. A stripped Unity assembly reports the same codes for its own missing members, so
+# the receiver decides, and a Unity type in the message means the reference set is talking.
+OURPAT=$(printf '%s\n' "$OURTYPES" | paste -sd'|' -)
+OURERR=$(echo "$OUT" | grep -E "error CS[0-9]+:" | grep -E "'(${OURPAT})(\.|')" | sort -u || true)
+# the members every MonoBehaviour inherits from UnityEngine.Object: a stripped assembly drops them,
+# so an error on one of these is the reference set, not our code
+OURERR=$(printf '%s\n' "$OURERR" | grep -vE "'(${OURPAT})\.(name|hideFlags|GetInstanceID|GetHashCode|Equals|ToString|GetType|transform|gameObject|enabled|isActiveAndEnabled|tag)'" || true)
+if [ -n "$OURERR" ]; then HITS=$(printf '%s\n%s' "$HITS" "$OURERR"); fi
 
 if [ -n "$HITS" ]; then
     echo "$HITS"

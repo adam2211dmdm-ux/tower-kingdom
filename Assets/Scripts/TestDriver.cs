@@ -6,6 +6,12 @@ using System.Collections.Generic;
 using System.IO;
 
 // Automated verification driver, active only with -tkTest command line arg.
+//
+// RULE (main, 2026-12-31 11:35 EET): a diagnostic or a check prints from inside the class that owns
+// the member it reports on. This driver never reaches into another class to rebuild a fact: if the
+// fact is needed, the owning class exposes a public read-only accessor for it (BattleManager.
+// BuilderState is the pattern) or prints it itself. Three builds were lost in one day to CS1061,
+// CS0619 and CS0122 - every one of them a driver line reaching into a class it does not own.
 // Captures every first-path screen at phone portrait size and asserts state changes.
 public class TestDriver : MonoBehaviour
 {
@@ -8009,14 +8015,11 @@ public class TestDriver : MonoBehaviour
                     Entity bsite=null;
                     foreach(var be in game.battle.entities) if(be!=null&&be.kind=="forge"&&be.team==0&&be.Alive&&be.constructT>0){ bsite=be; break; }
                     if(bsite!=null){
-                        var bld=bsite.siteBuilder;
-                        Vector3 spot=game.battle.BuilderSpot(bsite);
-                        Debug.Log("[TKBLD] bow t="+bowWait.ToString("F0")+"s constructT="+bsite.constructT.ToString("F2")+
-                                  " pending="+bsite.pendingLevel+" hammering="+game.battle.BuilderHammering(bsite)+
-                                  " builder="+(bld!=null?bld.kind:"none")+
-                                  " dist="+(bld!=null?Vector3.Distance(bld.Pos,spot).ToString("F2"):"-")+
-                                  " spot="+spot.x.ToString("F1")+","+spot.z.ToString("F1")+
-                                  " spotBlocked="+(!game.CanBuildAt(0,"wall",spot)));
+                        // The line comes from BattleManager.BuilderState, printed by the class that
+                        // owns the builder (main, 2026-12-31 11:35 EET). The driver used to rebuild it
+                        // from public pieces and got one of them wrong: spotBlocked asked whether a
+                        // WALL could stand on the builder's corner, which it never can 1 m off a wall.
+                        Debug.Log("[TKBLD] bow t="+bowWait.ToString("F0")+"s "+game.battle.BuilderState(bsite));
                     } else Debug.Log("[TKBLD] bow t="+bowWait.ToString("F0")+"s no forge site with constructT>0");
                 }
             }
