@@ -2425,9 +2425,15 @@ public class GameBootstrap : MonoBehaviour
                 // (-41,-77), stone_5 0.16,0.15,0.14 + dark moss), not a
                 // tree and not the dragon nest. Lift its stone/moss to the
                 // faction stone set, keeping the per-part variation.
-                else if(kind=="elixirmine" && n.StartsWith("stone")){
+                // These two rules exist to lift the OLD procedural rock (rock_detailed_a, stone_5
+                // 0.16,0.15,0.14 plus dark moss) to the faction stone set. The dark elixir mine v2
+                // is authored in #392E40 stone and #34293D rock, and "mineStone" would have lifted
+                // its stone 55% of the way to a light blue-grey - repainting the model Muse
+                // delivered in the colours Kesho approved. The rules stay for the light gm_v7 mine
+                // only (main, 2026-12-31 03:24 EET: the dark mine must keep its own palette).
+                else if(kind=="elixirmine" && civ==0 && n.StartsWith("stone")){
                     rule="mineStone"; target=Color.Lerp(m.color,new Color(0.42f,0.45f,0.50f),0.55f); }
-                else if(kind=="elixirmine" && (n.Contains("moss")||n.Contains("oak_leaf")||n=="vine")){
+                else if(kind=="elixirmine" && civ==0 && (n.Contains("moss")||n.Contains("oak_leaf")||n=="vine")){
                     rule="mineMoss"; target=Color.Lerp(m.color,new Color(0.28f,0.44f,0.20f),0.50f); }
                 if(rule==null) continue;
                 string key=n+"|"+rule;
@@ -7651,6 +7657,12 @@ public class GameBootstrap : MonoBehaviour
             // 9.00/9.02 and, worse, left a fact in the code about a model the dark side no longer
             // loads (main, 2026-12-31 03:00 EET: the dark forge constant must be 9.000).
             if(kind=="forge") return 9.000f;
+            // dark elixir mine v2 is authored in metres: 9.19 x 7.36 x 6.00 measured from every
+            // LOD's own vertices, base on y=0, node scale 1 with UnitScaleFactor 100. Target for
+            // the mine is 6.00, so raw = target = 6.000 and the scale is 1.000; the 6.40 above is
+            // the light gm_v7 model's peak and has nothing to say about this one
+            // (main, 2026-12-31 03:24 EET).
+            if(kind=="elixirmine") return 6.000f;
         }
         switch(kind){
             case "king": return 28.300f;
@@ -7724,6 +7736,11 @@ public class GameBootstrap : MonoBehaviour
             // game; the two halls are different models now and no longer share a footprint
             // (main, 2026-12-30 23:19 EET: the rect must match the model).
             if(kind=="knighthall") return new Vector2(4.010f,3.555f);
+            // dark elixir mine v2 measures 9.19 x 7.36 at authored size, so the dark side's rect is
+            // the model's own half-extents. The 8.430 x 8.270 below is 16.86 x 16.54, which is what
+            // v1 was built on and what the light gm_v7 mine still needs; the dark mine would have
+            // kept a rect nearly twice its footprint (main, 2026-12-31 03:24 EET).
+            if(kind=="elixirmine") return new Vector2(4.595f,3.680f);
         }
         switch(kind){
             case "king": return new Vector2(17f,15f);

@@ -213,6 +213,10 @@ public static class Models
         // on the site instead of an invisible building (Muse's v2 pack, 2026-12-31).
         if(name.StartsWith("fg_v12"))
             return "fg_v11/forge-v11_LOD0";
+        // dark elixir mine v2: the light gm_v7 mine stays installed, so a failed em_v3 import
+        // leaves a mine on the site instead of an invisible building (2026-12-31).
+        if(name.StartsWith("em_v3"))
+            return "gm_v7/elixir-mine-atlas-v7_LOD0";
         // meat store v3: the v1.9 harbor model stays as the fallback
         if(name.StartsWith("ms_v3"))
             return "meat_store_red";
@@ -1054,7 +1058,12 @@ public static class Models
             // approved geometry as v6, but the rock is 20 zoned chunks 2.3-7.8 m thick instead of
             // the old 15 m near-flat slab, and every material carries its texture inside the FBX
             // (7 materials, 7 images). The old slab mesh is replaced outright, not covered.
-            case "elixirmine": return "gm_v7/elixir-mine-atlas-v7_LOD0";
+            // dark elixir mine v2 (Muse, 2026-12-31, Kesho approved): the bone-fortress mine,
+            // authored in metres at 9.19 x 7.36 x 6.00 with the base on y=0 in all three LODs,
+            // 36 objects each (13 merged Static_<material> + 23 Anim_), 15 materials named after
+            // their sheets. The dark side gets it; the light side keeps gm_v7.
+            case "elixirmine": return team==1 ? "em_v3/red/elixir-mine-dark_LOD0"
+                                              : "gm_v7/elixir-mine-atlas-v7_LOD0";
             // meat store v3 (2026-12-29, Muse): per-LOD files in ms_v3/red, 10 Anim_ parts
             // (awning, banner, door, lantern, sign, carcass and joints, sausages, chimney smoke)
             // that BuildingIdle drives by name. The hanging meat still reads as onions - Muse is

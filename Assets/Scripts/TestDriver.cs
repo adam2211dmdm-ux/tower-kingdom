@@ -3975,6 +3975,107 @@ public class TestDriver : MonoBehaviour
                 yield return new WaitForSeconds(0.15f);
             }
         }
+        // ===== dark elixir mine v2 (Muse, 2026-12-31, Kesho approved) =====
+        // 36 objects per LOD with 23 Anim_ parts, twice the budget of every other dark building.
+        // Main asked for the name of each of the 23 and whether each one actually MOVED, because a
+        // verb the driver does not know leaves a part standing while a name-level check still says
+        // "23 parts" (that is exactly what Anim_Pump_Bellows did on the forge). So this places a
+        // real dark mine through the ordinary path - AddStructure builds the driver - snapshots
+        // every LOD0 Anim_ transform, waits, and prints per part: driven or not, and moved or STILL.
+        {
+            string emLight=Models.Building("elixirmine",0,0);
+            string emDark=Models.Building("elixirmine",1,1);
+            Debug.Log("[TKEM2] dispatch light="+emLight+" dark="+emDark);
+            Check("dark kingdom gets its own elixir mine ("+emDark+" | light "+emLight+")",
+                  emDark!=null&&emDark.StartsWith("em_v3/")&&emLight!=null&&emLight.StartsWith("gm_v7/"));
+            Vector3 emAt=ClearFxSpot("dark elixir mine v2");
+            var emEnt=game.PlaceBuilding(1,"elixirmine",emAt);
+            if(emEnt==null) CheckAbsent("dark elixir mine v2 install","the building could not be placed");
+            else {
+                if(emEnt.buildSite!=null){ emEnt.buildSite.Close(); emEnt.buildSite=null; }
+                emEnt.constructT=0f; emEnt.constructTotal=0f; emEnt.hp=emEnt.maxHp;
+                yield return new WaitForSeconds(0.8f);
+                var erends=emEnt.model!=null?emEnt.model.GetComponentsInChildren<Renderer>(true):new Renderer[0];
+                Bounds eb=new Bounds(emEnt.Pos,Vector3.one); bool efirst=true;
+                foreach(var er in erends){
+                    if(er==null) continue;
+                    if(efirst){ eb=er.bounds; efirst=false; } else eb.Encapsulate(er.bounds);
+                }
+                float eground=BattleManager.GroundHeightAt(emEnt.Pos.x,emEnt.Pos.z);
+                var eparts=new List<Transform>();
+                if(emEnt.model==null){
+                    // a coroutine that throws here would hang the whole proof, so the empty model
+                    // is answered instead of dereferenced
+                    CheckAbsent("dark elixir mine v2 model","the entity has no model object");
+                    game.battle.RemoveEntityForTest(emEnt);
+                }
+                var emTfs=emEnt.model!=null?emEnt.model.GetComponentsInChildren<Transform>(true):new Transform[0];
+                foreach(var et in emTfs){
+                    if(et==null||!et.name.ToLowerInvariant().StartsWith("anim_")) continue;
+                    bool copy=false;
+                    for(var pt2=et;pt2!=null&&emEnt.model!=null&&pt2!=emEnt.model.transform;pt2=pt2.parent)
+                        if(pt2.GetComponent<Models.LodChild>()!=null){ copy=true; break; }
+                    if(copy) continue;
+                    eparts.Add(et);
+                }
+                var emIdle=emEnt.model!=null?emEnt.model.GetComponentInChildren<BuildingIdle>(true):null;
+                int emis=Shader.PropertyToID("_EmissionColor");
+                var eq=new Quaternion[eparts.Count]; var ep=new Vector3[eparts.Count];
+                var es=new Vector3[eparts.Count]; var ee=new float[eparts.Count];
+                for(int i=0;i<eparts.Count;i++){
+                    eq[i]=eparts[i].localRotation; ep[i]=eparts[i].localPosition; es[i]=eparts[i].localScale;
+                    var er=eparts[i].GetComponent<Renderer>(); ee[i]=-1f;
+                    if(er!=null){ var mb0=new MaterialPropertyBlock(); er.GetPropertyBlock(mb0); ee[i]=mb0.GetColor(emis).r; }
+                }
+                yield return new WaitForSeconds(1.6f);
+                string emList=""; int emMoved=0;
+                for(int i=0;i<eparts.Count;i++){
+                    float dr=Quaternion.Angle(eq[i],eparts[i].localRotation);
+                    float dp=Vector3.Distance(ep[i],eparts[i].localPosition);
+                    float ds=Vector3.Distance(es[i],eparts[i].localScale);
+                    float de=0f;
+                    var er=eparts[i].GetComponent<Renderer>();
+                    if(er!=null){ var mb2=new MaterialPropertyBlock(); er.GetPropertyBlock(mb2);
+                                  if(ee[i]>=0f) de=Mathf.Abs(mb2.GetColor(emis).r-ee[i]); }
+                    bool mv=dr>0.5f||dp>0.002f||ds>0.0005f||de>0.0005f;
+                    if(mv) emMoved++;
+                    emList+=" "+eparts[i].name+"="+(mv?"moved":"STILL");
+                }
+                int etex=0, eflat=0; string eflatNames="";
+                foreach(var er in erends){
+                    if(er==null) continue;
+                    foreach(var em2 in er.sharedMaterials){
+                        if(em2==null) continue;
+                        if(em2.mainTexture!=null) etex++;
+                        else { eflat++; if(eflatNames.Length<160) eflatNames+=em2.name+" "; }
+                    }
+                }
+                float eheight=eb.size.y, ebase=eb.min.y-eground;
+                Debug.Log("[TKEM2] loaded="+(emEnt.model!=null?emEnt.model.name:"none")+" asked="+emDark+
+                          " height="+eheight.ToString("F2")+"m footprint="+eb.size.x.ToString("F2")+"x"+eb.size.z.ToString("F2")+
+                          " base="+ebase.ToString("F2")+"m above ground"+
+                          " parts="+eparts.Count+" driverParts="+(emIdle!=null?emIdle.PartCount:-1)+
+                          " moved="+emMoved+" materials textured="+etex+" flat="+eflat+(eflat>0?" ["+eflatNames.Trim()+"]":"")+
+                          " perPart=["+emList.Trim()+"]");
+                if(emIdle!=null) Debug.Log("[TKEM2] driver="+emIdle.Describe());
+                game.camOverride=false;
+                game.SnapCamForTest(0.9f,emEnt.Pos.x,emEnt.Pos.z);
+                yield return new WaitForSeconds(0.45f);
+                Capture("50-dark-elixir-mine-v2");
+                Check("dark elixir mine v2 stands 6.00 m tall ("+eheight.ToString("F2")+"m)", Mathf.Abs(eheight-6f)<=0.4f);
+                Check("dark elixir mine v2 stands 9.19 x 7.36 ("+eb.size.x.ToString("F2")+" x "+eb.size.z.ToString("F2")+")",
+                      Mathf.Abs(eb.size.x-9.19f)<=0.6f&&Mathf.Abs(eb.size.z-7.36f)<=0.6f);
+                Check("dark elixir mine v2 base sits on the ground ("+ebase.ToString("0.00")+"m)", Mathf.Abs(ebase)<=0.25f);
+                Check("dark elixir mine v2 carries 23 Anim_ parts ("+eparts.Count+")", eparts.Count==23);
+                Check("dark elixir mine v2 drives all 23 parts ("+(emIdle!=null?emIdle.PartCount:-1)+")",
+                      emIdle!=null&&emIdle.PartCount==23);
+                Check("dark elixir mine v2 every one of the 23 parts MOVED ("+emMoved+" of "+eparts.Count+")",
+                      emMoved==eparts.Count);
+                Check("dark elixir mine v2 every material found its sheet (textured="+etex+" flat="+eflat+")", eflat==0);
+                game.battle.RemoveEntityForTest(emEnt);
+                yield return new WaitForSeconds(0.2f);
+            }
+        }
         // ===== light archery v4 rebuilt (Muse, main 2026-12-30 23:02 EET) =====
         // The hall had been built on the knighthall's footprint by mistake. This one measures
         // 7.330 x 6.900 x 8.000 in all three LODs, so the model and the placement rect are the same
