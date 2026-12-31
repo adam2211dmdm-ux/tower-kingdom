@@ -253,8 +253,12 @@ jobs:
             fi
             ls -l "$log" || echo "::warning::no log for $tag"
           }
+          # 1800 s, not 1200 (Instinct, 2026-01-01 01:40 EET). proof-ar finished in 684 s at 9e1f71a;
+          # at 7789b80 it was still printing checks at 22:39:06 and was killed at the cap, so the pass
+          # is not hung, it has more work than it used to. The cap is headroom, not a target: a pass
+          # that stops printing is still killed by the no-output watchdog inside run_pass.
           for L in $LANGS; do
-            run_pass "proof-$L" 1200 "[TKTEST]" $PROOF_ARGS -lang "$L"
+            run_pass "proof-$L" 1800 "[TKTEST]" $PROOF_ARGS -lang "$L"
           done
           run_pass "checks" 1200 "[TKCHK]" -tkchecks -lang ar
           run_pass "leak" 600 "[TKLEAK]" -tkLeak -tkTenBase -lang en

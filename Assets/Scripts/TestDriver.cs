@@ -887,7 +887,7 @@ public class TestDriver : MonoBehaviour
     {
         if (game == null || game.battle == null) return;
         if (!bodiesDumpedAt.Add(where)) return;   // one dump per capture, not one per frame
-        int live = 0, flagged = 0;
+        int live = 0, flagged = 0, listed = 0;
         foreach (var u in game.battle.entities) {
             if (u == null || !u.isUnit || u.model == null) continue;
             live++;
@@ -914,12 +914,19 @@ public class TestDriver : MonoBehaviour
                              " colour=" + c.ToString() + "]";
             }
             if (flags.Length > 0) flagged++;
+            // Keep every flagged body (that is the defect signal) and a first sample of the rest.
+            // Logging all of them at every capture put 16,115 [TKBODY] lines in one language pass -
+            // nine stack lines each in a development build - and both passes overran their 1200 s cap
+            // in run 53038069130. The summary line below carries liveUnits, flaggedBodies and how many
+            // rows were listed, so the count is still the whole count.
+            if (flags.Length == 0 && listed >= 10) continue;
+            listed++;
             Debug.Log("[TKBODY] " + where + " kind=" + u.kind + " model=" + Models.SourceOf(u.model) +
                       " renderers=" + urs.Length + " noTexture=" + uno +
                       " at " + u.Pos.x.ToString("F0") + "," + u.Pos.z.ToString("F0") +
                       " | r0 " + (first.Length > 0 ? first : "none") + (flags.Length > 0 ? " FLAGS " + flags : ""));
         }
-        Debug.Log("[TKBODY] " + where + " liveUnits=" + live + " flaggedBodies=" + flagged);
+        Debug.Log("[TKBODY] " + where + " liveUnits=" + live + " flaggedBodies=" + flagged + " listed=" + listed);
     }
 
     // The pink blob beside the crystal rock (main, 2026-12-30 13:22 EET). PropAudit could not name
