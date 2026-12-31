@@ -2023,6 +2023,51 @@ public class TestDriver : MonoBehaviour
                 if (gate != null) { gate.hp = 0f; gate.dead = true; Destroy(gate.gameObject); game.battle.entities.Remove(gate); }
                 game.battle.InvalidatePaths();
             }
+            // The dark cookhouse v2 (Muse, approved Instinct 194095/194098, installed 2026-12-31 07:42
+            // EET): its own size on the land, and its seven parts actually moving. The reserved size is
+            // the one the land takes, not the old rect - with the dynamic footprint they are the same
+            // number now, and this line is what says so.
+            {
+                var co = game.PlaceBuilding(1, "cookhouse", new Vector3(20f, 0f, -84f), 180f, false);
+                if (co == null) { Debug.Log("[TKCO2] dark cookhouse could not be placed"); CheckAbsent("dark cookhouse v2 install", "PlaceBuilding returned null"); }
+                else {
+                    if (co.buildSite != null) { co.buildSite.Close(); co.buildSite = null; }
+                    co.constructT = 0f; co.constructTotal = 0f; co.hp = co.maxHp;
+                    yield return new WaitForSeconds(0.6f);
+                    var cparts = new List<Transform>();
+                    if (co.model != null)
+                        foreach (var t in co.model.GetComponentsInChildren<Transform>(true))
+                            if (t != null && t.name.ToLowerInvariant().StartsWith("anim_")) {
+                                bool copy = false;
+                                for (var pt = t; pt != null && pt != co.model.transform; pt = pt.parent)
+                                    if (pt.GetComponent<Models.LodChild>() != null) { copy = true; break; }
+                                if (!copy) cparts.Add(t);
+                            }
+                    var cq = new Quaternion[cparts.Count]; var cp = new Vector3[cparts.Count];
+                    var cs = new Vector3[cparts.Count];
+                    for (int i = 0; i < cparts.Count; i++) { cq[i] = cparts[i].localRotation; cp[i] = cparts[i].localPosition; cs[i] = cparts[i].localScale; }
+                    yield return new WaitForSeconds(1.4f);
+                    int cmoved = 0; string cstill = "";
+                    for (int i = 0; i < cparts.Count; i++) {
+                        float dr = Quaternion.Angle(cq[i], cparts[i].localRotation);
+                        float dp = Vector3.Distance(cp[i], cparts[i].localPosition);
+                        float ds = Vector3.Distance(cs[i], cparts[i].localScale);
+                        if (dr > 0.5f || dp > 0.002f || ds > 0.0005f) cmoved++;
+                        else if (cstill.Length < 180) cstill += cparts[i].name + " ";
+                    }
+                    Vector2 cr = BattleManager.BuildingHalfExtents(co);
+                    Debug.Log("[TKCO2] dark cookhouse model=" + (co.model != null ? co.model.name : "none") +
+                              " reserved=" + (cr.x * 2f).ToString("F2") + "x" + (cr.y * 2f).ToString("F2") +
+                              "m animParts=" + cparts.Count + " moved=" + cmoved +
+                              (cstill.Length > 0 ? " still=[" + cstill.Trim() + "]" : ""));
+                    Check("dark cookhouse v2 reserves 9.20x7.95 (" + (cr.x * 2f).ToString("F2") + "x" + (cr.y * 2f).ToString("F2") + ")",
+                          Mathf.Abs(cr.x * 2f - 9.20f) <= 0.15f && Mathf.Abs(cr.y * 2f - 7.95f) <= 0.15f);
+                    Check("dark cookhouse v2 carries its 7 idle parts (" + cparts.Count + ")", cparts.Count == 7);
+                    Check("dark cookhouse v2 moves (" + cmoved + " of " + cparts.Count + ")", cmoved > 0);
+                    co.hp = 0f; co.dead = true; Destroy(co.gameObject); game.battle.entities.Remove(co);
+                    game.battle.InvalidatePaths();
+                }
+            }
             // Every building, one at a time, on empty ground (Kesho via main, 2026-12-31 07:26 EET):
             // the reservation change must not make anything unbuildable. 19 kinds, each placed and
             // measured, and the share of the land they take printed at the end. Then the opposite:

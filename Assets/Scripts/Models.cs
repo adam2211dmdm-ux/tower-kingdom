@@ -1048,7 +1048,15 @@ public static class Models
             case "fishery": return "fy_v5/fishery-v5-"+c+"_LOD0";
             // cookhouse v4 (2026-12-28, Muse, Kesho approved): its own model instead of the forge,
             // which it shared and which made the two buildings identical on screen.
-            case "cookhouse": return "ck_v4/ck_v4";
+            // cookhouse dark v2 (Muse, approved Instinct 194095/194098, installed 2026-12-31 07:42 EET):
+            // the bone-roofed skull-oven kitchen, authored in metres at 9.20 x 7.95 x 8.32 with the base
+            // on y=0 in all three LODs, 17 objects each (10 Static merged + 7 Anim_), 12 materials named
+            // after their sheets. The dark side gets it; the light side keeps ck_v4. Its rect (4.600 x
+            // 3.975 half = 9.20 x 7.95) is already the model's own, so no rect moves with it.
+            case "cookhouse":
+                if(team==1 && Resources.Load<GameObject>("Models/ck_v2/red/cookhouse-dark_LOD0")!=null)
+                    return "ck_v2/red/cookhouse-dark_LOD0";
+                return "ck_v4/ck_v4";
             // port v2 (2026-12-28, Muse, Kesho approved): the pier posts are modelled to stand in
             // the water, so it is placed at the sea edge (see CanBuildAt's port band).
             case "port": return "pt_v3/port-atlas_LOD0";   // v3 ships per-LOD atlas files
