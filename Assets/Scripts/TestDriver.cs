@@ -2135,6 +2135,55 @@ public class TestDriver : MonoBehaviour
                     game.battle.InvalidatePaths();
                 }
             }
+            // Port dark v2 (Muse, approved by Kesho, installed 2026-12-31 08:17 EET). The port has its
+            // own band at the sea edge, so it is not placed here: the model is spawned on open ground,
+            // measured, and photographed from the play camera. Size, part count and motion are what an
+            // install can be wrong about, and the footprint follows the body measurement, not a rect.
+            {
+                var pgo = Models.Spawn("pt_v4/red/port-dark_LOD0", null, new Vector3(-6f, 0f, -66f), 0f, 1f);
+                if (pgo == null) { Debug.Log("[TKPTO] dark port model did not load"); CheckAbsent("port dark v2 install", "Models.Spawn returned null"); }
+                else {
+                    yield return new WaitForSeconds(0.6f);
+                    var pr = pgo.GetComponentInChildren<Renderer>();
+                    Vector3 psz = pr != null ? pr.bounds.size : Vector3.zero;
+                    var pparts = new List<Transform>();
+                    foreach (var t in pgo.GetComponentsInChildren<Transform>(true))
+                        if (t != null && t.name.ToLowerInvariant().StartsWith("anim_")) {
+                            bool copy = false;
+                            for (var pt = t; pt != null && pt != pgo.transform; pt = pt.parent)
+                                if (pt.GetComponent<Models.LodChild>() != null) { copy = true; break; }
+                            if (!copy) pparts.Add(t);
+                        }
+                    var pq = new Quaternion[pparts.Count]; var pp = new Vector3[pparts.Count];
+                    var ps = new Vector3[pparts.Count];
+                    for (int i = 0; i < pparts.Count; i++) { pq[i] = pparts[i].localRotation; pp[i] = pparts[i].localPosition; ps[i] = pparts[i].localScale; }
+                    yield return new WaitForSeconds(1.4f);
+                    int pmoved = 0;
+                    for (int i = 0; i < pparts.Count; i++) {
+                        float dr = Quaternion.Angle(pq[i], pparts[i].localRotation);
+                        float dp = Vector3.Distance(pp[i], pparts[i].localPosition);
+                        float ds = Vector3.Distance(ps[i], pparts[i].localScale);
+                        if (dr > 0.5f || dp > 0.002f || ds > 0.0005f) pmoved++;
+                    }
+                    Debug.Log("[TKPTO] dark port model=" + pgo.name +
+                              " size=" + psz.x.ToString("F2") + "x" + psz.z.ToString("F2") + "x" + psz.y.ToString("F2") + "m" +
+                              " animParts=" + pparts.Count + " moved=" + pmoved);
+                    Check("port dark v2 measures 6.74x6.96x8.70 (" + psz.x.ToString("F2") + "x" + psz.z.ToString("F2") + "x" + psz.y.ToString("F2") + ")",
+                          Mathf.Abs(psz.x - 6.74f) <= 0.15f && Mathf.Abs(psz.z - 6.96f) <= 0.15f && Mathf.Abs(psz.y - 8.70f) <= 0.15f);
+                    Check("port dark v2 carries its 5 idle parts (" + pparts.Count + ")", pparts.Count == 5);
+                    Check("port dark v2 moves (" + pmoved + " of " + pparts.Count + ")", pmoved > 0);
+                    // the gameplay-distance frame: Kesho's complaint is that a red banner reads as a flat
+                    // slab from far away, so this shot is taken from where a player actually sees it
+                    Vector3 plook;
+                    game.camOverride = true;
+                    game.camOverridePos = ClearCamSpot(pgo.transform.position + Vector3.up * 3.6f, Vector3.forward, 26f, 9f, out plook, pgo.transform);
+                    game.camOverrideLook = plook;
+                    yield return new WaitForSeconds(0.5f);
+                    Capture("04e-port-dark-gameplay");
+                    game.camOverride = false;
+                    Destroy(pgo);
+                }
+            }
             // Every building, one at a time, on empty ground (Kesho via main, 2026-12-31 07:26 EET):
             // the reservation change must not make anything unbuildable. 19 kinds, each placed and
             // measured, and the share of the land they take printed at the end. Then the opposite:

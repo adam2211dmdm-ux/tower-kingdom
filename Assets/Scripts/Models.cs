@@ -1059,7 +1059,19 @@ public static class Models
                 return "ck_v4/ck_v4";
             // port v2 (2026-12-28, Muse, Kesho approved): the pier posts are modelled to stand in
             // the water, so it is placed at the sea edge (see CanBuildAt's port band).
-            case "port": return "pt_v3/port-atlas_LOD0";   // v3 ships per-LOD atlas files
+            // port dark v3 (Muse, approved by Kesho on the gameplay shot, installed 2026-12-31 08:26
+            // EET, replaces v2 in the same path): the bone port with a hull that reads from outside -
+            // plank sides, two bone strake lines and seven ribs proud of the face, bow skull and stern
+            // post clear of the deck, the sail smaller and raised so it sits above the hull instead of
+            // replacing it, and a triangular streaming pennant where a flat red rectangle was. 6.74 x
+            // 6.96 x 8.70 m in all three LODs, base on y=0, 17 objects (12 Static merged + 5 Anim_),
+            // 12 materials named after their sheets, raw tris 23610 / 12674 / 6213. The dark side gets
+            // it; the light side keeps the v3 atlas. No rect moves with it: the footprint is measured
+            // from the body at build time (BodyHalfExtents) and lands on the pack's own 6.74 x 6.96.
+            case "port":
+                if(team==1 && Resources.Load<GameObject>("Models/pt_v4/red/port-dark_LOD0")!=null)
+                    return "pt_v4/red/port-dark_LOD0";
+                return "pt_v3/port-atlas_LOD0";   // v3 ships per-LOD atlas files
             // v3 elixir store (2026-12-28, Muse): one model for both sides, authored
             // in metres to the code rect (2.933 x 2.766). The red team cloth is
             // swapped to blue for the player's side in GameBootstrap.AddStructure.
