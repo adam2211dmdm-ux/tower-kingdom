@@ -1646,7 +1646,7 @@ public class BattleManager : MonoBehaviour
     {
         if(e.buildPath==null || e.buildPathIx>=e.buildPath.Count ||
            Vector3.Distance(e.buildPathTarget,spot)>1.0f){
-            e.buildPath=FindPath(e.Pos,spot,e.team);
+            e.buildPath=FindPathRaw(e.Pos,spot,e.team);
             e.buildPathIx=0; e.buildPathTarget=spot; e.buildStuckT=0f;
         }
         // A path of fewer than two points is not a route. PathGrid.Find returns the start cell alone
@@ -1666,7 +1666,14 @@ public class BattleManager : MonoBehaviour
         float gained=before-Vector3.Distance(e.Pos,spot);
         if(gained<0.02f){
             e.buildStuckT+=dt;
-            if(e.buildStuckT>1.0f){ e.buildPath=null; e.buildStuckT=0f; }   // ask the grid again
+            if(e.buildStuckT>1.0f){
+                // Blocked on this waypoint: step past it and keep the rest of the route. Re-asking
+                // the grid from the same cell returns the same route, which is the loop that kept
+                // him 35 m short for a minute; the route is only thrown away when it runs out.
+                e.buildStuckT=0f;
+                if(usable && e.buildPathIx<e.buildPath.Count-1) e.buildPathIx++;
+                else e.buildPath=null;
+            }
         } else e.buildStuckT=0f;
         // When he cannot get anywhere, say why from inside this class, at most every 5 s: a frozen
         // builder used to report only its distance, which cannot tell a dead builder from a bad route
@@ -5638,6 +5645,12 @@ public class BattleManager : MonoBehaviour
     }
     // Re-queried only when an order is given or the destination changes. The four
     // metre knock-off test lives at the call site because only the leader knows it.
+    // the same grid query without the corner shortcut - the builder walks cell centres, which the
+    // physical collision cannot wedge (see PathGrid.Find's smooth flag)
+    public System.Collections.Generic.List<Vector3> FindPathRaw(Vector3 from,Vector3 to,int team=-1){
+        try { return Grid.Find(from,to,team,false); }
+        catch(System.Exception e){ Debug.LogWarning("[TK] FindPathRaw failed: "+e.GetType().Name); return null; }
+    }
     public System.Collections.Generic.List<Vector3> FindPath(Vector3 from,Vector3 to,int team=-1){
         try { return Grid.Find(from,to,team); }
         catch(System.Exception e){

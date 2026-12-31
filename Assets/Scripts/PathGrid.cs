@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using System.Collections.Generic;
 
 // Runtime grid + A* for unit movement.
@@ -193,7 +193,12 @@ public class PathGrid
     // heuristic, reconstructed back to the start. That path is walkable by
     // construction, so a unit that cannot reach its goal stops somewhere sensible
     // instead of walking at a wall.
-    public List<Vector3> Find(Vector3 from, Vector3 to, int team = -1)
+    // smooth=false returns the raw cell centres instead of the shortcut path. The builder needs that:
+    // the smoothed path cuts corners at cell resolution, and the physical collision is stricter, so a
+    // builder following a smoothed route jammed against a building 35 m short and oscillated for a
+    // minute (run 52954525114: route=3, routeIx stuck at 1, dist 35.18 -> 37.83). Cell centres are
+    // always walkable, so a short hop between two of them cannot be blocked.
+    public List<Vector3> Find(Vector3 from, Vector3 to, int team = -1, bool smooth = true)
     {
         int sx, sz, gx, gz;
         WorldToCell(from, out sx, out sz);
@@ -275,7 +280,7 @@ public class PathGrid
             if (i == start) break;
         }
         result.Reverse();
-        return Smooth(result, team);
+        return smooth ? Smooth(result, team) : result;
     }
 
     static int Heuristic(int x, int z, int gx, int gz)
