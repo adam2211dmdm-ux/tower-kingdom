@@ -661,6 +661,42 @@ public class TestDriver : MonoBehaviour
     // (Kesho via main, 2026-12-29). This projects every enabled renderer near the camera onto the
     // screen and names the three closest to the centre, with their sizes and how far each stands
     // from the subject's own position, so the log and the picture cannot disagree.
+    // Name every renderer the frame is actually looking at (Instinct, 2026-01-01 01:35 EET).
+    // Main asked what the pale 30 m object in 44-castle-red is. A frame is not evidence if the thing
+    // standing in it cannot be named, so this lists what the camera has in frustum between itself and
+    // the subject: transform name, root, mesh, world size, lossy scale, material and texture. A prop
+    // imported at the wrong scale shows up here as a number, not a guess about the framing.
+    void InViewLog(Vector3 subject)
+    {
+        var cam=game.Cam;
+        if(cam==null){ Debug.Log("[TKINVIEW] nocam"); return; }
+        var planes=GeometryUtility.CalculateFrustumPlanes(cam);
+        var rows=new List<System.Tuple<float,string>>();
+        float subjD=Vector3.Distance(cam.transform.position,subject);
+        foreach(var r in Object.FindObjectsOfType<Renderer>()){
+            if(r==null||!r.enabled) continue;
+            var b=r.bounds;
+            if(!GeometryUtility.TestPlanesAABB(planes,b)) continue;
+            float d=Vector3.Distance(cam.transform.position,b.center);
+            var t=r.transform;
+            var mf=r.GetComponent<MeshFilter>();
+            var smr=r as SkinnedMeshRenderer;
+            string meshName=mf!=null&&mf.sharedMesh!=null?mf.sharedMesh.name:(smr!=null&&smr.sharedMesh!=null?smr.sharedMesh.name:"-");
+            var mat=r.sharedMaterial;
+            string line="name="+t.name+" root="+t.root.name+" mesh="+meshName+
+                        " pos="+b.center.x.ToString("F1")+","+b.center.y.ToString("F1")+","+b.center.z.ToString("F1")+
+                        " size="+b.size.x.ToString("F1")+"x"+b.size.y.ToString("F1")+"x"+b.size.z.ToString("F1")+
+                        " scale="+t.lossyScale.x.ToString("F3")+","+t.lossyScale.y.ToString("F3")+","+t.lossyScale.z.ToString("F3")+
+                        " dist="+d.ToString("F1")+(d<subjD?" BETWEEN":"")+
+                        " mat="+(mat!=null?mat.name:"-")+
+                        " tex="+(mat!=null&&mat.mainTexture!=null?mat.mainTexture.name:"NULL");
+            rows.Add(System.Tuple.Create(d,line));
+        }
+        rows.Sort((x,y)=>x.Item1.CompareTo(y.Item1));
+        Debug.Log("[TKINVIEW] subjectDist="+subjD.ToString("F1")+" renderers="+rows.Count+" listed="+Mathf.Min(12,rows.Count));
+        for(int i=0;i<Mathf.Min(12,rows.Count);i++) Debug.Log("[TKINVIEW] "+rows[i].Item2);
+    }
+
     string FramedLine(Entity e,Vector3 at)
     {
         var cam=game.Cam;
@@ -1358,6 +1394,7 @@ public class TestDriver : MonoBehaviour
                       " bounds="+(have?bb.size.x.ToString("F1")+"x"+bb.size.y.ToString("F1")+"x"+bb.size.z.ToString("F1"):"none")+
                       " camDist="+cDist.ToString("F1")+" look="+look.x.ToString("F1")+","+look.y.ToString("F1")+","+look.z.ToString("F1")+
                       " framed="+FramedLine(king,king.Pos));
+            InViewLog(look);
             Capture("44-castle-"+(t==0?"blue":"red"));
             game.camOverride=cOvWas;
         }
