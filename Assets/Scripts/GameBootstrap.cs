@@ -7997,7 +7997,7 @@ public class GameBootstrap : MonoBehaviour
                 foreach(var w in eaten){
                     Debug.Log("[TKGATE] gate at "+pos.x.ToString("F2")+","+pos.z.ToString("F2")+
                               " absorbs the wall piece at "+w.Pos.x.ToString("F2")+","+w.Pos.z.ToString("F2"));
-                    w.Alive=false; w.hp=0f;
+                    w.dead=true; w.hp=0f;
                     if(w.gameObject!=null) Destroy(w.gameObject);
                     battle.entities.Remove(w);
                 }

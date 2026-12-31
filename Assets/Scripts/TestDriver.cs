@@ -2019,8 +2019,8 @@ public class TestDriver : MonoBehaviour
                 HudForEntityShot(false);
                 Capture("04d-gate-in-closed-wall");
                 game.camOverride = false;
-                foreach (var w in gw) if (w != null) { w.Alive = false; Destroy(w.gameObject); game.battle.entities.Remove(w); }
-                if (gate != null) { gate.Alive = false; Destroy(gate.gameObject); game.battle.entities.Remove(gate); }
+                foreach (var w in gw) if (w != null) { w.hp = 0f; w.dead = true; Destroy(w.gameObject); game.battle.entities.Remove(w); }
+                if (gate != null) { gate.hp = 0f; gate.dead = true; Destroy(gate.gameObject); game.battle.entities.Remove(gate); }
                 game.battle.InvalidatePaths();
             }
             // Every building, one at a time, on empty ground (Kesho via main, 2026-12-31 07:26 EET):
@@ -2071,8 +2071,8 @@ public class TestDriver : MonoBehaviour
                 Debug.Log("[TKFIT] overlap test: second farm on the first one refused=" + refused +
                           " reason=[" + game.lastPlaceRefusal + "]");
                 Check("a second building is refused on top of the first ([" + game.lastPlaceRefusal + "])", refused);
-                if (a1 != null) { a1.Alive = false; Destroy(a1.gameObject); game.battle.entities.Remove(a1); }
-                foreach (var m in made) if (m != null) { m.Alive = false; Destroy(m.gameObject); game.battle.entities.Remove(m); }
+                if (a1 != null) { a1.hp = 0f; a1.dead = true; Destroy(a1.gameObject); game.battle.entities.Remove(a1); }
+                foreach (var m in made) if (m != null) { m.hp = 0f; m.dead = true; Destroy(m.gameObject); game.battle.entities.Remove(m); }
                 game.battle.InvalidatePaths();
             }
         }
