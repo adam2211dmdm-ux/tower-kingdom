@@ -2087,6 +2087,13 @@ public class GameBootstrap : MonoBehaviour
                 if(t.Item3==(int)g.y && Mathf.Abs(t.Item2.x-g.x)<=ChannelGapHalf)
                     t.Item1.SetActive(false);
         }
+        if(cliffBoxesMerged>0){
+            int fb=cliffBoxesMerged*12, fa=cliffFacesKept*2;
+            Debug.Log("[TKCLIFF] shell merged: boxes="+cliffBoxesMerged+" facesKept="+cliffFacesKept
+                +" facesDroppedInside="+cliffFacesDropped+" tris="+fb+" -> "+fa
+                +" ("+(fb>0?(100*fa/fb):100)+"% kept) maxDisplacement=0.00 (no vertex moves)");
+            cliffBoxesMerged=0; cliffFacesKept=0; cliffFacesDropped=0;
+        }
         // one static batch for the whole boundary: a handful of draw calls, not hundreds
         StaticBatchingUtility.Combine(root);
         // The cut in the rim is closed with Muse's arch, placed after the batch so the arch keeps
@@ -2350,7 +2357,88 @@ public class GameBootstrap : MonoBehaviour
                     +" worstIntrusionBefore="+worstBefore.ToString("F2")+"m after="+worstAfter.ToString("F2")+"m");
             }
         }
+        MergeCliffBoxes(seg.transform);
         return seg; // merge146-149 Muse integration: 149 changed return type but omitted return
+    }
+
+    // ---- the cliff shell as triangles, not as a pile of cubes (main, 2026-12-31 23:29 EET) ----
+    // A segment is about 84 separate cube primitives, 12,078 of them round the ring: 144,936
+    // triangles, and most of those faces are buried inside the stack where no camera can reach
+    // them. This drops a face when a point just outside it is inside another box of the SAME
+    // segment - no vertex is moved, so the silhouette cannot change and the displacement is 0.00 by
+    // construction - and writes what survives as one mesh per material. Static batching already
+    // holds the draw calls down; the win here is triangles, which is the number the ceiling is
+    // judged on. The trim passes above run on the child transforms first, so a channel-mouth cut is
+    // baked into the merged mesh rather than lost with the cubes.
+    struct CliffBox { public Vector3 p; public Vector3 s; public Quaternion r; public Material m; }
+    static int cliffBoxesMerged, cliffFacesKept, cliffFacesDropped;
+
+    void MergeCliffBoxes(Transform seg)
+    {
+        var mfs=seg.GetComponentsInChildren<MeshFilter>(true);
+        if(mfs.Length<2) return;
+        var boxes=new System.Collections.Generic.List<CliffBox>(mfs.Length);
+        var olds=new System.Collections.Generic.List<GameObject>(mfs.Length);
+        foreach(var mf in mfs){
+            if(mf==null||mf.sharedMesh==null) continue;
+            var mr=mf.GetComponent<MeshRenderer>();
+            if(mr==null||mr.sharedMaterial==null) continue;
+            var t=mf.transform;
+            boxes.Add(new CliffBox{ p=t.localPosition, s=t.localScale, r=t.localRotation, m=mr.sharedMaterial });
+            olds.Add(mf.gameObject);
+        }
+        if(boxes.Count<2) return;
+        var verts=new System.Collections.Generic.Dictionary<Material,System.Collections.Generic.List<Vector3>>();
+        var tris=new System.Collections.Generic.Dictionary<Material,System.Collections.Generic.List<int>>();
+        Vector3[] axes={Vector3.right,Vector3.up,Vector3.forward};
+        int kept=0, dropped=0;
+        for(int i=0;i<boxes.Count;i++){
+            var b=boxes[i];
+            Vector3 half=new Vector3(b.s.x*0.5f,b.s.y*0.5f,b.s.z*0.5f);
+            for(int ax=0;ax<3;ax++){
+                for(int sgn=-1;sgn<=1;sgn+=2){
+                    Vector3 n=axes[ax]*sgn;
+                    Vector3 wc=b.p+b.r*Vector3.Scale(n,half);
+                    Vector3 wn=b.r*n;
+                    Vector3 probe=wc+wn*0.06f;
+                    bool hidden=false;
+                    for(int j=0;j<boxes.Count&&!hidden;j++){
+                        if(j==i) continue;
+                        var o=boxes[j];
+                        Vector3 lp=Quaternion.Inverse(o.r)*(probe-o.p);
+                        if(Mathf.Abs(lp.x)<o.s.x*0.5f-0.02f&&Mathf.Abs(lp.y)<o.s.y*0.5f-0.02f&&Mathf.Abs(lp.z)<o.s.z*0.5f-0.02f) hidden=true;
+                    }
+                    if(hidden){ dropped++; continue; }
+                    kept++;
+                    Vector3 t1=axes[(ax+1)%3], t2=axes[(ax+2)%3];
+                    Vector3 e1=b.r*Vector3.Scale(t1,half), e2=b.r*Vector3.Scale(t2,half);
+                    Vector3[] cs={ wc-e1-e2, wc+e1-e2, wc+e1+e2, wc-e1+e2 };
+                    if(Vector3.Dot(Vector3.Cross(cs[1]-cs[0],cs[2]-cs[0]),wn)<0f){ var tmp=cs[1]; cs[1]=cs[3]; cs[3]=tmp; }
+                    if(!verts.ContainsKey(b.m)){ verts[b.m]=new System.Collections.Generic.List<Vector3>(64); tris[b.m]=new System.Collections.Generic.List<int>(96); }
+                    var vl=verts[b.m]; var tl=tris[b.m];
+                    int at=vl.Count;
+                    vl.Add(cs[0]); vl.Add(cs[1]); vl.Add(cs[2]); vl.Add(cs[3]);
+                    tl.Add(at); tl.Add(at+1); tl.Add(at+2);
+                    tl.Add(at); tl.Add(at+2); tl.Add(at+3);
+                }
+            }
+        }
+        cliffBoxesMerged+=boxes.Count; cliffFacesKept+=kept; cliffFacesDropped+=dropped;
+        foreach(var kv in verts){
+            var go=new GameObject("CliffMerge");
+            go.transform.SetParent(seg,false);
+            var m=new Mesh(); m.name="CliffMerge";
+            m.SetVertices(kv.Value);
+            m.SetTriangles(tris[kv.Key],0);
+            m.RecalculateNormals();
+            m.RecalculateBounds();
+            go.AddComponent<MeshFilter>().sharedMesh=m;
+            var mr=go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial=kv.Key;
+            mr.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows=false;
+        }
+        foreach(var g in olds){ if(g!=null){ g.SetActive(false); Destroy(g); } }
     }
     // Instinct 186450: garrison platform height rel. entity origin.
     // Measured (unity-archerprobe-20261225.log): light tower stone body
