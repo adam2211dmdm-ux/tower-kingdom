@@ -179,6 +179,7 @@ public class Entity : MonoBehaviour
     // that says a unit's ordered move has been stopped by a building long enough to answer it
     public System.Collections.Generic.List<Vector3> buildPath; public int buildPathIx; public Vector3 buildPathTarget; public float buildStuckT;
     public float blockedT;
+    public float buildLogT;
     public GameObject selRing; public GameObject teamRing;
     public TextMesh infoLabel; public GameObject infoBg;
     public GameObject shieldBubble; public float shieldFlashT; public float shieldCooldownT; // gfx4b hit-flash + 188440 re-trigger cooldown
@@ -1648,15 +1649,39 @@ public class BattleManager : MonoBehaviour
             e.buildPath=FindPath(e.Pos,spot,e.team);
             e.buildPathIx=0; e.buildPathTarget=spot; e.buildStuckT=0f;
         }
-        if(e.buildPath==null || e.buildPath.Count==0){ MoveToward(e,spot,dt); return; } // no route: the old behaviour, never a frozen builder
-        Vector3 wp=e.buildPath[Mathf.Min(e.buildPathIx,e.buildPath.Count-1)];
-        if(Vector3.Distance(e.Pos,wp)<1.2f && e.buildPathIx<e.buildPath.Count-1) e.buildPathIx++;
+        // A path of fewer than two points is not a route. PathGrid.Find returns the start cell alone
+        // when it can reach nothing, and walking to your own cell is standing still - run 52940767224
+        // froze the builder at dist=57.24 for the whole minute on exactly that. So a one-point answer
+        // is treated as no answer and he walks straight at the corner, which is the old behaviour and
+        // always makes progress until something is in the way.
+        bool usable=e.buildPath!=null&&e.buildPath.Count>=2;
         float before=Vector3.Distance(e.Pos,spot);
-        MoveToward(e,wp,dt);
-        if(before-Vector3.Distance(e.Pos,spot)<0.02f){
+        if(!usable){
+            MoveToward(e,spot,dt);
+        } else {
+            Vector3 wp=e.buildPath[Mathf.Min(e.buildPathIx,e.buildPath.Count-1)];
+            if(Vector3.Distance(e.Pos,wp)<1.2f && e.buildPathIx<e.buildPath.Count-1) e.buildPathIx++;
+            MoveToward(e,wp,dt);
+        }
+        float gained=before-Vector3.Distance(e.Pos,spot);
+        if(gained<0.02f){
             e.buildStuckT+=dt;
             if(e.buildStuckT>1.0f){ e.buildPath=null; e.buildStuckT=0f; }   // ask the grid again
         } else e.buildStuckT=0f;
+        // When he cannot get anywhere, say why from inside this class, at most every 5 s: a frozen
+        // builder used to report only its distance, which cannot tell a dead builder from a bad route
+        // from a corner inside a neighbour.
+        if(e.buildStuckT>0.9f && Time.time>e.buildLogT){
+            e.buildLogT=Time.time+5f;
+            Vector3 here=e.Pos;
+            Debug.Log("[TKBLDPATH] "+e.kind+" team="+e.team+" alive="+e.Alive+" dead="+e.dead+
+                      " at "+here.x.ToString("F1")+","+here.z.ToString("F1")+
+                      " spot="+spot.x.ToString("F1")+","+spot.z.ToString("F1")+
+                      " dist="+Vector3.Distance(here,spot).ToString("F2")+
+                      " route="+(e.buildPath!=null?e.buildPath.Count.ToString():"none")+
+                      " usable="+usable+
+                      " blockedHere="+BlockedForTest(here,e.team)+" blockedAtSpot="+BlockedForTest(spot,e.team));
+        }
     }
     // The builder's own state, printed by the class that owns him (main, 2026-12-31 11:35 EET:
     // "diagnostics and check code print from inside the class that owns the member, never from the
@@ -1666,6 +1691,14 @@ public class BattleManager : MonoBehaviour
     // question - is the corner clear of other buildings - and adds the state that decides a stall:
     // whether he is alive at all, how far he still is, whether he has a route and how long he has
     // been stuck on it.
+    // Is this point's cell blocked for this team in the movement grid? A frozen builder is almost
+    // always one of three things - he is dead, his route is empty, or the cell he stands in is blocked
+    // so no route can start there - and this names which, from inside the class that owns the grid.
+    public bool BlockedForTest(Vector3 p,int team)
+    {
+        Grid.WorldToCell(p,out int cx,out int cz);
+        return Grid.BlockedFor(cx,cz,team);
+    }
     public string BuilderState(Entity site)
     {
         if(site==null) return "no site";
