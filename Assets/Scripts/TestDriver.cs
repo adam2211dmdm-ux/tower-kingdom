@@ -6199,7 +6199,13 @@ public class TestDriver : MonoBehaviour
                         if(cb==null) cb=r.bounds; else { var b2=cb.Value; b2.Encapsulate(r.bounds); cb=b2; }
                         foreach(var m in r.sharedMaterials) if(m!=null&&!cmats.Contains(m.name)) cmats.Add(m.name);
                     }
-                    Debug.Log("[TKMODEL] catapult source=catapult_LOD0.fbx -> Resources/Models/ct_v2_blue/ct_v2.fbx"+
+                    // The source line used to name ct_v2_blue/ct_v2.fbx whatever was actually
+                    // loaded, so it read the same before and after the cp_v4 install and proved
+                    // nothing. It now prints the dispatch's answer and the path stamped on the
+                    // instance (main, 2026-12-31 02:46 EET: install the corrected catapult and
+                    // confirm it from the log).
+                    Debug.Log("[TKMODEL] catapult dispatch="+Models.UnitModel("catapult",0)+
+                              " loaded="+Models.SourceOf(cu.model)+
                               " measured height="+(cb!=null?cb.Value.size.y:0f).ToString("F2")+"m footprint="+
                               (cb!=null?cb.Value.size.x:0f).ToString("F2")+"x"+(cb!=null?cb.Value.size.z:0f).ToString("F2")+
                               "m renderers="+crends+" materials=["+string.Join(",",cmats.ToArray())+"]");
@@ -6207,6 +6213,44 @@ public class TestDriver : MonoBehaviour
                           "m tall, "+(cb!=null?cb.Value.size.x:0f).ToString("F2")+"x"+
                           (cb!=null?cb.Value.size.z:0f).ToString("F2")+"m)",
                           cb!=null&&cb.Value.size.y>1.2f&&cb.Value.size.y<6f);
+                    // The unit's own level scale (0.95 + 0.04*(lvl-1)) sits on top of the file, so
+                    // the height above answers "how big does this catapult stand at this level",
+                    // not "what size is the file". This measures the file itself: the model the
+                    // dispatch returns, spawned at scale 1, with its triangle count and its idle
+                    // parts. Both sides load the same file, so both are measured
+                    // (main, 2026-12-31 02:46 EET: both must read 3.4738 m, no compensation in code).
+                    foreach(string ck in new[]{"catapult","darkcatapult"}){
+                        string cn=Models.UnitModel(ck,ck=="darkcatapult"?1:0);
+                        var cgo=Models.Spawn(cn,game.battle.world,cp+new Vector3(7f,0f,0f),0f,1f);
+                        if(cgo==null){ CheckAbsent("catapult v5 file ("+ck+")","did not load: "+cn); continue; }
+                        var crb=new Bounds(cgo.transform.position,Vector3.one); bool cfirst=true;
+                        foreach(var cr in cgo.GetComponentsInChildren<Renderer>(true)){
+                            if(cr==null) continue;
+                            if(cfirst){ crb=cr.bounds; cfirst=false; } else crb.Encapsulate(cr.bounds);
+                        }
+                        int ctris=0;
+                        foreach(var cmf in cgo.GetComponentsInChildren<MeshFilter>(true)){
+                            if(cmf==null||cmf.sharedMesh==null) continue;
+                            ctris+=cmf.sharedMesh.triangles.Length/3;
+                        }
+                        var cparts=new List<string>(); int cknown=0;
+                        foreach(var cpt in cgo.GetComponentsInChildren<Transform>(true)){
+                            if(!cpt.name.ToLowerInvariant().StartsWith("anim_")) continue;
+                            cparts.Add(cpt.name);
+                            if(BuildingIdle.IsAnimatedName(cpt.name)||BuildingIdle.IsHeldName(cpt.name)) cknown++;
+                        }
+                        Debug.Log("[TKCP5] kind="+ck+" dispatch="+cn+" loaded="+Models.SourceOf(cgo)+
+                                  " scale=1.000 height="+crb.size.y.ToString("F3")+"m footprint="+
+                                  crb.size.x.ToString("F2")+"x"+crb.size.z.ToString("F2")+"m tris="+ctris+
+                                  " anim="+cknown+"/"+cparts.Count+" ["+string.Join(",",cparts.ToArray())+"]");
+                        Check("catapult v5 file stands 3.4738 m at scale 1, "+ck+" ("+crb.size.y.ToString("F3")+"m)",
+                              Mathf.Abs(crb.size.y-3.4738f)<=0.05f);
+                        Check("catapult v5 file carries 19716 triangles, "+ck+" ("+ctris+")", ctris==19716);
+                        Check("catapult v5 file keeps its 7 idle parts, "+ck+" ("+cknown+" of "+cparts.Count+")",
+                              cparts.Count==7&&cknown==7);
+                        Object.Destroy(cgo);
+                    }
+                    yield return new WaitForSeconds(0.2f);
                     var hudC=GameObject.Find("BattleHud");
                     bool hudCWas=hudC!=null&&hudC.activeSelf;
                     if(hudC!=null) hudC.SetActive(false);
