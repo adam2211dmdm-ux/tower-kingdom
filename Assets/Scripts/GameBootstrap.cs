@@ -2965,7 +2965,11 @@ public class GameBootstrap : MonoBehaviour
         // LOD copies are in the tree - which is exactly the static body. The castle keeps its 34x30:
         // that rect is a design rule, not a measurement.
         if(model!=null && kind!="king" && kind!="centralcastle" && !isGate){
-            Vector2 body=BodyHalfExtents(model);
+            int decor=0;
+            Vector2 body=BodyHalfExtents(model,out decor);
+            if(decor>0)
+                Debug.Log("[TKFIT] body "+kind+" civ="+e.civ+" core="+(body.x*2f).ToString("F2")+"x"+(body.y*2f).ToString("F2")+
+                          "m with "+decor+" decoration piece(s) left out of the reservation");
             if(body.x>0.05f&&body.y>0.05f){
                 if(body.x*2f>FitMaxBodyMetres||body.y*2f>FitMaxBodyMetres){
                     // the cap, not the body: a bad read never reserves land (Kesho via main, 07:26)
@@ -7776,9 +7780,26 @@ public class GameBootstrap : MonoBehaviour
     // Kesho's one fear (via main, 2026-12-31 07:26 EET): a wrong measurement must never lock the land -
     // "أرض مقفولة = اللعبة ميتة". A body wider than this share of the map's width is not a building,
     // it is a bad read, and it falls back to the static rect with a line naming both numbers.
-    public const float FitMaxBodyFraction=0.20f;
+    // main, 2026-12-31 07:27 EET: the cap is there to catch a broken read (100 m, 1000 m), not to
+    // refuse a building that is genuinely large - 30.66 m for a barracks is big, not impossible.
+    public const float FitMaxBodyFraction=0.375f;   // 0.375 x 120 m map width = 45.0 m
     public static float FitMaxBodyMetres{ get{ return BattleManager.MapHalfX*2f*FitMaxBodyFraction; } }
-    public static Vector2 BodyHalfExtents(GameObject m){
+    // Set dressing does not reserve land (main, 2026-12-31 07:27 EET). The light barracks measured
+    // 30.66 m and the widest things in it are BarracksLite_BushDark 21.98 m and BarracksLite_Bush
+    // 20.68 m against a StoneTrim body of 19.97 m - the number came from the bushes round the
+    // building, not from the building. A flag, a banner, a pennant, reeds, a lantern: all draw, none
+    // of them take a cell.
+    static readonly string[] DecorWords = { "bush","plant","grass","reed","flower","tree","shrub",
+                                            "vine","flag","banner","pennant","standard","lantern" };
+    static bool IsDecor(string n){
+        if(string.IsNullOrEmpty(n)) return false;
+        string l=n.ToLowerInvariant();
+        for(int i=0;i<DecorWords.Length;i++) if(l.Contains(DecorWords[i])) return true;
+        return false;
+    }
+    public static Vector2 BodyHalfExtents(GameObject m){ int skipped; return BodyHalfExtents(m,out skipped); }
+    public static Vector2 BodyHalfExtents(GameObject m,out int decorSkipped){
+        decorSkipped=0;
         if(m==null) return Vector2.zero;
         Bounds b=new Bounds(); bool first=true;
         try {
@@ -7788,6 +7809,7 @@ public class GameBootstrap : MonoBehaviour
                 for(var pt=r.transform; pt!=null&&pt!=m.transform; pt=pt.parent)
                     if(pt.GetComponent<Models.LodChild>()!=null){ copy=true; break; }
                 if(copy) continue;
+                if(IsDecor(r.gameObject.name)){ decorSkipped++; continue; }
                 if(first){ b=r.bounds; first=false; } else b.Encapsulate(r.bounds);
             }
         } catch(System.Exception ex){ Debug.Log("[TKBODY] body read failed "+ex.GetType().Name); }

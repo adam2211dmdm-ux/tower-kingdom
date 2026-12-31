@@ -2000,9 +2000,13 @@ public class TestDriver : MonoBehaviour
                         float area = rh.x * 2f * rh.y * 2f;
                         used += area;
                         ok++;
+                        Vector2 rawBody = GameBootstrap.BodyHalfExtents(ent.model);
                         Debug.Log("[TKFIT] built " + k + " at " + px.ToString("F0") + "," + pz.ToString("F0") +
-                                  " body=" + (rh.x * 2f).ToString("F2") + "x" + (rh.y * 2f).ToString("F2") +
-                                  "m area=" + area.ToString("F1") + "m2 model=" + (ent.model != null ? ent.model.name : "none"));
+                                  " measured=" + (rawBody.x * 2f).ToString("F2") + "x" + (rawBody.y * 2f).ToString("F2") +
+                                  " reserved=" + (rh.x * 2f).ToString("F2") + "x" + (rh.y * 2f).ToString("F2") +
+                                  " area=" + area.ToString("F1") + "m2" +
+                                  (Mathf.Abs(rawBody.x - rh.x) > 0.05f || Mathf.Abs(rawBody.y - rh.y) > 0.05f ? " FELL-BACK-TO-RECT" : "") +
+                                  " model=" + (ent.model != null ? ent.model.name : "none"));
                     } else {
                         Debug.Log("[TKFIT] built " + k + " FAILED at " + px.ToString("F0") + "," + pz.ToString("F0"));
                     }
