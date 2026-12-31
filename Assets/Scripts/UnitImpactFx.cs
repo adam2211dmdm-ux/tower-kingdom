@@ -188,6 +188,13 @@ public static class UnitImpactFx
         if (!SpecFor(kind, out s)) return null;
         var go = Models.Spawn(s.model, parent, Vector3.zero, 0f, 1f);
         if (go == null) { Debug.LogError("[TKIMPACT] " + kind + " model missing: Models/" + s.model); return null; }
+        // The pack is authored in centimetres and was being spawned at scale 1, so the effect stood
+        // about a hundred metres tall. That is the beige panel in the archer frame of run 52911657144:
+        // it is one of the pack's cards, and at 100x it reads as a board the height of a building.
+        // Measured on the files: swordsman_impact_LOD0 is 104 x 98 units, archer_impact_LOD0 is 91 x 92.
+        // At 0.01 they stand about a metre, which is an impact on a 1.8 m soldier (main, 2026-12-31
+        // 09:12 EET: a card that reads as a solid panel is worse than no effect at all).
+        go.transform.localScale = Vector3.one * 0.01f;
         go.transform.position = pos;
         go.transform.rotation = rot;
         var fx = go.AddComponent<UnitImpactFxInstance>();
@@ -195,8 +202,11 @@ public static class UnitImpactFx
         fx.Build();
         fx.Begin();
         Played++;
+        float fh = 0f;
+        foreach (var rr in go.GetComponentsInChildren<Renderer>(true)) if (rr != null) fh = Mathf.Max(fh, rr.bounds.size.y);
         Debug.Log("[TKIMPACT] " + kind + " played at " + pos.x.ToString("F1") + "," + pos.y.ToString("F1") + "," + pos.z.ToString("F1") +
-                  " parts=" + fx.PartCount + " missingTexture=" + fx.MissingTexture);
+                  " parts=" + fx.PartCount + " missingTexture=" + fx.MissingTexture +
+                  " onScreenHeight=" + fh.ToString("F2") + "m");
         return fx;
     }
 }
