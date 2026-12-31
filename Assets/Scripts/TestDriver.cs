@@ -4195,6 +4195,97 @@ public class TestDriver : MonoBehaviour
                 yield return new WaitForSeconds(0.2f);
             }
         }
+        // ===== dark hunter hut v1 (Muse, 2026-12-31, Kesho approved) =====
+        // The tallest point of this model is the chimney smoke, and the smoke is one of the driven
+        // parts: it RISES. So the height is measured one frame after the building appears, before
+        // the driver has lifted the smoke off the rim, and the driven-part test runs afterwards.
+        // Measuring it 0.8 s later would have read the smoke, not the building
+        // (main, 2026-12-31 04:04 EET).
+        {
+            string hhLight=Models.Building("hunterhut",0,0);
+            string hhDark=Models.Building("hunterhut",1,1);
+            Debug.Log("[TKHH3] dispatch light="+hhLight+" dark="+hhDark);
+            Check("dark kingdom gets its own hunter hut ("+hhDark+" | light "+hhLight+")",
+                  hhDark!=null&&hhDark.StartsWith("hh_v3/")&&hhLight!=null&&hhLight.StartsWith("hh_v2/"));
+            Vector3 hhAt=ClearFxSpot("dark hunter hut v1");
+            var hhEnt=game.PlaceBuilding(1,"hunterhut",hhAt);
+            if(hhEnt==null) CheckAbsent("dark hunter hut v1 install","the building could not be placed");
+            else {
+                if(hhEnt.buildSite!=null){ hhEnt.buildSite.Close(); hhEnt.buildSite=null; }
+                hhEnt.constructT=0f; hhEnt.constructTotal=0f; hhEnt.hp=hhEnt.maxHp;
+                yield return null;
+                var hrends=hhEnt.model!=null?hhEnt.model.GetComponentsInChildren<Renderer>(true):new Renderer[0];
+                Bounds hb2=new Bounds(hhEnt.Pos,Vector3.one); bool hf2=true;
+                foreach(var hr2 in hrends){
+                    if(hr2==null) continue;
+                    if(hf2){ hb2=hr2.bounds; hf2=false; } else hb2.Encapsulate(hr2.bounds);
+                }
+                float hground2=BattleManager.GroundHeightAt(hhEnt.Pos.x,hhEnt.Pos.z);
+                float hheight2=hb2.size.y, hbase2=hb2.min.y-hground2;
+                if(hrends.Length==0){
+                    // no model one frame after placement: say so instead of measuring a 1 m box
+                    CheckAbsent("dark hunter hut v1 model","the entity has no renderer one frame after it was placed");
+                }
+                yield return new WaitForSeconds(0.8f);
+                var hparts2=new List<Transform>();
+                var htfs=hhEnt.model!=null?hhEnt.model.GetComponentsInChildren<Transform>(true):new Transform[0];
+                foreach(var ht2 in htfs){
+                    if(ht2==null||!ht2.name.ToLowerInvariant().StartsWith("anim_")) continue;
+                    bool copy2=false;
+                    for(var pt3=ht2;pt3!=null&&hhEnt.model!=null&&pt3!=hhEnt.model.transform;pt3=pt3.parent)
+                        if(pt3.GetComponent<Models.LodChild>()!=null){ copy2=true; break; }
+                    if(copy2) continue;
+                    hparts2.Add(ht2);
+                }
+                var hhIdle=hhEnt.model!=null?hhEnt.model.GetComponentInChildren<BuildingIdle>(true):null;
+                var hq=new Quaternion[hparts2.Count]; var hp2=new Vector3[hparts2.Count]; var hs2=new Vector3[hparts2.Count];
+                for(int i=0;i<hparts2.Count;i++){
+                    hq[i]=hparts2[i].localRotation; hp2[i]=hparts2[i].localPosition; hs2[i]=hparts2[i].localScale;
+                }
+                yield return new WaitForSeconds(1.6f);
+                string hList=""; int hMoved=0;
+                for(int i=0;i<hparts2.Count;i++){
+                    float dr=Quaternion.Angle(hq[i],hparts2[i].localRotation);
+                    float dp=Vector3.Distance(hp2[i],hparts2[i].localPosition);
+                    float ds=Vector3.Distance(hs2[i],hparts2[i].localScale);
+                    bool mv=dr>0.5f||dp>0.002f||ds>0.0005f;
+                    if(mv) hMoved++;
+                    hList+=" "+hparts2[i].name+"="+(mv?"moved":"STILL");
+                }
+                int htex2=0, hflat2=0; string hflatN="";
+                foreach(var hr2 in hrends){
+                    if(hr2==null) continue;
+                    foreach(var hm2 in hr2.sharedMaterials){
+                        if(hm2==null) continue;
+                        if(hm2.mainTexture!=null) htex2++;
+                        else { hflat2++; if(hflatN.Length<160) hflatN+=hm2.name+" "; }
+                    }
+                }
+                Debug.Log("[TKHH3] loaded="+(hhEnt.model!=null?hhEnt.model.name:"none")+" asked="+hhDark+
+                          " height="+hheight2.ToString("F2")+"m footprint="+hb2.size.x.ToString("F2")+"x"+hb2.size.z.ToString("F2")+
+                          " base="+hbase2.ToString("F2")+"m above ground"+
+                          " parts="+hparts2.Count+" driverParts="+(hhIdle!=null?hhIdle.PartCount:-1)+
+                          " moved="+hMoved+" materials textured="+htex2+" flat="+hflat2+(hflat2>0?" ["+hflatN.Trim()+"]":"")+
+                          " perPart=["+hList.Trim()+"]");
+                if(hhIdle!=null) Debug.Log("[TKHH3] driver="+hhIdle.Describe());
+                game.camOverride=false;
+                game.SnapCamForTest(0.9f,hhEnt.Pos.x,hhEnt.Pos.z);
+                yield return new WaitForSeconds(0.45f);
+                Capture("52-dark-hunter-hut-v1");
+                Check("dark hunter hut v1 stands 7.50 m tall ("+hheight2.ToString("F2")+"m)", Mathf.Abs(hheight2-7.5f)<=0.4f);
+                Check("dark hunter hut v1 stands 8.36 x 4.87 ("+hb2.size.x.ToString("F2")+" x "+hb2.size.z.ToString("F2")+")",
+                      Mathf.Abs(hb2.size.x-8.36f)<=0.5f&&Mathf.Abs(hb2.size.z-4.87f)<=0.5f);
+                Check("dark hunter hut v1 base sits on the ground ("+hbase2.ToString("0.00")+"m)", Mathf.Abs(hbase2)<=0.25f);
+                Check("dark hunter hut v1 carries its 7 Anim_ parts ("+hparts2.Count+")", hparts2.Count==7);
+                Check("dark hunter hut v1 drives all 7 parts ("+(hhIdle!=null?hhIdle.PartCount:-1)+")",
+                      hhIdle!=null&&hhIdle.PartCount==7);
+                Check("dark hunter hut v1 every one of the 7 parts MOVED ("+hMoved+" of "+hparts2.Count+")",
+                      hMoved==hparts2.Count&&hparts2.Count==7);
+                Check("dark hunter hut v1 every material found its sheet (textured="+htex2+" flat="+hflat2+")", hflat2==0);
+                game.battle.RemoveEntityForTest(hhEnt);
+                yield return new WaitForSeconds(0.2f);
+            }
+        }
         // ===== light archery v4 rebuilt (Muse, main 2026-12-30 23:02 EET) =====
         // The hall had been built on the knighthall's footprint by mistake. This one measures
         // 7.330 x 6.900 x 8.000 in all three LODs, so the model and the placement rect are the same

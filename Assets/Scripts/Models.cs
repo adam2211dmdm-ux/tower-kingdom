@@ -221,6 +221,10 @@ public static class Models
         // a sawmill on the site instead of an invisible building (2026-12-31).
         if(name.StartsWith("sm_v11"))
             return "sm_v10/sawmill-v10-atlas_LOD0";
+        // dark hunter hut v1: the light hh_v2 hut stays installed, so a failed hh_v3 import leaves
+        // a hut on the site instead of an invisible building (2026-12-31).
+        if(name.StartsWith("hh_v3"))
+            return "hh_v2/red/hunterhut-v2-red_LOD0";
         // meat store v3: the v1.9 harbor model stays as the fallback
         if(name.StartsWith("ms_v3"))
             return "meat_store_red";
@@ -978,7 +982,12 @@ public static class Models
             // hunter hut v2 (2026-12-29, Muse): per-LOD files in hh_v2/red, 16 Anim_ parts
             // (banners, pelts, door, drying rack, lantern, meat, chimney smoke) that BuildingIdle
             // drives by name. The pack ships one model for both sides.
-            case "hunterhut": return "hh_v2/red/hunterhut-v2-red_LOD0";
+            // dark hunter hut v1 (Muse, 2026-12-31, Kesho approved): the antler lodge, authored in
+            // metres at 8.36 x 4.87 x 7.50 with the base on y=0 in all three LODs, 20 objects each
+            // (13 merged Static_<material> + 7 Anim_), 14 materials named after their sheets. The
+            // dark side gets it; the light side keeps hh_v2.
+            case "hunterhut": return team==1 ? "hh_v3/red/hunter-hut-dark_LOD0"
+                                             : "hh_v2/red/hunterhut-v2-red_LOD0";
             // hospital v3 (2026-12-29, Muse, Kesho approved): the atlas variant, per-LOD, and the
             // team ribbon is baked into atlases/atlas_cloth.png, so each side keeps its own folder.
             // Blue is the player/light side everywhere in the game; red is the dark side.

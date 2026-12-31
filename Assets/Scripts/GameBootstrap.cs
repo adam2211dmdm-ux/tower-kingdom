@@ -7668,6 +7668,12 @@ public class GameBootstrap : MonoBehaviour
             // sawmill is 7.50, so raw = target = 7.500 and the scale is 1.000; the 4.4325 above is
             // the light sm_v10 model's height (main, 2026-12-31 03:33 EET).
             if(kind=="sawmill") return 7.500f;
+            // dark hunter hut v1 is authored in metres: 8.36 x 4.87 x 7.50 measured from every
+            // LOD's own vertices, base on y=0, node scale 1 with UnitScaleFactor 100. The 7.500 is
+            // the top of the CHIMNEY SMOKE, which is the tallest point of the model by design, not
+            // the hut body; the 4.1704 above measures the light hh_v2 hut body and would have
+            // scaled this one 1.80x (main, 2026-12-31 04:04 EET).
+            if(kind=="hunterhut") return 7.500f;
         }
         switch(kind){
             case "king": return 28.300f;
@@ -7751,6 +7757,11 @@ public class GameBootstrap : MonoBehaviour
             // the light sm_v10 mill: the width already matched, the depth was 1.19 m too deep
             // (main, 2026-12-31 03:33 EET: 6.485 x 5.315 half).
             if(kind=="sawmill") return new Vector2(6.485f,5.315f);
+            // dark hunter hut v1 measures 8.36 x 4.87 at authored size, so the dark side's rect is
+            // the model's own half-extents. The 5.126 x 2.958 below is 10.25 x 5.92, measured off
+            // the light hh_v2 hut: for this model that is 0.95 m too wide and 0.53 m too deep per
+            // side (main, 2026-12-31 04:04 EET).
+            if(kind=="hunterhut") return new Vector2(4.180f,2.435f);
         }
         switch(kind){
             case "king": return new Vector2(17f,15f);
