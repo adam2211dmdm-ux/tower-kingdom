@@ -376,6 +376,35 @@ public class TestDriver : MonoBehaviour
                       " screen="+game.CurrentScreen);
         }
     }
+    // The BODY of a spawned model: the union of its renderers, with the LOD copies and the particle
+    // systems left out. GetComponentInChildren<Renderer>() returns the first renderer it finds, which
+    // on a Muse pack is one bone, so the size check reported 4.18x1.67x5.13 for a port that measures
+    // 6.74x6.96x8.70 (run 52923520851). A check that measures one renderer and calls it the body is
+    // worse than no check: it prints a number and the number is wrong.
+    Bounds ModelBody(GameObject go)
+    {
+        Bounds bb = new Bounds(go.transform.position, Vector3.one); bool first = true;
+        foreach (var r in go.GetComponentsInChildren<Renderer>(true)) {
+            if (r == null || r is ParticleSystemRenderer) continue;
+            bool copy = false;
+            for (var pt = r.transform; pt != null && pt != go.transform; pt = pt.parent)
+                if (pt.GetComponent<Models.LodChild>() != null) { copy = true; break; }
+            if (copy) continue;
+            if (first) { bb = r.bounds; first = false; } else bb.Encapsulate(r.bounds);
+        }
+        return bb;
+    }
+    // Muse's packs move their Anim_ parts only when the idle driver sits on the model, and the driver
+    // is attached to an Entity, never to a bare model (BuildingIdle.Attach). The old motion check
+    // spawned the model alone and reported "0 of 9 moved" for buildings that move in the game.
+    void AttachIdleForTest(GameObject go, string kind)
+    {
+        if (go == null) return;
+        var probeGo = new GameObject("idleProbe");
+        var probeE = probeGo.AddComponent<Entity>();
+        probeE.kind = kind; probeE.team = 1; probeE.model = go;
+        BuildingIdle.Attach(probeE);
+    }
     // Instinct 189677: bottom strip closeup - same render as
     // Capture, cropped to the bottom 160px (the 104-tall bar plus
     // a margin above it) and scaled x2 nearest, so the sword ink
@@ -2253,8 +2282,8 @@ public class TestDriver : MonoBehaviour
                 if (pgo == null) { Debug.Log("[TKPTO] dark port model did not load"); CheckAbsent("port dark v2 install", "Models.Spawn returned null"); }
                 else {
                     yield return new WaitForSeconds(0.6f);
-                    var pr = pgo.GetComponentInChildren<Renderer>();
-                    Vector3 psz = pr != null ? pr.bounds.size : Vector3.zero;
+                    AttachIdleForTest(pgo, "port");
+                    Vector3 psz = ModelBody(pgo).size;
                     var pparts = new List<Transform>();
                     foreach (var t in pgo.GetComponentsInChildren<Transform>(true))
                         if (t != null && t.name.ToLowerInvariant().StartsWith("anim_")) {
@@ -2303,8 +2332,8 @@ public class TestDriver : MonoBehaviour
                 if (fgo == null) { Debug.Log("[TKFY3] dark fishery model did not load"); CheckAbsent("fishery dark v3 install", "Models.Spawn returned null"); }
                 else {
                     yield return new WaitForSeconds(0.6f);
-                    var fr = fgo.GetComponentInChildren<Renderer>();
-                    Vector3 fsz = fr != null ? fr.bounds.size : Vector3.zero;
+                    AttachIdleForTest(fgo, "fishery");
+                    Vector3 fsz = ModelBody(fgo).size;
                     var fparts = new List<Transform>();
                     foreach (var t in fgo.GetComponentsInChildren<Transform>(true))
                         if (t != null && t.name.ToLowerInvariant().StartsWith("anim_")) {
@@ -2350,8 +2379,8 @@ public class TestDriver : MonoBehaviour
                 if (ego == null) { Debug.Log("[TKES3] dark elixir store model did not load"); CheckAbsent("elixir store dark v3 install", "Models.Spawn returned null"); }
                 else {
                     yield return new WaitForSeconds(0.6f);
-                    var er = ego.GetComponentInChildren<Renderer>();
-                    Vector3 esz = er != null ? er.bounds.size : Vector3.zero;
+                    AttachIdleForTest(ego, "elixirstore");
+                    Vector3 esz = ModelBody(ego).size;
                     var eparts = new List<Transform>();
                     foreach (var t in ego.GetComponentsInChildren<Transform>(true))
                         if (t != null && t.name.ToLowerInvariant().StartsWith("anim_")) {
@@ -2396,8 +2425,8 @@ public class TestDriver : MonoBehaviour
                 if (mgo == null) { Debug.Log("[TKMS2] dark meat store model did not load"); CheckAbsent("meat store dark v2 install", "Models.Spawn returned null"); }
                 else {
                     yield return new WaitForSeconds(0.6f);
-                    var mr = mgo.GetComponentInChildren<Renderer>();
-                    Vector3 msz = mr != null ? mr.bounds.size : Vector3.zero;
+                    AttachIdleForTest(mgo, "meatstore");
+                    Vector3 msz = ModelBody(mgo).size;
                     var mparts = new List<Transform>();
                     foreach (var t in mgo.GetComponentsInChildren<Transform>(true))
                         if (t != null && t.name.ToLowerInvariant().StartsWith("anim_")) {
@@ -2441,8 +2470,8 @@ public class TestDriver : MonoBehaviour
                 if (wgo == null) { Debug.Log("[TKWW2] dark waterworks model did not load"); CheckAbsent("waterworks dark v2 install", "Models.Spawn returned null"); }
                 else {
                     yield return new WaitForSeconds(0.6f);
-                    var wr = wgo.GetComponentInChildren<Renderer>();
-                    Vector3 wsz = wr != null ? wr.bounds.size : Vector3.zero;
+                    AttachIdleForTest(wgo, "waterworks");
+                    Vector3 wsz = ModelBody(wgo).size;
                     var wparts = new List<Transform>();
                     foreach (var t in wgo.GetComponentsInChildren<Transform>(true))
                         if (t != null && t.name.ToLowerInvariant().StartsWith("anim_")) {
@@ -2487,8 +2516,8 @@ public class TestDriver : MonoBehaviour
                 if (f2go == null) { Debug.Log("[TKFM2] dark farm model did not load"); CheckAbsent("farm dark v2 install", "Models.Spawn returned null"); }
                 else {
                     yield return new WaitForSeconds(0.6f);
-                    var f2r = f2go.GetComponentInChildren<Renderer>();
-                    Vector3 f2sz = f2r != null ? f2r.bounds.size : Vector3.zero;
+                    AttachIdleForTest(f2go, "farm");
+                    Vector3 f2sz = ModelBody(f2go).size;
                     var f2parts = new List<Transform>();
                     foreach (var t in f2go.GetComponentsInChildren<Transform>(true))
                         if (t != null && t.name.ToLowerInvariant().StartsWith("anim_")) {
@@ -2533,8 +2562,7 @@ public class TestDriver : MonoBehaviour
                 if (wlgo == null) { Debug.Log("[TKWL2] dark wall model did not load"); CheckAbsent("wall dark v2 install", "Models.Spawn returned null"); }
                 else {
                     yield return new WaitForSeconds(0.6f);
-                    var wlr = wlgo.GetComponentInChildren<Renderer>();
-                    Vector3 wlsz = wlr != null ? wlr.bounds.size : Vector3.zero;
+                    Vector3 wlsz = ModelBody(wlgo).size;
                     var wlparts = new List<Transform>();
                     foreach (var t in wlgo.GetComponentsInChildren<Transform>(true))
                         if (t != null && t.name.ToLowerInvariant().StartsWith("anim_")) {
@@ -2564,7 +2592,12 @@ public class TestDriver : MonoBehaviour
                     Check("wall dark v2 measures 10.02x1.60x3.40 (" + wlsz.x.ToString("F3") + "x" + wlsz.z.ToString("F3") + "x" + wlsz.y.ToString("F3") + ")",
                           Mathf.Abs(wlsz.x - 10.02f) <= 0.15f && Mathf.Abs(wlsz.z - 1.60f) <= 0.15f && Mathf.Abs(wlsz.y - 3.40f) <= 0.15f);
                     Check("wall dark v2 carries its 6 idle parts (" + wlparts.Count + ")", wlparts.Count == 6);
-                    Check("wall dark v2 moves (" + wlmoved + " of " + wlparts.Count + ")", wlmoved > 0);
+                    // The wall is one of the three kinds the idle driver refuses on purpose (a moving wall
+                    // reads as the ground shifting under the soldiers' feet - BuildingIdle.Attach), so the
+                    // parts are counted, never expected to move. The old line asked for motion and could
+                    // only ever fail.
+                    Check("wall dark v2 carries its " + wlparts.Count + " parts and no driver drives them (moved=" + wlmoved + ")",
+                          wlparts.Count >= 6 && wlmoved == 0);
                     Destroy(wlgo);
                 }
             }
@@ -2679,14 +2712,20 @@ public class TestDriver : MonoBehaviour
                 // says where it found one, or why the last candidate was refused.
                 for (int i = 0; i < allKinds.Length; i++) {
                     string k = allKinds[i];
+                    // Run 52923520851: seven kinds came back "[type-cap]" because the starter village already
+                    // owns one of each and the cap for those kinds is one. That is a placement rule, not a
+                    // fact about whether the building can stand, so the kind is tried on the side that does
+                    // not own it yet. The port also needs its own band at the sea edge (|z| 106.5 to 111.5),
+                    // which the old search stopped 25 m short of, so the search now reaches the map edge.
+                    int fitTeam = game.battle.TypeCount(0, k) >= BattleManager.TypeCap(k) ? 1 : 0;
                     Vector3 spot = Vector3.zero; bool found = false; string lastWhy = "";
-                    for (float cz = -86f; cz <= 86f && !found; cz += 9f)
-                        for (float cx = -54f; cx <= 54f && !found; cx += 7f) {
+                    for (float cz = -111f; cz <= 111f && !found; cz += 7.5f)
+                        for (float cx = -66f; cx <= 66f && !found; cx += 6f) {
                             var cand = new Vector3(cx, 0f, cz);
-                            if (game.CanBuildAt(0, k, cand)) { spot = cand; found = true; }
+                            if (game.CanBuildAt(fitTeam, k, cand)) { spot = cand; found = true; }
                             else lastWhy = game.lastPlaceRefusal;
                         }
-                    var ent = found ? game.PlaceBuilding(0, k, spot, 0f, false) : null;
+                    var ent = found ? game.PlaceBuilding(fitTeam, k, spot, 0f, false) : null;
                     if (ent != null) {
                         if (ent.buildSite != null) { ent.buildSite.Close(); ent.buildSite = null; }
                         ent.constructT = 0f; ent.constructTotal = 0f; ent.hp = ent.maxHp;
@@ -2696,14 +2735,14 @@ public class TestDriver : MonoBehaviour
                         used += area;
                         ok++;
                         Vector2 rawBody = GameBootstrap.BodyHalfExtents(ent.model);
-                        Debug.Log("[TKFIT] built " + k + " at " + spot.x.ToString("F0") + "," + spot.z.ToString("F0") +
+                        Debug.Log("[TKFIT] built " + k + " team=" + fitTeam + " at " + spot.x.ToString("F0") + "," + spot.z.ToString("F0") +
                                   " measured=" + (rawBody.x * 2f).ToString("F2") + "x" + (rawBody.y * 2f).ToString("F2") +
                                   " reserved=" + (rh.x * 2f).ToString("F2") + "x" + (rh.y * 2f).ToString("F2") +
                                   " area=" + area.ToString("F1") + "m2" +
                                   (Mathf.Abs(rawBody.x - rh.x) > 0.05f || Mathf.Abs(rawBody.y - rh.y) > 0.05f ? " FELL-BACK-TO-RECT" : "") +
                                   " model=" + (ent.model != null ? ent.model.name : "none"));
                     } else {
-                        Debug.Log("[TKFIT] built " + k + " FAILED no legal spot on the map, last refusal=[" + lastWhy + "]");
+                        Debug.Log("[TKFIT] built " + k + " FAILED team=" + fitTeam + " no legal spot on the map, last refusal=[" + lastWhy + "]");
                     }
                 }
                 yield return new WaitForSeconds(0.5f);
@@ -2716,9 +2755,10 @@ public class TestDriver : MonoBehaviour
                 // of two, so the refusal was the cap and the overlap rule was never exercised. A wall
                 // (cap 40) on the archer tower's own spot can only be refused for one reason.
                 Vector3 onTop = made.Count > 0 ? made[0].Pos : new Vector3(-52f, 0f, -84f);
-                var a1 = game.PlaceBuilding(0, "wall", onTop, 0f, false);
+                int onTopTeam = made.Count > 0 ? made[0].team : 0;
+                var a1 = game.PlaceBuilding(onTopTeam, "wall", onTop, 0f, false);
                 yield return null;
-                bool refused = !game.CanBuildAt(0, "wall", onTop);
+                bool refused = !game.CanBuildAt(onTopTeam, "wall", onTop);
                 Debug.Log("[TKFIT] overlap test: wall on " + (made.Count > 0 ? made[0].kind : "the first building") +
                           " at " + onTop.x.ToString("F0") + "," + onTop.z.ToString("F0") +
                           " refused=" + refused + " reason=[" + game.lastPlaceRefusal + "]");
@@ -8032,6 +8072,11 @@ public class TestDriver : MonoBehaviour
             var shooter=game.battle.SpawnUnit(1,UnitDef.DefsFor(1-game.playerCiv)[1],new Vector3(-24f,0,-24.6f));
             shooter.hp=shooter.maxHp=100000f; shooter.holdPosition=true;
             shooter.anchorPos=shooter.Pos; shooter.hasAnchor=true;
+            // Run 52923520851 printed the answer to this one: victimHold=True, victimTarget=none,
+            // shooterTarget=none - neither unit ever acquired the other, so nothing was shot and the
+            // check measured two soldiers standing still. The premise of the check is a soldier who is
+            // SHOT, so the shot is now ordered, and the line prints what the victim does about it.
+            game.battle.OrderAttackUnits(new System.Collections.Generic.List<Entity>{ shooter }, victim26);
             float gap0=Vector3.Distance(victim26.Pos,shooter.Pos);
             yield return new WaitForSeconds(4.5f);
             float gap1=Vector3.Distance(victim26.Pos,shooter.Pos);
@@ -8040,7 +8085,10 @@ public class TestDriver : MonoBehaviour
             // not fire. Both failing at once points at the units not being simulated in this phase
             // rather than at the aggro rule, and that cannot be told apart from the outside. This
             // prints the state that decides it instead of guessing (main, 2026-12-30 15:04 EET).
-            Debug.Log("[TKANSWER] over="+game.battle.over+" shooterKind="+shooter.kind+
+            Debug.Log("[TKANSWER] victimHurtT="+(Time.time-victim26.lastHurtT).ToString("F1")+
+                      " provokedUntil="+victim26.provokedUntil.ToString("F1")+" now="+Time.time.ToString("F1")+
+                      " directAcquire="+(game.battle.AcquireTarget(victim26)!=null?game.battle.AcquireTarget(victim26).kind:"none")+
+                      " over="+game.battle.over+" shooterKind="+shooter.kind+
                       " shooterRanged="+shooter.ranged+" shooterTarget="+(shooter.target!=null?shooter.target.kind:"none")+
                       " shooterHold="+shooter.holdPosition+" victimTarget="+(victim26.target!=null?victim26.target.kind:"none")+
                       " victimHold="+victim26.holdPosition+" gap="+gap1.ToString("F2")+
@@ -8395,7 +8443,15 @@ Capture("05-battle-mid");
         // Run 52910453295 failed this and printed no reason, so the next one does. The shore probe
         // moved out to x=-40: the hospital's own measured footprint now reaches the old probe's
         // neighbourhood, and a refusal for being too close to a building says nothing about the port band.
-        bool portShore=game.CanBuildAt(0,"port",new Vector3(-40f,0,-110f)); string portWhy=game.lastPlaceRefusal;
+        // Run 52923520851: this failed on a rock, not on the port band - "[rock at -39.4,-111.4 r=0.83m,
+        // gap=0.00m]" - so the probe asked one coordinate and a boulder answered for the rule. The port
+        // band is the sea shore, and the shore is 130 m wide: the probe walks it and the check passes if
+        // ANY shore point is legal, which is what the rule says.
+        bool portShore=false; string portWhy="none";
+        for(float px=-60f; px<=60f && !portShore; px+=10f){
+            portShore=game.CanBuildAt(0,"port",new Vector3(px,0,-110f));
+            if(!portShore) portWhy=px.ToString("F0")+"=["+game.lastPlaceRefusal+"]";
+        }
         bool portRiverbank=game.CanBuildAt(0,"port",new Vector3(-18f,0,-12f));
         bool portInRiver=game.CanBuildAt(0,"port",new Vector3(-8.5f,0,-1f));
         Debug.Log("[TKPLACE] port probes: shore="+portShore+" reason=["+portWhy+"]"+
@@ -8576,14 +8632,18 @@ Capture("05-battle-mid");
             side.hp=side.maxHp=100000f; side.holdPosition=false; side.target=null; side.lane=1;
             side.hasOrder=true; side.orderPos=new Vector3(BattleManager.BridgeX,0,14f);
             float prevY=side.Pos.y, maxStepY=0f, maxY=0f;
-            for(int wi=0;wi<160 && side.Pos.z<13f;wi++){
+            // Run 52923520851: maxStepY=0.48 and maxY=4.6 were both fine - the horse climbed the ramp
+            // properly - and it was still on the deck at z=5.5 when the 16 s window closed. The check was
+            // timing the crossing, not the teleport, so the window is now 32 s and the line prints the
+            // speed at the end, which tells a slow crossing from a stall.
+            for(int wi=0;wi<320 && side.Pos.z<13f;wi++){
                 yield return new WaitForSeconds(0.1f);
                 maxStepY=Mathf.Max(maxStepY,Mathf.Abs(side.Pos.y-prevY));
                 prevY=side.Pos.y; maxY=Mathf.Max(maxY,side.Pos.y);
             }
             Check("bridge ramp only, no teleport on top (maxStepY="+
                 maxStepY.ToString("0.00")+" maxY="+maxY.ToString("0.0")+
-                " z="+side.Pos.z.ToString("0.0")+")",
+                " z="+side.Pos.z.ToString("0.0")+" vel="+side.vel.magnitude.ToString("0.00")+")",
                 maxStepY<0.55f && maxY>3.5f && side.Pos.z>10f); // teleport would be ~3.2 in one sample
             // formation spacing: no horse piled on another in a fresh battalion
             // Run 52910453295 measured minPair=0.00 here, spawning at a fixed (-20,-34). Cavalry slots

@@ -175,6 +175,10 @@ public class Entity : MonoBehaviour
     // v3.9.8: the channel is a real dug channel now, so the entity owns its water segments and the
     // cliff gap it cut, and both are undone when the station falls.
     public System.Collections.Generic.List<GameObject> channelWaterSegs; public float channelX; public int channelSide;
+    // the builder's own path to the corner he builds from (main, 2026-12-31 10:32 EET), and the timer
+    // that says a unit's ordered move has been stopped by a building long enough to answer it
+    public System.Collections.Generic.List<Vector3> buildPath; public int buildPathIx; public Vector3 buildPathTarget; public float buildStuckT;
+    public float blockedT;
     public GameObject selRing; public GameObject teamRing;
     public TextMesh infoLabel; public GameObject infoBg;
     public GameObject shieldBubble; public float shieldFlashT; public float shieldCooldownT; // gfx4b hit-flash + 188440 re-trigger cooldown
@@ -1631,6 +1635,29 @@ public class BattleManager : MonoBehaviour
         }
         return false;
     }
+    // A builder walks the same grid the soldiers do. He used to steer straight at the corner, and with
+    // the reserved land now the real model bodies a neighbour stopped him 49 m short and the site waited
+    // for ever (run 52923520851: dist 54.76 -> 48.89 in 30 s, then frozen at 48.91 for the rest of the
+    // minute, constructT 45.00, hammering=False). A straight line cannot go round a building; a path can.
+    // The path is dropped and asked for again when the target moves, when it runs out, and when he has
+    // made no progress for a second - so a new building on his route is answered by a new route.
+    void BuilderWalk(Entity e,Vector3 spot,float dt)
+    {
+        if(e.buildPath==null || e.buildPathIx>=e.buildPath.Count ||
+           Vector3.Distance(e.buildPathTarget,spot)>1.0f){
+            e.buildPath=FindPath(e.Pos,spot,e.team);
+            e.buildPathIx=0; e.buildPathTarget=spot; e.buildStuckT=0f;
+        }
+        if(e.buildPath==null || e.buildPath.Count==0){ MoveToward(e,spot,dt); return; } // no route: the old behaviour, never a frozen builder
+        Vector3 wp=e.buildPath[Mathf.Min(e.buildPathIx,e.buildPath.Count-1)];
+        if(Vector3.Distance(e.Pos,wp)<1.2f && e.buildPathIx<e.buildPath.Count-1) e.buildPathIx++;
+        float before=Vector3.Distance(e.Pos,spot);
+        MoveToward(e,wp,dt);
+        if(before-Vector3.Distance(e.Pos,spot)<0.02f){
+            e.buildStuckT+=dt;
+            if(e.buildStuckT>1.0f){ e.buildPath=null; e.buildStuckT=0f; }   // ask the grid again
+        } else e.buildStuckT=0f;
+    }
     void BuilderTick(Entity e,float dt)
     {
         if(e.dead){
@@ -1665,7 +1692,7 @@ public class BattleManager : MonoBehaviour
                 e.builderWaitT+=dt;
                 if(e.builderWaitT>6f&&SurfaceDistance(e.Pos,site)<=2.0f) atSpot=true;
             } else e.builderWaitT=0f;
-            if(!atSpot){ e.hunterState=0; MoveToward(e,spot,dt); }
+            if(!atSpot){ e.hunterState=0; BuilderWalk(e,spot,dt); }
             else {
                 e.hunterState=1; e.vel=Vector3.zero; FaceToward(e,site.Pos,dt); e.SetAnim(4); // the build loop, not Attack
                 // 2026-12-30 (main, 19:25 EET): the sound rides the swing, not a free-running timer.
@@ -4682,7 +4709,35 @@ public class BattleManager : MonoBehaviour
                     pendingHits.Add(new PendingHit{t=e.rate*0.45f, from=e, target=t, dmg=AttackDamage(e,t), ranged=e.ranged});
                 }
             } else {
+                Vector3 wasAt=e.Pos;
                 MoveToward(e,dest,dt);
+                // Kesho via main, 2026-12-31 10:32 EET: "the wall should enclose the city and close it,
+                // so that no enemy gets in unless it breaks the wall or the gate." The grid already
+                // stops him; what was missing is that his ordered target stayed the king behind the
+                // wall, so he stood at the stone for the rest of the match. A unit whose ordered move
+                // has been blocked for 0.6 s, with an enemy building inside its own reach, attacks that
+                // building instead. The wall table decides the damage (AttackDamage -> WallDamage-
+                // Multiplier), so a soldier chips stone and a catapult breaks it. No balance number
+                // changes here: the wall's hit points and every multiplier stay as they are.
+                if(!t.isUnit && Vector3.Distance(wasAt,e.Pos)<0.02f){
+                    e.blockedT+=dt;
+                    if(e.blockedT>0.6f){
+                        Entity blocker=null; float reach=e.range+0.6f;
+                        foreach(var o in entities){
+                            if(o==null||o==t||o==e||o.team==e.team||o.isUnit||!o.Alive) continue;
+                            if(o.kind=="centralcastle") continue;              // neutral objective, order only
+                            if(o.kind=="king" && KingShielded(o)) continue;
+                            float od=SurfaceDistance(e.Pos,o);
+                            if(od<reach){ reach=od; blocker=o; }
+                        }
+                        if(blocker!=null){
+                            e.target=blocker; e.attackObjective=blocker;
+                            var bbat=BattalionOf(e);
+                            if(bbat!=null && bbat.attackTarget==t){ bbat.attackTarget=blocker; bbat.path=null; }
+                        }
+                        e.blockedT=0f;
+                    }
+                } else e.blockedT=0f;
             }
         }
         foreach(var e in entities) if(e.isUnit&&e.Alive) AnimateFluid(e,dt);
