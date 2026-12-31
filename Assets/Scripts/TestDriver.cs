@@ -6508,7 +6508,7 @@ public class TestDriver : MonoBehaviour
                             // LOD1/LOD2 are instantiated as children of the model, so the count is
                             // the LOD0 mesh only: a LodChild marks the copies, and summing them
                             // would read 37,883 and fail a correct file.
-                            if(cmf.GetComponent<LodChild>()!=null) continue;
+                            if(cmf.GetComponent<Models.LodChild>()!=null) continue;
                             ctris+=cmf.sharedMesh.triangles.Length/3;
                         }
                         var cparts=new List<string>(); int cknown=0;

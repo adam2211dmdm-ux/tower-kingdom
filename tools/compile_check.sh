@@ -40,7 +40,13 @@ PYSUB
 [ -f "$WORK/tkcheck.csproj" ] || { echo "compile check: $WORK/tkcheck.csproj is missing"; exit 2; }
 OUT=$(cd "$WORK" && DOTNET_CLI_TELEMETRY_OPTOUT=1 "$DOTNET" build -v q --nologo 2>&1)
 # the families that mean the code itself is wrong, not the reference set
+# CS0246 is "type or namespace not found". A missing Unity type is filtered by the reference set,
+# but a missing type of OUR OWN is exactly the error that lost the build on 2026-12-31 01:32 EET
+# (Models.LodChild written as LodChild in TestDriver). It is reported, and only a name that is not
+# a Unity type fails the check, so a stripped assembly cannot make this cry wolf.
 HITS=$(echo "$OUT" | grep -E 'error (CS0103|CS0106|CS0116|CS0128|CS0136|CS0161|CS0165|CS0201|CS1002|CS1003|CS1022|CS1513|CS1519|CS1520|CS1525|CS1529|CS1597|CS8803)' | sort -u)
+MISSING=$(echo "$OUT" | grep -E "error CS0246" | sort -u | grep -vE "UnityEngine|UnityEditor|TMPro|System\.|NUnit" || true)
+if [ -n "$MISSING" ]; then HITS=$(printf '%s\n%s' "$HITS" "$MISSING"); fi
 if [ -n "$HITS" ]; then
     echo "$HITS"
     echo
