@@ -2957,6 +2957,18 @@ public class GameBootstrap : MonoBehaviour
             }
         }
         e.model=model;
+        // The cells this building takes come from its own body, not from the table (Kesho via main,
+        // 2026-12-31 07:14 EET). Measured here, at spawn, before any driven part rises and before the
+        // LOD copies are in the tree - which is exactly the static body. The castle keeps its 34x30:
+        // that rect is a design rule, not a measurement.
+        if(model!=null && kind!="king" && kind!="centralcastle" && !isGate){
+            Vector2 body=BodyHalfExtents(model);
+            if(body.x>0.05f&&body.y>0.05f){
+                e.footprintHalfX=body.x; e.footprintHalfZ=body.y;
+                e.radius=Mathf.Max(body.x,body.y);
+                RememberBody(kind,e.civ,body);
+            }
+        }
         // The idle driver was only ever reached through BuildingArt.Build, and DressTick calls
         // that for six kinds - elixirmine, elixirstore, waterworks, fishery, forge, sawmill - and
         // returns for every other kind before it gets there. So the archery range carried nine
@@ -7737,6 +7749,65 @@ public class GameBootstrap : MonoBehaviour
     // models, so this is >= size/2 and the rect truly contains the
     // model). This rect is the unit-collision / path-grid / attack-
     // surface shape for every building; king keeps 17x15 (34x30 rect).
+    // ---- the reservation is the building's own body (Kesho via main, 2026-12-31 07:14 EET) ------
+    // "خلي الأرض تشوف الخلية اللي المبنى مبني عليها. مجرد ما المبنى بيتحط، الخلية بتبقى واخدة مساحتها
+    //  ومكانها... المساحة المحجوزة تتحسب من حجم المبنى الحقيقي وقت البناء، مش من رقم ثابت في الكود."
+    // The static table below stays for the preview and the legality test; the cells a building takes
+    // are its own body, measured from its renderers. LOD copies are duplicates of the same body and
+    // particle systems are smoke, so both are left out - the number is the static body (Kesho: the
+    // reservation must not grow to whatever a flag or a smoke column can reach).
+    static readonly System.Collections.Generic.Dictionary<string,Vector2> bodyCache =
+        new System.Collections.Generic.Dictionary<string,Vector2>();
+    static readonly System.Collections.Generic.HashSet<string> bodyLogged =
+        new System.Collections.Generic.HashSet<string>();
+    public static Vector2 BodyHalfExtents(GameObject m){
+        if(m==null) return Vector2.zero;
+        Bounds b=new Bounds(); bool first=true;
+        try {
+            foreach(var r in m.GetComponentsInChildren<Renderer>(true)){
+                if(r==null||r is ParticleSystemRenderer) continue;
+                bool copy=false;
+                for(var pt=r.transform; pt!=null&&pt!=m.transform; pt=pt.parent)
+                    if(pt.GetComponent<Models.LodChild>()!=null){ copy=true; break; }
+                if(copy) continue;
+                if(first){ b=r.bounds; first=false; } else b.Encapsulate(r.bounds);
+            }
+        } catch(System.Exception ex){ Debug.Log("[TKBODY] body read failed "+ex.GetType().Name); }
+        if(first) return Vector2.zero;
+        return new Vector2(b.size.x*0.5f,b.size.z*0.5f);
+    }
+    // What the placement gate judges the candidate by: the ghost's own body, measured once and kept
+    // (main, 2026-12-31 07:14 EET: measure the ghost once when it is born, not every frame). With no
+    // ghost yet - the AI places without one - the model is spawned once off the map, measured and
+    // destroyed, so both sides judge by the same number. The static rect is the fallback and says so.
+    public Vector2 PlacedHalfExtents(string kind,int civ){
+        string key=kind+"|"+civ;
+        Vector2 v;
+        if(bodyCache.TryGetValue(key,out v)&&v.x>0.05f&&v.y>0.05f) return v;
+        Vector2 table=BuildingHalfExtents(kind,civ);
+        if(kind=="king"||kind=="centralcastle"){ bodyCache[key]=table; return table; }
+        Vector2 measured=Vector2.zero;
+        try {
+            var probe=Models.Spawn(Models.Building(kind,civ),world,new Vector3(0f,0f,-4000f),0f,BuildingScale(kind,civ));
+            if(probe!=null){ measured=BodyHalfExtents(probe); UnityEngine.Object.Destroy(probe); }
+        } catch(System.Exception ex){ Debug.Log("[TKBODY] probe "+kind+" failed "+ex.GetType().Name); }
+        if(measured.x>0.05f&&measured.y>0.05f){
+            bodyCache[key]=measured;
+            if(bodyLogged.Add(key))
+                Debug.Log("[TKBODY] "+kind+" civ="+civ+" body="+(measured.x*2f).ToString("F2")+"x"+(measured.y*2f).ToString("F2")+
+                          " staticRect="+(table.x*2f).ToString("F2")+"x"+(table.y*2f).ToString("F2"));
+            return measured;
+        }
+        bodyCache[key]=table;
+        if(bodyLogged.Add(key))
+            Debug.Log("[TKBODY] "+kind+" civ="+civ+" could not be measured - the static rect "+
+                      (table.x*2f).ToString("F2")+"x"+(table.y*2f).ToString("F2")+" is used");
+        return table;
+    }
+    public static void RememberBody(string kind,int civ,Vector2 half){
+        if(half.x>0.05f&&half.y>0.05f) bodyCache[kind+"|"+civ]=half;
+    }
+
     public static Vector2 BuildingHalfExtents(string kind,int civ){
         if(civ==1){
             if(kind=="king") return new Vector2(17f,15f);
@@ -7771,7 +7842,10 @@ public class GameBootstrap : MonoBehaviour
             // short per side in x and 3.38 m per side in z and a neighbour placed legally beside it
             // overlapped it. The rect is the model now (main 2026-12-31 02:22 EET, Kesho's call:
             // the 1.3% of the base it costs is cheap for a visible defect).
-            case "hospital": return new Vector2(6.300f,9.045f);
+            // Kesho via main, 2026-12-31 07:14 EET: the model is not to be redesigned and the rect is
+            // not to grow - the LAND takes the building's real body at build time, so the rect goes
+            // back to the 10.764 x 11.344 it was before last night's enlargement.
+            case "hospital": return new Vector2(5.382f,5.672f);
             // sawmill v10 at its 7.50 target: the model is 13.77 x 11.29 authored, so at the
             // 0.942 scale it stands 12.97 x 10.63 and the old 10.01 x 11.81 rect left 2.96 m of
             // its own width outside. The chute reaches x 5.05 and the water-wheel frame 6.55 -
@@ -7780,7 +7854,8 @@ public class GameBootstrap : MonoBehaviour
             case "sawmill": return new Vector2(6.490f,5.910f);
             // forge: same fault, smaller - the model stands 10.35 x 13.42 on the field against a
             // 9.266 x 8.086 rect (main 2026-12-31 02:22 EET).
-            case "forge": return new Vector2(5.175f,6.710f);
+            // same revert as the hospital: 9.266 x 8.086, its rect before last night
+            case "forge": return new Vector2(4.633f,4.043f);
             case "cookhouse": return new Vector2(4.600f,3.975f); // cookhouse v4: 9.20 x 7.95
             case "hunterhut": return new Vector2(5.126f,2.958f);
             case "port": return new Vector2(4.256f,5.314f);
@@ -7965,6 +8040,9 @@ public class GameBootstrap : MonoBehaviour
         // colours through the same TintGhost path the drag uses, and it only ever touches a
         // preview object (main, 2026-12-30 22:19 EET)
         if(ghost!=null){
+            // measured once, here, and kept - the ghost is the real model at the real scale
+            var gb=BodyHalfExtents(ghost);
+            if(gb.x>0.05f&&gb.y>0.05f) RememberBody(placingKind,playerCiv,gb);
             bool ghostValid=CanBuildAt(0,placingKind,new Vector3(0,0,-14f));
             TintGhost(ghost,ghostValid?new Color(0.6f,1f,0.6f,0.7f):new Color(1f,0.45f,0.45f,0.7f));
         }
@@ -8020,7 +8098,10 @@ public class GameBootstrap : MonoBehaviour
         float sign=team==0?-1f:1f;
         int civ=team==0?playerCiv:1-playerCiv;
         float r=PlaceRadius(kind,civ); // the radius the entity will actually carry
-        Vector2 half=BuildingHalfExtents(kind,civ);
+        // the candidate is judged by its real body, not by the table: with the table the light
+        // barracks (7.17 m rect, 30.66 m body) could be set down with its body 23 m inside its
+        // neighbour (main, 2026-12-31 07:14 EET, decision (ب))
+        Vector2 half=PlacedHalfExtents(kind,civ);
         float rotNorm=((rotY%180f)+180f)%180f;
         if(kind=="wall"&&rotNorm>45f&&rotNorm<135f) half=new Vector2(half.y,half.x); // Z-drag piece stands rotated
         // Adam: the buildable area is a mask, not a radius. Nine samples

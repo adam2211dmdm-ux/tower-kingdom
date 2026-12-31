@@ -980,6 +980,18 @@ public class BattleManager : MonoBehaviour
         }
         e.fluid=null; e.animState=-1; WrapFluid(e); CacheRig(e);
         e.uanim=UnitAnimator.Attach(e); // the old model is gone: rebuild or drop the driver
+        // A building that swaps its model carries a new body, so its reservation is re-measured
+        // (main, 2026-12-31 07:14 EET: recompute on any SwapModel). Units are not buildings and
+        // keep the radius their stats gave them.
+        if(e.model!=null && !e.isUnit && e.kind!="king" && e.kind!="centralcastle" && !e.isGate){
+            Vector2 body=GameBootstrap.BodyHalfExtents(e.model);
+            if(body.x>0.05f&&body.y>0.05f){
+                e.footprintHalfX=body.x; e.footprintHalfZ=body.y;
+                e.radius=Mathf.Max(body.x,body.y);
+                InvalidatePaths();
+                Debug.Log("[TKBODY] swap re-measured "+e.kind+" body="+(body.x*2f).ToString("F2")+"x"+(body.y*2f).ToString("F2"));
+            }
+        }
     }
     // ONE team-ring builder for every unit spawner (Instinct 186372: the medic fix copied
     // SpawnUnit's block into SpawnMedic, and SpawnShip had no ring at all - three hand-rolled
