@@ -7762,6 +7762,11 @@ Capture("05-battle-mid");
                 Debug.Log("[TKIDLE] " + idleKind + " not on the base and could not be placed - skipped");
                 continue;
             }
+            // Isolated step (main, 2026-12-31 04:41 EET): this block threw a
+            // NullReferenceException in run 52879778325 and took every check after it with it -
+            // the whole unit sheet was lost. A step that throws now records FAILED and the next
+            // building (and the rest of the proof) still runs.
+            try {
             ib.constructT = 0f; ib.hp = ib.maxHp;
             yield return new WaitForSeconds(0.6f);
             var idleComp = ib.model != null ? ib.model.GetComponentInChildren<BuildingIdle>(true) : null;
@@ -7868,6 +7873,11 @@ Capture("05-battle-mid");
                 + " renderers=" + idleRend + " materialSlots=" + idleMats);
             Check("building idle " + idleKind + " moves (moved=" + imoved + " of "
                 + animParts.Count + ")", imoved > 0);
+            } catch (System.Exception ex) {
+                Debug.Log("[TKIDLE] FAILED " + idleKind + " idle check threw " + ex.GetType().Name
+                    + ": " + ex.Message + " - recorded and the proof continues");
+                Check("building idle " + idleKind + " measured without throwing", false);
+            }
         }
         // ===== octopus (Kesho, 2026-12-29): idle, walking, attacking, and the ink when it is hit,
         // all at the gameplay camera. He asked whether the iron legs walk or slide, and whether the
