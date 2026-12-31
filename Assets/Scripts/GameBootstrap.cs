@@ -6384,11 +6384,21 @@ public class GameBootstrap : MonoBehaviour
             if(rt==null) continue;
             float z=rt.localEulerAngles.z; if(z>180f) z-=360f;
             float w=rt.rect.width, h=rt.rect.height;
-            if(Mathf.Abs(z)<=5f && w<=600f && h<=600f) continue;
+            bool overflow=false;
+            var pr=rt.parent as RectTransform;
+            if(pr!=null && pr.rect.width>1f && pr.rect.height>1f){
+                Vector3[] cn=new Vector3[4]; rt.GetWorldCorners(cn);
+                Vector3[] pn=new Vector3[4]; pr.GetWorldCorners(pn);
+                float ox=Mathf.Max(0f, Mathf.Max(pn[0].x-cn[0].x, cn[2].x-pn[2].x));
+                float oy=Mathf.Max(0f, Mathf.Max(pn[0].y-cn[0].y, cn[2].y-pn[2].y));
+                overflow=ox>4f||oy>4f;
+            }
+            if(Mathf.Abs(z)<=5f && w<=600f && h<=600f && !overflow) continue;
             var img=rt.GetComponent<UnityEngine.UI.Image>();
             Debug.Log("[TKHUD] "+rt.name+" active="+rt.gameObject.activeInHierarchy+
                       " rotZ="+z.ToString("F1")+" size="+w.ToString("F0")+"x"+h.ToString("F0")+
                       " pos="+rt.anchoredPosition.ToString("F0")+
+                      " overflow="+overflow+
                       " img="+(img!=null?("colour="+img.color.ToString()+" sprite="+(img.sprite!=null?img.sprite.name:"NULL")+" raycast="+img.raycastTarget):"none"));
             if(++n>=25){ Debug.Log("[TKHUD] (stopped at 25)"); break; }
         }

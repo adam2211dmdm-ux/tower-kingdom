@@ -1465,10 +1465,59 @@ public class BattleManager : MonoBehaviour
         }
     }
     // tiered resource nodes: home (safe) -> mid -> centre mega-pile (contested)
-    public class ResNode{ public Vector3 pos; public int amount; public string type; public GameObject visual; public float baseScale; }
+    // ---- resource regeneration (Kesho via main, 2026-12-31 15:44 EET: "تمام" on the gradual refill) ----
+    // Wood and iron piles come back. An emptied pile waits NodeEmptyWait, then refills linearly to its
+    // own full amount over NodeRefillSeconds. Deer are NOT part of this and are untouched: a caught deer
+    // is replaced on the spot by the hunter code, which is already infinite.
+    // Both numbers are constants so the balance pass can tune them without touching a method, and
+    // [TKNODE] prints them once per match so the record carries the numbers that were actually live.
+    public const float NodeEmptyWait=30f;      // an emptied pile stays empty this long
+    public const float NodeRefillSeconds=240f; // then 0 -> full over this long, linear
+    public class ResNode{ public Vector3 pos; public int amount; public int maxAmount; public string type;
+                          public GameObject visual; public float baseScale; public float emptyT; }
     public List<ResNode> nodes=new List<ResNode>();
     public void AddNode(string type,Vector3 pos,int amount,GameObject visual,float scale)
-    { nodes.Add(new ResNode{type=type,pos=pos,amount=amount,visual=visual,baseScale=scale}); }
+    { nodes.Add(new ResNode{type=type,pos=pos,amount=amount,maxAmount=amount,visual=visual,baseScale=scale}); }
+    // One place decides whether a pile is empty, waiting or refilling, and it drives the visual from
+    // the same number the harvest does - so a pile cannot be full in the data and invisible on screen,
+    // or visible and empty. A pile with any amount above zero is harvestable again at once, which is
+    // what BestNode already tests (it skips only at exactly zero).
+    void UpdateNodes(float dt)
+    {
+        for(int i=0;i<nodes.Count;i++){
+            var n=nodes[i];
+            if(n==null) continue;
+            if(n.amount>=n.maxAmount){ n.emptyT=0f; continue; }
+            if(n.amount<=0){
+                n.emptyT+=dt;
+                if(n.emptyT<NodeEmptyWait) continue;
+                n.amount=1;                       // the first unit of the refill: back on the map
+                if(n.visual!=null) n.visual.SetActive(true);
+            } else {
+                // linear refill, and never past the pile's own full amount
+                float perSec=n.maxAmount/NodeRefillSeconds;
+                int before=n.amount;
+                n.amount=Mathf.Min(n.maxAmount, n.amount+Mathf.Max(1,Mathf.RoundToInt(perSec*dt)));
+                if(n.amount!=before && n.visual!=null){
+                    float f=Mathf.Clamp01(n.amount/600f);
+                    n.visual.transform.localScale=Vector3.one*n.baseScale*(0.35f+0.65f*f);
+                }
+                if(n.amount>=n.maxAmount) n.emptyT=0f;
+            }
+        }
+    }
+    public string NodeState()
+    {
+        int empty=0, refilling=0, full=0;
+        for(int i=0;i<nodes.Count;i++){
+            var n=nodes[i]; if(n==null) continue;
+            if(n.amount<=0) empty++;
+            else if(n.amount<n.maxAmount) refilling++;
+            else full++;
+        }
+        return "emptyWait="+NodeEmptyWait.ToString("F0")+"s refill="+NodeRefillSeconds.ToString("F0")+"s"+
+               " nodes="+nodes.Count+" empty="+empty+" refilling="+refilling+" full="+full;
+    }
     ResNode BestNode(string type,int team)
     {
         // nearest non-depleted node to own base first; centre last
@@ -1701,6 +1750,44 @@ public class BattleManager : MonoBehaviour
     // Is this point's cell blocked for this team in the movement grid? A frozen builder is almost
     // always one of three things - he is dead, his route is empty, or the cell he stands in is blocked
     // so no route can start there - and this names which, from inside the class that owns the grid.
+    // One line per building kind actually standing: the model bound, the LOD the group is drawing at
+    // gameplay distance, the spawn scale, the measured body against the reserved rect, and where the
+    // base sits relative to the ground. Scale errors, a LOD that is not the one it should be, and a
+    // model floating or buried are the three ways a building reads wrong without being the wrong
+    // model, and all three are numbers (main, 2026-12-31 15:44 EET: sweep everything once).
+    public void AuditModels()
+    {
+        var seen=new System.Collections.Generic.HashSet<string>();
+        foreach(var e in entities){
+            if(e==null||e.model==null||e.isUnit) continue;   // units are covered by the body dump
+            string key=e.kind+"|"+e.team;
+            if(!seen.Add(key)) continue;
+            Bounds b=new Bounds(e.Pos,Vector3.one); bool first=true;
+            foreach(var r in e.model.GetComponentsInChildren<Renderer>(true)){
+                if(r==null||r is ParticleSystemRenderer) continue;
+                bool copy=false;
+                for(var pt=r.transform;pt!=null&&pt!=e.model.transform;pt=pt.parent)
+                    if(pt.GetComponent<Models.LodChild>()!=null){ copy=true; break; }
+                if(copy) continue;
+                if(first){ b=r.bounds; first=false; } else b.Encapsulate(r.bounds);
+            }
+            var lg=e.model.GetComponent<LODGroup>();
+            string lod="none";
+            if(lg!=null){
+                var ls=lg.GetLODs(); int draw=-1;
+                for(int i=0;i<ls.Length;i++)
+                    if(ls[i].renderers!=null&&ls[i].renderers.Length>0&&ls[i].renderers[0]!=null&&ls[i].renderers[0].enabled){ draw=i; break; }
+                lod="LOD"+draw+"/"+ls.Length;
+            }
+            Vector2 rect=BuildingHalfExtents(e);
+            Debug.Log("[TKMODELAUDIT] "+e.kind+" team="+e.team+" model="+e.model.name+
+                      " lod="+lod+" scale="+e.model.transform.localScale.x.ToString("F2")+
+                      " body="+b.size.x.ToString("F2")+"x"+b.size.y.ToString("F2")+"x"+b.size.z.ToString("F2")+
+                      " rect="+(rect.x*2f).ToString("F2")+"x"+(rect.y*2f).ToString("F2")+
+                      " baseY="+(b.min.y-e.Pos.y).ToString("F2")+
+                      ((b.min.y-e.Pos.y)>0.3f?" FLOATING":((b.min.y-e.Pos.y)<-0.3f?" BURIED":"")));
+        }
+    }
     // ---- texture audit (Kesho via main, 2026-12-31 15:32 EET: "راجع علي التكستشرات كلها") ----
     // The light wall rendered as six flat colours for who knows how long and nobody caught it until
     // Kesho circled stripes in a screenshot. This walks every model the match has spawned, counts the
@@ -3594,6 +3681,7 @@ public class BattleManager : MonoBehaviour
         UpdateHunters(dt);
         UpdateConstruction(dt);
         UpdateSealedNotice(dt);   // "your wall is closed - build a gate" (Kesho via main, 2026-12-31 07:19 EET)
+        UpdateNodes(dt);          // wood and iron refill (Kesho via main, 2026-12-31 15:44 EET)
         UpdateWorkers(dt);
         UpdateMedics(dt);   // stretcher rescue + bleeding + hospital healing
         UpdateWater(dt);    // channel digging + tank filling

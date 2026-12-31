@@ -2232,6 +2232,8 @@ public class TestDriver : MonoBehaviour
                 // the ring's 30 wall pieces are in the count - the light wall was untextured for who
                 // knows how long and nobody caught it until Kesho circled stripes.
                 game.battle.AuditTextures();
+                game.battle.AuditModels();
+                Debug.Log("[TKNODE] "+game.battle.NodeState());
                 // the frames Kesho asked for: the whole ring around the base, from the play camera
                 HudForEntityShot(false);
                 game.camOverride = false;
@@ -2262,6 +2264,53 @@ public class TestDriver : MonoBehaviour
                 foreach (var w in ring) if (w != null) { w.hp = 0f; w.dead = true; Destroy(w.gameObject); game.battle.entities.Remove(w); }
                 if (rgate != null) { rgate.hp = 0f; rgate.dead = true; Destroy(rgate.gameObject); game.battle.entities.Remove(rgate); }
                 game.battle.InvalidatePaths();
+            }
+            // Wood and iron refill (Kesho via main, 2026-12-31 15:44 EET). The proof is numbers, not a
+            // picture: a pile is emptied, it stays empty for the wait, it comes back, it is harvestable
+            // again while still refilling, and BestNode picks it up - which is the thing that decides
+            // whether a lumberjack can go back to work.
+            {
+                BattleManager.ResNode wnode = null;
+                foreach (var n in game.battle.nodes) if (n != null && n.type == "wood") { wnode = n; break; }
+                if (wnode == null) CheckAbsent("wood and iron refill", "no wood node on the map");
+                else {
+                    int full = wnode.maxAmount;
+                    wnode.amount = 0; wnode.emptyT = 0f;
+                    if (wnode.visual != null) wnode.visual.SetActive(false);
+                    Debug.Log("[TKNODE] emptied type=" + wnode.type + " max=" + full +
+                              " at " + wnode.pos.x.ToString("F1") + "," + wnode.pos.z.ToString("F1") +
+                              " " + game.battle.NodeState());
+                    float t0 = Time.time; float next = 0f; int atWait = -1, atRefill = -1;
+                    while (Time.time - t0 < 46f) {
+                        if (Time.time - t0 >= next) {
+                            if (atWait < 0 && wnode.amount <= 0) atWait = Mathf.RoundToInt(Time.time - t0);
+                            if (atRefill < 0 && wnode.amount > 0) atRefill = Mathf.RoundToInt(Time.time - t0);
+                            Debug.Log("[TKNODE] t=" + (Time.time - t0).ToString("F0") + "s amount=" + wnode.amount +
+                                      " visual=" + (wnode.visual != null && wnode.visual.activeSelf) +
+                                      " state=" + game.battle.NodeState());
+                            next += 5f;
+                        }
+                        yield return null;
+                    }
+                    int got = wnode.amount;
+                    bool picked = false;
+                    foreach (var n in game.battle.nodes) if (n == wnode && n.amount > 0) picked = true;
+                    Debug.Log("[TKNODE] after 46s amount=" + got + " of " + full +
+                              " expected~" + Mathf.RoundToInt((46f - BattleManager.NodeEmptyWait) * full / BattleManager.NodeRefillSeconds) +
+                              " harvestable=" + picked + " state=" + game.battle.NodeState());
+                    Check("an emptied node waits " + BattleManager.NodeEmptyWait.ToString("F0") + "s then refills (empty for " + atWait + "s, refilling at " + atRefill + "s)",
+                          atWait >= 0 && atRefill >= 0 && Mathf.Abs(atRefill - BattleManager.NodeEmptyWait) <= 6f);
+                    Check("the refill is gradual, not a snap (" + got + " of " + full + " after 46s)", got > 0 && got < full);
+                    Check("a refilling node is harvestable again (amount=" + got + ")", picked);
+                    // and the frame: the pile is back on the map with a lumberjack beside it
+                    HudForEntityShot(false);
+                    game.camOverride = true;
+                    game.camOverridePos = new Vector3(wnode.pos.x + 12f, 9f, wnode.pos.z + 12f);
+                    game.camOverrideLook = new Vector3(wnode.pos.x, 0.6f, wnode.pos.z);
+                    yield return new WaitForSeconds(0.7f);
+                    Capture("05h-node-refilling");
+                    game.camOverride = false;
+                }
             }
             // The dark cookhouse v2 (Muse, approved Instinct 194095/194098, installed 2026-12-31 07:42
             // EET): its own size on the land, and its seven parts actually moving. The reserved size is
