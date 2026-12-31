@@ -2020,7 +2020,23 @@ public class BattleManager : MonoBehaviour
             // has been moved, and where he stands against where the site is.
             if(Time.time>e.buildSpotT){
                 e.buildSpotT=Time.time+1f;
-                Debug.Log("[TKBLDSPOT] "+e.kind+" distSpot="+Vector3.Distance(e.Pos,spot).ToString("F2")
+                // Main, 2026-01-01 01:45 EET: the footprint radius, the computed hammer point and the
+                // surface distance it produces go in every line, and so does whether the grid can even
+                // deliver him to it. He stops at 5.67 m surface distance on every lap while the spot
+                // is 1.0 m outside his wall and the grid only blocks half-extent plus 0.4 m, so one of
+                // those three numbers is not what the code believes. This prints all of them.
+                Vector2 fpH=BuildingHalfExtents(site);
+                string pathEnd="none";
+                if(e.buildPath!=null&&e.buildPath.Count>0){
+                    Vector3 last=e.buildPath[e.buildPath.Count-1];
+                    pathEnd=last.x.ToString("F1")+","+last.z.ToString("F1")+"@"+Vector3.Distance(last,spot).ToString("F1");
+                }
+                Debug.Log("[TKBLDSPOT] "+e.kind+" siteKind="+site.kind+" fp="+fpH.x.ToString("F2")+"x"+fpH.y.ToString("F2")
+                    +" spot="+spot.x.ToString("F1")+","+spot.z.ToString("F1")
+                    +" spotSurf="+SurfaceDistance(spot,site).ToString("F2")
+                    +" spotBlocked="+BlockedForTest(spot,e.team)
+                    +" pathEnd="+pathEnd
+                    +" distSpot="+Vector3.Distance(e.Pos,spot).ToString("F2")
                     +" surface="+SurfaceDistance(e.Pos,site).ToString("F2")
                     +" zOK="+(e.Pos.z<=site.Pos.z)
                     +" atSpot="+atSpot+" latched="+e.builderLatch
