@@ -4013,7 +4013,14 @@ public class TestDriver : MonoBehaviour
             if(emEnt==null) CheckAbsent("dark elixir mine v2 install","the building could not be placed");
             else {
                 if(emEnt.buildSite!=null){ emEnt.buildSite.Close(); emEnt.buildSite=null; }
-                emEnt.constructT=0f; emEnt.constructTotal=0f; emEnt.hp=emEnt.maxHp;
+                // constructTotal FIRST, and 60 for the mine: DressTick re-starts the mine's
+                // real 60 s build whenever constructTotal<=8.5 (Battle.cs:1851), and a restarted
+                // build puts a fresh BuildSite back, whose constructor hides the finished mesh
+                // (Battle.cs:7381). That is why [TKEM2] read modelActive=False with the driver
+                // enabled and 0 of 14 parts moving - the model was off, so BuildingIdle never
+                // updated. The model-measuring block already knew this (TestDriver.cs:6206); this
+                // block did not (run 52888593410, main 2026-12-31 05:48 EET).
+                emEnt.constructTotal=60f; emEnt.constructT=0f; emEnt.hp=emEnt.maxHp;
                 // Measured one frame after the building appears, the way the game's own spawn line
                 // measures it. Measuring 0.8 s later read 8.23 m for a 7.50 m sawmill in run
                 // 52879778325, because the LOD copies and the driven parts are in the tree by then.
@@ -4102,8 +4109,12 @@ public class TestDriver : MonoBehaviour
                 Check("dark elixir mine v2 base sits on the ground ("+ebase.ToString("0.00")+"m)", Mathf.Abs(ebase)<=0.25f);
                 Check("dark elixir mine v2 carries its "+emExpect+" Anim_ parts ("+eparts.Count+")",
                       eparts.Count==emExpect);
-                Check("dark elixir mine v2 drives all "+emExpect+" parts ("+(emIdle!=null?emIdle.PartCount:-1)+")",
-                      emIdle!=null&&emIdle.PartCount==emExpect);
+                // The driver claims the LOD1/LOD2 copies of every part too, so its total is
+                // larger than the LOD0 count by design (30 against 14). Comparing the two was a
+                // check measuring the wrong subject - it failed while the driver was complete
+                // (run 52888593410).
+                Check("dark elixir mine v2 drives all "+emExpect+" parts (driver="+(emIdle!=null?emIdle.PartCount:-1)+", LOD0="+eparts.Count+")",
+                      emIdle!=null&&emIdle.PartCount>=emExpect);
                 Check("dark elixir mine v2 every one of the "+emExpect+" parts MOVED ("+emMoved+" of "+eparts.Count+")",
                       emMoved==eparts.Count&&eparts.Count==emExpect);
                 Check("dark elixir mine v2 every material found its sheet (textured="+etex+" flat="+eflat+")", eflat==0);
@@ -4204,8 +4215,8 @@ public class TestDriver : MonoBehaviour
                       Mathf.Abs(sb.size.x-12.97f)<=0.6f&&Mathf.Abs(sb.size.z-10.63f)<=0.6f);
                 Check("dark sawmill v1 base sits on the ground ("+sbase.ToString("0.00")+"m)", Mathf.Abs(sbase)<=0.25f);
                 Check("dark sawmill v1 carries its 7 Anim_ parts ("+sparts.Count+")", sparts.Count==7);
-                Check("dark sawmill v1 drives all 7 parts ("+(smIdle!=null?smIdle.PartCount:-1)+")",
-                      smIdle!=null&&smIdle.PartCount==7);
+                Check("dark sawmill v1 drives all 7 parts (driver="+(smIdle!=null?smIdle.PartCount:-1)+", LOD0="+sparts.Count+")",
+                      smIdle!=null&&smIdle.PartCount>=7);
                 Check("dark sawmill v1 every one of the 7 parts MOVED ("+smMoved+" of "+sparts.Count+")",
                       smMoved==sparts.Count&&sparts.Count==7);
                 Check("dark sawmill v1 every material found its sheet (textured="+stex+" flat="+sflat+")", sflat==0);
@@ -4295,8 +4306,8 @@ public class TestDriver : MonoBehaviour
                       Mathf.Abs(hb2.size.x-8.36f)<=0.5f&&Mathf.Abs(hb2.size.z-4.87f)<=0.5f);
                 Check("dark hunter hut v1 base sits on the ground ("+hbase2.ToString("0.00")+"m)", Mathf.Abs(hbase2)<=0.25f);
                 Check("dark hunter hut v1 carries its 7 Anim_ parts ("+hparts2.Count+")", hparts2.Count==7);
-                Check("dark hunter hut v1 drives all 7 parts ("+(hhIdle!=null?hhIdle.PartCount:-1)+")",
-                      hhIdle!=null&&hhIdle.PartCount==7);
+                Check("dark hunter hut v1 drives all 7 parts (driver="+(hhIdle!=null?hhIdle.PartCount:-1)+", LOD0="+hparts2.Count+")",
+                      hhIdle!=null&&hhIdle.PartCount>=7);
                 Check("dark hunter hut v1 every one of the 7 parts MOVED ("+hMoved+" of "+hparts2.Count+")",
                       hMoved==hparts2.Count&&hparts2.Count==7);
                 Check("dark hunter hut v1 every material found its sheet (textured="+htex2+" flat="+hflat2+")", hflat2==0);
@@ -6233,11 +6244,27 @@ public class TestDriver : MonoBehaviour
                 // float above the building and are not part of the asset. Run 26 measured them
                 // as if they were, which is why the farm read 8.61 m against a claim of 7.52.
                 var mroot=me.model!=null?me.model:me.gameObject;
-                foreach(var r in mroot.GetComponentsInChildren<Renderer>(true)){
+                // This is where run 52888593410 died: NullReferenceException out of
+                // Component.get_gameObject, one line after the build-site log, and the throw ended
+                // the whole proof coroutine - the idle checks, the unit sheet and everything after
+                // it. The renderer list and each renderer read are isolated now, so a bad renderer
+                // costs its own measurement and names itself instead of the rest of the run
+                // (main, 2026-12-31 05:48 EET).
+                Renderer[] mrends;
+                try { mrends=mroot!=null?mroot.GetComponentsInChildren<Renderer>(true):new Renderer[0]; }
+                catch(System.Exception ex){
+                    Debug.Log("[TKMODEL] "+mk[mi]+" renderer list failed "+ex.GetType().Name+": "+ex.Message);
+                    mrends=new Renderer[0];
+                }
+                foreach(var r in mrends){
                     if(r==null) continue;
                     rends++;
-                    if(mb==null) mb=r.bounds; else { var b2=mb.Value; b2.Encapsulate(r.bounds); mb=b2; }
-                    foreach(var m in r.sharedMaterials) if(m!=null&&!mats.Contains(m.name)) mats.Add(m.name);
+                    try {
+                        if(mb==null) mb=r.bounds; else { var b2=mb.Value; b2.Encapsulate(r.bounds); mb=b2; }
+                        foreach(var m in r.sharedMaterials) if(m!=null&&!mats.Contains(m.name)) mats.Add(m.name);
+                    } catch(System.Exception ex){
+                        Debug.Log("[TKMODEL] "+mk[mi]+" renderer "+rends+" read failed "+ex.GetType().Name);
+                    }
                 }
                 float mHm=mb!=null?mb.Value.size.y:0f, mXm=mb!=null?mb.Value.size.x:0f, mZm=mb!=null?mb.Value.size.z:0f;
                 // height ABOVE GROUND, not the whole AABB (Kesho, 2026-12-29): the claim is the

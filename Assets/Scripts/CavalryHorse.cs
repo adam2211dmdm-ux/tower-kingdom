@@ -420,15 +420,28 @@ public class CavalryHorse : MonoBehaviour
         // size measure no transform, bone scale or authored box can fake: the animal's body mesh
         // has thousands of vertices and every tack part has hundreds. It is also cheap - read once
         // at Attach, never per frame.
+        // The candidate list was the bug this time (run 52888593410, main 2026-12-31 04:41 EET):
+        // the choice was made over lodParts, and lodParts only holds renderers that HAVE a far mesh
+        // - the log said "26 of 27 skinned renderers have a far mesh", so the one left out was the
+        // animal's body and the largest thing on offer was a 722-vertex saddle seat. The comparison
+        // was right; the list was wrong. The body is chosen from EVERY skinned renderer now, and
+        // the top three are printed so the next log names the loser as well as the winner.
         lodBody = null;
         {
-            int bestV = -1;
-            foreach (var p in lodParts)
+            var top = new List<KeyValuePair<int, SkinnedMeshRenderer>>();
+            foreach (var r in own)
             {
-                if (p.smr == null || p.smr.sharedMesh == null) continue;
-                int vc = p.smr.sharedMesh.vertexCount;
-                if (vc > bestV) { bestV = vc; lodBody = p.smr; }
+                if (r == null || r.sharedMesh == null) continue;
+                int vc = r.sharedMesh.vertexCount;
+                top.Add(new KeyValuePair<int, SkinnedMeshRenderer>(vc, r));
             }
+            top.Sort((a, b) => b.Key.CompareTo(a.Key));
+            if (top.Count > 0) lodBody = top[0].Value;
+            string topNames = "";
+            for (int ti = 0; ti < top.Count && ti < 3; ti++)
+                topNames += " " + CleanName(top[ti].Value.gameObject.name) + "=" + top[ti].Key;
+            if (topNames.Length > 0)
+                Debug.Log("[TKHORSE] body candidates by vertex count:" + topNames);
         }
         if (lodBody == null && lodParts.Count > 0) lodBody = lodParts[0].smr;
         Debug.Log("[TKHORSE] LOD instrument measures part=" +
