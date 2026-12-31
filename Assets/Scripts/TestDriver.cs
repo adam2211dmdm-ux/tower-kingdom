@@ -2426,6 +2426,49 @@ public class TestDriver : MonoBehaviour
                     Destroy(f2go);
                 }
             }
+            // Wall dark v2 (Muse, approved by Kesho, installed 2026-12-31 09:37 EET). The wall is not
+            // placed like a building: it is placed segment by segment along a run, so what matters is
+            // its LENGTH against WallStep, not a reserved rectangle. The seam is printed as a number.
+            {
+                var wlgo = Models.Spawn("wl_v2/red/wall-dark_LOD0", null, new Vector3(-6f, 0f, -164f), 0f, 1f);
+                if (wlgo == null) { Debug.Log("[TKWL2] dark wall model did not load"); CheckAbsent("wall dark v2 install", "Models.Spawn returned null"); }
+                else {
+                    yield return new WaitForSeconds(0.6f);
+                    var wlr = wlgo.GetComponentInChildren<Renderer>();
+                    Vector3 wlsz = wlr != null ? wlr.bounds.size : Vector3.zero;
+                    var wlparts = new List<Transform>();
+                    foreach (var t in wlgo.GetComponentsInChildren<Transform>(true))
+                        if (t != null && t.name.ToLowerInvariant().StartsWith("anim_")) {
+                            bool copy = false;
+                            for (var pt = t; pt != null && pt != wlgo.transform; pt = pt.parent)
+                                if (pt.GetComponent<Models.LodChild>() != null) { copy = true; break; }
+                            if (!copy) wlparts.Add(t);
+                        }
+                    var wlq = new Quaternion[wlparts.Count]; var wlp = new Vector3[wlparts.Count];
+                    var wls = new Vector3[wlparts.Count];
+                    for (int i = 0; i < wlparts.Count; i++) { wlq[i] = wlparts[i].localRotation; wlp[i] = wlparts[i].localPosition; wls[i] = wlparts[i].localScale; }
+                    yield return new WaitForSeconds(1.4f);
+                    int wlmoved = 0;
+                    for (int i = 0; i < wlparts.Count; i++) {
+                        float dr = Quaternion.Angle(wlq[i], wlparts[i].localRotation);
+                        float dp = Vector3.Distance(wlp[i], wlparts[i].localPosition);
+                        float ds = Vector3.Distance(wls[i], wlparts[i].localScale);
+                        if (dr > 0.5f || dp > 0.002f || ds > 0.0005f) wlmoved++;
+                    }
+                    float seam = GameBootstrap.WallStep - wlsz.x;
+                    Debug.Log("[TKWL2] dark wall model=" + wlgo.name +
+                              " size=" + wlsz.x.ToString("F3") + "x" + wlsz.z.ToString("F3") + "x" + wlsz.y.ToString("F3") + "m" +
+                              " step=" + GameBootstrap.WallStep.ToString("F3") +
+                              " seamPerJoint=" + seam.ToString("F4") + "m" +
+                              " seamOver12=" + (seam * 12f).ToString("F3") + "m" +
+                              " animParts=" + wlparts.Count + " moved=" + wlmoved);
+                    Check("wall dark v2 measures 10.02x1.60x3.40 (" + wlsz.x.ToString("F3") + "x" + wlsz.z.ToString("F3") + "x" + wlsz.y.ToString("F3") + ")",
+                          Mathf.Abs(wlsz.x - 10.02f) <= 0.15f && Mathf.Abs(wlsz.z - 1.60f) <= 0.15f && Mathf.Abs(wlsz.y - 3.40f) <= 0.15f);
+                    Check("wall dark v2 carries its 6 idle parts (" + wlparts.Count + ")", wlparts.Count == 6);
+                    Check("wall dark v2 moves (" + wlmoved + " of " + wlparts.Count + ")", wlmoved > 0);
+                    Destroy(wlgo);
+                }
+            }
             // Every building, one at a time, on empty ground (Kesho via main, 2026-12-31 07:26 EET):
             // the reservation change must not make anything unbuildable. 19 kinds, each placed and
             // measured, and the share of the land they take printed at the end. Then the opposite:

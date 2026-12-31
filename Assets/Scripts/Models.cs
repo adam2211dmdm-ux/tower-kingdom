@@ -1003,7 +1003,16 @@ public static class Models
             // side only; the light side keeps v3, which is the model its rect was measured off.
             case "hospital": return team==1 ? "hp_v4/red/hospital-dark_LOD0"
                                             : "hp_v3/blue/hospital-v3-atlas_LOD0";
-            case "wall": return "stone_wall";
+            // wall dark v2 (Muse, approved by Kesho, installed 2026-12-31 09:37 EET): the last building
+            // without its own dark model. One segment, 10.02 x 1.60 x 3.40 m in all three LODs, base
+            // on y=0, 11 objects with 6 Anim_ (banner, two lanterns, two cages, a flame). Authored in
+            // METRES like the other dark packs, so it imports at its own size and the build grid
+            // (WallStep 10.025) leaves a 5 mm seam per joint - measured, not assumed. The light wall
+            // is stone_wall, which is authored in centimetres and converted on import.
+            case "wall":
+                if(team==1 && Resources.Load<GameObject>("Models/wl_v2/red/wall-dark_LOD0")!=null)
+                    return "wl_v2/red/wall-dark_LOD0";
+                return "stone_wall";
             // gate v1 (2026-12-29, Muse, Kesho approved): a real gate that slots into a wall run.
             // 10.00 m across, the same strip width as the plain wall, so the run has no break. The
             // two door leaves and the banner are separate objects on hinge origins, which
