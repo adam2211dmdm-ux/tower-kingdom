@@ -26,9 +26,18 @@ public class TestDriver : MonoBehaviour
         bool checks = false;
         bool leak = false;
         bool chestGrant = false, chestOpen = false, chestAfter = false;
-        foreach (var a in args) { if (a == "-tkTest") active = true; if (a == "-tkMapShot") mapShot = true; if (a == "-tkFastShot") { mapShot = true; fastShot = true; } if (a == "-tkUnitProof") unitProof = true; if (a == "-tkGfxProof") gfxProof = true; if (a == "-tkBehaviourProof") behaviourProof = true; if (a == "-tkWoundedProof") woundedProof = true; if (a == "-tkchecks") checks = true; if (a == "-tkLeak") leak = true; if (a == "-tkChestGrant") chestGrant = true; if (a == "-tkChestOpen") chestOpen = true; if (a == "-tkChestAfter") chestAfter = true; }
+        bool fxOnly = false;   // -tkFxOnly: the six impact effects and nothing else (main, 2026-12-31 07:34 EET)
+        foreach (var a in args) { if (a == "-tkTest") active = true; if (a == "-tkMapShot") mapShot = true; if (a == "-tkFastShot") { mapShot = true; fastShot = true; } if (a == "-tkUnitProof") unitProof = true; if (a == "-tkGfxProof") gfxProof = true; if (a == "-tkBehaviourProof") behaviourProof = true; if (a == "-tkWoundedProof") woundedProof = true; if (a == "-tkchecks") checks = true; if (a == "-tkLeak") leak = true; if (a == "-tkChestGrant") chestGrant = true; if (a == "-tkChestOpen") chestOpen = true; if (a == "-tkChestAfter") chestAfter = true; if (a == "-tkFxOnly") fxOnly = true; }
         // The chest queue across launches (main, 2026-12-30 12:02 EET). Three tiny launches, no login
         // and no match: PlayerPrefs is the thing under test, and it only survives if the process ends.
+        // -tkFxOnly: Kesho wants the six impact pictures now, not after the fifty-minute walk. One
+        // launch, one match, six hits, six captures, quit - nothing else runs (main, 2026-12-31
+        // 07:34 EET).
+        if (fxOnly) {
+            outDir = ShotDir();
+            StartCoroutine(RunFxOnly());
+            return;
+        }
         if (chestGrant || chestOpen || chestAfter) {
             outDir = ShotDir();
             if (chestGrant) StartCoroutine(RunChestGrant());
@@ -1804,6 +1813,44 @@ public class TestDriver : MonoBehaviour
     // multi-owner battle, taken LAST so its units never pollute 1-4.
     // base-proof frames and RunGfxProof stay OUT of the ten-base proof.
     // 1v1 output/framing/filenames unchanged.
+    // -tkFxOnly: the six hit effects, one live attacker and one live target each, captured from the
+    // play camera at the moment the effect lands. Nothing else in this launch - no walk, no map shot,
+    // no idle checks - so the pictures arrive in minutes instead of an hour (main, 2026-12-31 07:34 EET).
+    IEnumerator RunFxOnly()
+    {
+        game = GameBootstrap.Instance;
+        for (int i = 0; i < 600 && game == null; i++) { game = GameBootstrap.Instance; yield return null; }
+        if (game == null) { Debug.Log("[TKFX] FATAL no GameBootstrap"); yield break; }
+        yield return new WaitForSeconds(1.2f);
+        yield return SignInIfNeeded();
+        game.StartBattle();
+        yield return new WaitForSeconds(2.5f);
+        if (game.battle == null) { Debug.Log("[TKFX] FATAL no battle"); Application.Quit(); yield break; }
+        string[] kinds = { "swordsman", "archer", "knight", "cavalry", "shadowknight", "darkcavalry" };
+        foreach (var ik in kinds) {
+            int before = UnitImpactFx.Played;
+            var spot = new Vector3(-6f, 0f, -60f);
+            var atk = game.battle.SpawnUnit(0, UnitDef.Get(ik), spot);
+            var tgt = game.battle.SpawnUnit(1, UnitDef.Get("swordsman"), spot + new Vector3(1.3f, 0f, 0f));
+            if (atk == null || tgt == null) { Debug.Log("[TKFX] " + ik + " could not spawn"); continue; }
+            game.camOverride = true;
+            game.camOverridePos = new Vector3(spot.x + 7.5f, 3.2f, spot.z - 6.0f);
+            game.camOverrideLook = new Vector3(spot.x + 0.65f, 1.0f, spot.z);
+            float t0 = Time.time; bool seen = false;
+            while (Time.time - t0 < 4f) { yield return null; if (UnitImpactFx.Played > before) { seen = true; break; } }
+            for (int f = 0; f < 3; f++) yield return null;
+            Capture("fx-impact-" + ik);
+            Debug.Log("[TKFX] " + ik + " played=" + seen + " total=" + UnitImpactFx.Played);
+            game.camOverride = false;
+            if (atk != null) atk.hp = 0f;
+            if (tgt != null) tgt.hp = 0f;
+            yield return new WaitForSeconds(0.5f);
+        }
+        Debug.Log("[TKFX] done");
+        yield return new WaitForSeconds(0.3f);
+        Application.Quit();
+    }
+
     IEnumerator RunMapShot(bool quitWhenDone = true)
     {
         // walk the real first path first: jumping straight into battle from login
