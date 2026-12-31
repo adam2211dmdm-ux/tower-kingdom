@@ -1605,7 +1605,31 @@ public class BattleManager : MonoBehaviour
     public Vector3 BuilderSpot(Entity b){
         if(b==null) return Vector3.zero;
         Vector2 h=BuildingHalfExtents(b);
-        return new Vector3(b.Pos.x-(h.x+1.0f),0f,b.Pos.z-(h.y+1.0f));
+        Vector3 corner=new Vector3(b.Pos.x-(h.x+1.0f),0f,b.Pos.z-(h.y+1.0f));
+        if(!BuilderSpotBlocked(corner,b)) return corner;
+        // Run 52910453295: the bow upgrade sat at constructT 45.00 with pending=True for a full minute,
+        // and the timer check reported hammering=False while the builder walked. The corner he is told
+        // to stand on is one metre off his own wall - and the starter village's buildings now reserve
+        // the land their models actually occupy, so that corner can be inside a neighbour. He then walks
+        // at a point he can never reach, BuilderHammering never turns true, and the site waits for ever.
+        // The spot is now the first point on the camera-facing arc that is clear of every other
+        // building's reservation, so there is always somewhere for him to stand.
+        for(float r=1.0f;r<=7.0f;r+=1.0f){
+            for(int a=0;a<=12;a++){
+                float ang=Mathf.PI*(0.55f+0.9f*a/12f); // south-west round to south-east
+                Vector3 q=new Vector3(b.Pos.x+Mathf.Cos(ang)*(h.x+r),0f,b.Pos.z-Mathf.Sin(ang)*(h.y+r));
+                if(!BuilderSpotBlocked(q,b)) return q;
+            }
+        }
+        return corner;
+    }
+    bool BuilderSpotBlocked(Vector3 p,Entity self){
+        foreach(var o in entities){
+            if(o==null||o==self||o.isUnit||!o.Alive) continue;
+            Vector2 oh=BuildingHalfExtents(o);
+            if(Mathf.Abs(p.x-o.Pos.x)<oh.x+0.35f&&Mathf.Abs(p.z-o.Pos.z)<oh.y+0.35f) return true;
+        }
+        return false;
     }
     void BuilderTick(Entity e,float dt)
     {

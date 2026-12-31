@@ -7578,7 +7578,27 @@ public class TestDriver : MonoBehaviour
             float bowWait=0f;
             // 60 s for the same reason as the armour card below: the upgrade sets constructT=45,
             // so 30 s could never be enough and the check reported the card broken.
-            while(bowWait<60f&&game.battle.bowLvl[0]==bow0){ bowWait+=0.5f; yield return new WaitForSeconds(0.5f); }
+            // Run 52910453295: this sat the whole 60 s with constructT 45.00 and pending=True, and the
+            // line said only that the card did not move. It now prints the builder's own state every
+            // five seconds - where he is against the spot he was given, whether he is hammering, and
+            // what the timer is doing - so a stuck site names its cause instead of its symptom.
+            while(bowWait<60f&&game.battle.bowLvl[0]==bow0){
+                bowWait+=0.5f; yield return new WaitForSeconds(0.5f);
+                if(Mathf.Abs(bowWait%5f)<0.01f){
+                    Entity bsite=null;
+                    foreach(var be in game.battle.entities) if(be!=null&&be.kind=="forge"&&be.team==0&&be.Alive&&be.constructT>0){ bsite=be; break; }
+                    if(bsite!=null){
+                        var bld=bsite.siteBuilder;
+                        Vector3 spot=game.battle.BuilderSpot(bsite);
+                        Debug.Log("[TKBLD] bow t="+bowWait.ToString("F0")+"s constructT="+bsite.constructT.ToString("F2")+
+                                  " pending="+bsite.pendingLevel+" hammering="+game.battle.BuilderHammering(bsite)+
+                                  " builder="+(bld!=null?bld.kind+"#"+bld.id:"none")+
+                                  " dist="+(bld!=null?Vector3.Distance(bld.Pos,spot).ToString("F2"):"-")+
+                                  " spot="+spot.x.ToString("F1")+","+spot.z.ToString("F1")+
+                                  " spotBlocked="+(!game.CanBuildAt(0,"wall",spot)));
+                    } else Debug.Log("[TKBLD] bow t="+bowWait.ToString("F0")+"s no forge site with constructT>0");
+                }
+            }
             bowWhy+=" waited="+bowWait.ToString("0.0")+"s";
             if(fb0!=null) fb0.constructT=0.01f;
             Check("bow card upgrade applies (lvl "+bow0+"->"+game.battle.bowLvl[0]+" ok="+bowOk+bowWhy+")",
