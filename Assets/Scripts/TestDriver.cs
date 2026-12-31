@@ -2749,6 +2749,7 @@ public class TestDriver : MonoBehaviour
                             if (game.CanBuildAt(fitTeam, k, cand)) { spot = cand; found = true; }
                             else lastWhy = game.lastPlaceRefusal;
                         }
+                    var whyCount = new Dictionary<string,int>();
                     if (!found) {
                         // Run 52940767224: the port's legal band is |z| 106.5-111.5, which a 7.5 m grid
                         // touches at one row only, and that row is littered with shore rocks; the
@@ -2759,8 +2760,24 @@ public class TestDriver : MonoBehaviour
                             for (float cx = -70f; cx <= 70f && !found; cx += 2f) {
                                 var cand = new Vector3(cx, 0f, cz);
                                 if (game.CanBuildAt(fitTeam, k, cand)) { spot = cand; found = true; }
-                                else lastWhy = game.lastPlaceRefusal;
+                                else {
+                                    lastWhy = game.lastPlaceRefusal;
+                                    string key = lastWhy; int at = key.IndexOf(" at ");
+                                    if (at > 0) key = key.Substring(0, at);   // a rock's coordinate is not a reason
+                                    int c0; whyCount.TryGetValue(key, out c0); whyCount[key] = c0 + 1;
+                                }
                             }
+                    }
+                    // "no legal spot" with only the LAST refusal is not evidence: run 52954525114 reported
+                    // the meat store as a shore rock, which was simply the last point it tried. The count
+                    // per reason is what says whether the map is full or the search is wrong.
+                    if (!found && whyCount.Count > 0) {
+                        var pairs = new List<KeyValuePair<string,int>>(whyCount);
+                        pairs.Sort((a, b) => b.Value.CompareTo(a.Value));
+                        string summary = "";
+                        for (int pi = 0; pi < pairs.Count && pi < 3; pi++)
+                            summary += (pi > 0 ? ", " : "") + pairs[pi].Key + " x" + pairs[pi].Value;
+                        lastWhy = summary;
                     }
                     var ent = found ? game.PlaceBuilding(fitTeam, k, spot, 0f, false) : null;
                     if (ent != null) {
