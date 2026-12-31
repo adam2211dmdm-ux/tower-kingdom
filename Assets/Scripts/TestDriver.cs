@@ -27,7 +27,8 @@ public class TestDriver : MonoBehaviour
         bool leak = false;
         bool chestGrant = false, chestOpen = false, chestAfter = false;
         bool fxOnly = false;   // -tkFxOnly: the six impact effects and nothing else (main, 2026-12-31 07:34 EET)
-        foreach (var a in args) { if (a == "-tkTest") active = true; if (a == "-tkMapShot") mapShot = true; if (a == "-tkFastShot") { mapShot = true; fastShot = true; } if (a == "-tkUnitProof") unitProof = true; if (a == "-tkGfxProof") gfxProof = true; if (a == "-tkBehaviourProof") behaviourProof = true; if (a == "-tkWoundedProof") woundedProof = true; if (a == "-tkchecks") checks = true; if (a == "-tkLeak") leak = true; if (a == "-tkChestGrant") chestGrant = true; if (a == "-tkChestOpen") chestOpen = true; if (a == "-tkChestAfter") chestAfter = true; if (a == "-tkFxOnly") fxOnly = true; }
+        bool factionTest = false; // -tkFaction: the real 5 v 5 at a measured gap (main, 2026-12-31 07:51 EET)
+        foreach (var a in args) { if (a == "-tkTest") active = true; if (a == "-tkMapShot") mapShot = true; if (a == "-tkFastShot") { mapShot = true; fastShot = true; } if (a == "-tkUnitProof") unitProof = true; if (a == "-tkGfxProof") gfxProof = true; if (a == "-tkBehaviourProof") behaviourProof = true; if (a == "-tkWoundedProof") woundedProof = true; if (a == "-tkchecks") checks = true; if (a == "-tkLeak") leak = true; if (a == "-tkChestGrant") chestGrant = true; if (a == "-tkChestOpen") chestOpen = true; if (a == "-tkChestAfter") chestAfter = true; if (a == "-tkFxOnly") fxOnly = true; if (a == "-tkFaction") factionTest = true; }
         // The chest queue across launches (main, 2026-12-30 12:02 EET). Three tiny launches, no login
         // and no match: PlayerPrefs is the thing under test, and it only survives if the process ends.
         // -tkFxOnly: Kesho wants the six impact pictures now, not after the fifty-minute walk. One
@@ -36,6 +37,11 @@ public class TestDriver : MonoBehaviour
         if (fxOnly) {
             outDir = ShotDir();
             StartCoroutine(RunFxOnly());
+            return;
+        }
+        if (factionTest) {
+            outDir = ShotDir();
+            StartCoroutine(RunFactionTest());
             return;
         }
         if (chestGrant || chestOpen || chestAfter) {
@@ -1076,7 +1082,10 @@ public class TestDriver : MonoBehaviour
             Debug.Log("[TKUNIT] team="+team+" kind="+e.kind+" name="+Loc.T("unit."+e.kind+".name")+
                       " model="+Models.SourceOf(e.model)+" size="+size.ToString("F2")+"m"+
                       " controller="+ctrlName+" humanoid="+humanoid+
-                      " transforms="+(e.model!=null?e.model.GetComponentsInChildren<Transform>(true).Length:0));
+                      " transforms="+(e.model!=null?e.model.GetComponentsInChildren<Transform>(true).Length:0)+
+                      // faction pass phase 1 (Kesho via main, 07:42 EET): the spawn has to carry the
+                      // table's armour and damage type, not just its health
+                      " dr="+e.dr.ToString("F2")+" magic="+e.magic+" splash="+e.splashRadius.ToString("F1"));
             // The dark hero is the one body Kesho has not seen in game before (main, 2026-12-30
             // 11:01 EET): the picture and the log have to agree about what he is wearing and what
             // is driving him, so this line is not folded into the row above.
@@ -1813,6 +1822,64 @@ public class TestDriver : MonoBehaviour
     // multi-owner battle, taken LAST so its units never pollute 1-4.
     // base-proof frames and RunGfxProof stay OUT of the ten-base proof.
     // 1v1 output/framing/filenames unchanged.
+    // -tkFaction: the real 5 v 5, in the game, at a measured gap. Five kinds a side, a full battalion
+    // of thirty each, both armies placed on open ground a stated number of metres apart, and the fight
+    // runs until one side is gone. Six gaps, because the answer Kesho asked for is a crossover and not
+    // one point: the two kingdoms must meet near 50/50 in the open field, and the crossover has to sit
+    // where the design says it does (Kesho via main, 2026-12-31 07:51 EET).
+    IEnumerator RunFactionTest()
+    {
+        game = GameBootstrap.Instance;
+        for (int i = 0; i < 600 && game == null; i++) { game = GameBootstrap.Instance; yield return null; }
+        if (game == null) { Debug.Log("[TKFAC5] FATAL no GameBootstrap"); yield break; }
+        yield return new WaitForSeconds(1.2f);
+        yield return SignInIfNeeded();
+        game.StartBattle();
+        yield return new WaitForSeconds(2.5f);
+        if (game.battle == null) { Debug.Log("[TKFAC5] FATAL no battle"); Application.Quit(); yield break; }
+        string[] lightKinds = { "swordsman", "archer", "knight", "cavalry", "catapult" };
+        string[] darkKinds  = { "firemage", "magicarcher", "shadowknight", "darkcavalry", "darkcatapult" };
+        int[] gaps = { 6, 10, 20, 30, 40, 60 };
+        var made = new List<Entity>();
+        var centre = new Vector3(0f, 0f, -70f);
+        foreach (int gap in gaps) {
+            made.Clear();
+            for (int side = 0; side < 2; side++) {
+                string[] kinds = side == 0 ? lightKinds : darkKinds;
+                float dir = side == 0 ? -1f : 1f;
+                for (int ki = 0; ki < kinds.Length; ki++) {
+                    var def = UnitDef.Get(kinds[ki]);
+                    if (def == null) { Debug.Log("[TKFAC5] no UnitDef for " + kinds[ki]); continue; }
+                    int n = BattleManager.IsBattalionKind(def) ? BattleManager.BattalionSoldiers : 1;
+                    for (int si = 0; si < n; si++) {
+                        int col = si % 5, row = si / 5;
+                        var p = centre + new Vector3(dir * (gap * 0.5f + row * 1.5f), 0f,
+                                                     (ki - 2) * 14f + (col - 2) * 1.5f);
+                        var e = game.battle.SpawnUnit(side, def, p);
+                        if (e != null) made.Add(e);
+                    }
+                }
+            }
+            int aliveL = 0, aliveD = 0;
+            float t0 = Time.time;
+            while (Time.time - t0 < 90f) {
+                yield return new WaitForSeconds(0.5f);
+                aliveL = 0; aliveD = 0;
+                foreach (var e in made) { if (e == null || !e.Alive) continue; if (e.team == 0) aliveL++; else aliveD++; }
+                if (aliveL == 0 || aliveD == 0) break;
+            }
+            float secs = Time.time - t0;
+            Debug.Log("[TKFAC5] gap=" + gap + " light=" + aliveL + " dark=" + aliveD +
+                      " secs=" + secs.ToString("F1") +
+                      " winner=" + (aliveL > aliveD ? "light" : aliveD > aliveL ? "dark" : "draw"));
+            foreach (var e in made) if (e != null) e.hp = 0f;
+            yield return new WaitForSeconds(1.5f);
+        }
+        Debug.Log("[TKFAC5] done");
+        yield return new WaitForSeconds(0.3f);
+        Application.Quit();
+    }
+
     // -tkFxOnly: the six hit effects, one live attacker and one live target each, captured from the
     // play camera at the moment the effect lands. Nothing else in this launch - no walk, no map shot,
     // no idle checks - so the pictures arrive in minutes instead of an hour (main, 2026-12-31 07:34 EET).
@@ -5544,6 +5611,47 @@ public class TestDriver : MonoBehaviour
         Check("canvas ok", game.CanvasOk);
         Check("home screen", game.CurrentScreen=="home");
         Check("player civ physical, cpu magic", game.playerCiv==0 && game.battle.CivOf(1)==1);
+        // ===== faction differentiation, phase 1 (Kesho via main, 2026-12-31 07:42 EET) =====
+        // Two kingdoms that are the same numbers in two skins are not two kingdoms. Light is
+        // physical: more health, more damage on one target, better at breaking stone, slower and
+        // shorter reach. Dark is magic: less health, less single-target damage, worse against walls,
+        // faster, longer reach, and its damage keeps 60% of the target's armour out of the sum.
+        // Every number below is the approved table, printed from the build, and the damage figures
+        // come out of the real AttackDamage, not a formula written here.
+        foreach(int civ in new int[]{0,1})
+            foreach(var d in UnitDef.DefsFor(civ))
+                Debug.Log("[TKFACTION] civ="+civ+" kind="+d.kind+" hp="+d.hp.ToString("F0")+
+                    " dmg="+d.dmg.ToString("F0")+" rate="+d.rate.ToString("F2")+
+                    " range="+d.range.ToString("F2")+" speed="+d.speed.ToString("F2")+
+                    " cost="+d.cost+" count="+d.count+" dr="+d.dr.ToString("F2")+
+                    " magic="+d.magic+" splash="+d.splashRadius.ToString("F1"));
+        {
+            var b=game.battle;
+            float swK=b.ProofHit("swordsman","knight",false);      // 70 x (1-0.35)          = 45.50
+            float fmK=b.ProofHit("firemage","knight",false);       // 40 x (1-0.35x0.6)      = 31.60
+            float skS=b.ProofHit("shadowknight","swordsman",false); // 96 x (1-0.20x0.6)     = 84.48
+            float swW=b.ProofHit("swordsman","wall",true);          // 70 x 0.23             = 16.10
+            float skW=b.ProofHit("shadowknight","wall",true);       // 96 x 0.18             = 17.28
+            float caW=b.ProofHit("catapult","wall",true);           // 58 x 8.0              = 464.0
+            float dcW=b.ProofHit("darkcatapult","wall",true);       // 50 x 5.5              = 275.0
+            Debug.Log("[TKFACTION] hit swordsman->knight="+swK.ToString("F2")+" (expect 45.50)"+
+                      " firemage->knight="+fmK.ToString("F2")+" (expect 31.60)"+
+                      " shadowknight->swordsman="+skS.ToString("F2")+" (expect 84.48)");
+            Debug.Log("[TKFACTION] wall swordsman="+swW.ToString("F2")+" (expect 16.10)"+
+                      " shadowknight="+skW.ToString("F2")+" (expect 17.28)"+
+                      " catapult="+caW.ToString("F2")+" (expect 464.00)"+
+                      " darkcatapult="+dcW.ToString("F2")+" (expect 275.00)");
+            bool hits = Mathf.Abs(swK-45.5f)<0.05f && Mathf.Abs(fmK-31.6f)<0.05f
+                        && Mathf.Abs(skS-84.48f)<0.05f;
+            bool walls = Mathf.Abs(swW-16.1f)<0.05f && Mathf.Abs(skW-17.28f)<0.05f
+                        && Mathf.Abs(caW-464f)<0.05f && Mathf.Abs(dcW-275f)<0.05f;
+            Check("faction: dr applied and magic bypasses 60% of it", hits);
+            Check("faction: dark breaks stone worse than light", walls);
+            // the counters in AttackDamage must not have been disturbed by the new dr line
+            float knC=b.ProofHit("knight","cavalry",false);          // 112 x (1-0.20) x 1.45 = 129.92
+            Debug.Log("[TKFACTION] counter knight->cavalry="+knC.ToString("F2")+" (expect 129.92)");
+            Check("faction: knight counter on cavalry intact", Mathf.Abs(knC-129.92f)<0.05f);
+        }
         // ===== wall vs building (Kesho, 2026-12-28) =====
         // No perimeter segment may run through a building. Measured on the real renderer bounds of
         // the objects that exist, not on a second table of positions, and it runs here because the

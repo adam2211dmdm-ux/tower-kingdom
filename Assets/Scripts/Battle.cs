@@ -9,41 +9,56 @@ public class UnitDef {
     public string kind, nameAr, buildingKind, buildingAr;
     public int cost; public float trainTime, hp, dmg, rate, speed, range;
     public bool ranged;
+    public float dr;            // damage reduction 0..1; magic bypasses 40% of it (Kesho via main, 07:51 EET)
+    public bool magic;          // the dark kingdom's damage is magic
+    public float splashRadius;  // metres of area damage where the shot lands; 0 = single target
     public int count = 1; // battalion size
     public string roleAr, strongAr, weakAr;
     // civilization 0 = physical (حضارة الجسد), 1 = magic (حضارة السحر)
+    // Kesho via main, 2026-12-31 07:42 EET, speed raised 8% at 07:51 EET: the light kingdom closes the
+    // gap faster so it is not shot for free the whole way in. The two kingdoms are not the same numbers in two skins.
+    // Light is physical - more health, more damage on one target, better at breaking stone, slower,
+    // shorter reach. Dark is magic - less health, less single-target damage, worse against walls,
+    // faster, longer reach, and its damage is magic: it ignores most of a target's damage reduction.
+    // dr is damage reduction (0..1); magic bypasses 40% of it (AttackDamage). splashRadius is the
+    // radius of the area damage a shot leaves where it lands.
     public static readonly UnitDef[] All = {
         new UnitDef{kind="swordsman",nameAr="unit.swordsman.name",buildingKind="barracks",buildingAr="unit.swordsman.bldg",
-            cost=150,trainTime=3f,hp=220,dmg=65,rate=2.1f,speed=1.45f,range=1.15f,ranged=false,count=4,
+            cost=150,trainTime=3f,hp=240,dmg=70,rate=2.0f,speed=1.512f,range=1.15f,ranged=false,count=4,dr=0.20f,
             roleAr="unit.swordsman.role",strongAr="unit.swordsman.strong",weakAr="unit.swordsman.weak"},
         new UnitDef{kind="archer",nameAr="unit.archer.name",buildingKind="archery",buildingAr="unit.archer.bldg",
-            cost=120,trainTime=3.5f,hp=200,dmg=42,rate=2.3f,speed=1.35f,range=5.8f,ranged=true,count=3,
+            cost=120,trainTime=3.5f,hp=210,dmg=46,rate=2.2f,speed=1.404f,range=5.4f,ranged=true,count=3,dr=0.10f,
             roleAr="unit.archer.role",strongAr="unit.archer.strong",weakAr="unit.archer.weak"},
         new UnitDef{kind="knight",nameAr="unit.knight.name",buildingKind="knighthall",buildingAr="unit.knight.bldg",
-            cost=240,trainTime=5f,hp=420,dmg=105,rate=2.1f,speed=1.12f,range=1.25f,ranged=false,count=2,
+            cost=240,trainTime=5f,hp=470,dmg=112,rate=2.0f,speed=1.1664f,range=1.25f,ranged=false,count=2,dr=0.35f,
             roleAr="unit.knight.role",strongAr="unit.knight.strong",weakAr="unit.knight.weak"},
         new UnitDef{kind="cavalry",nameAr="unit.cavalry.name",buildingKind="knighthall",buildingAr="unit.cavalry.bldg",
-            cost=300,trainTime=6f,hp=380,dmg=95,rate=2.0f,speed=2.05f,range=1.45f,ranged=false,count=2,
+            cost=300,trainTime=6f,hp=410,dmg=100,rate=1.9f,speed=2.16f,range=1.45f,ranged=false,count=2,dr=0.20f,
             roleAr="unit.cavalry.role",strongAr="unit.cavalry.strong",weakAr="unit.cavalry.weak"},
         new UnitDef{kind="catapult",nameAr="unit.catapult.name",buildingKind="forge",buildingAr="unit.catapult.bldg",
-            cost=420,trainTime=8f,hp=300,dmg=54,rate=4.2f,speed=0.85f,range=11.5f,ranged=true,count=1,
+            cost=420,trainTime=8f,hp=320,dmg=58,rate=4.2f,speed=0.864f,range=11.0f,ranged=true,count=1,dr=0.05f,
             roleAr="unit.catapult.role",strongAr="unit.catapult.strong",weakAr="unit.catapult.weak"},
     };
     public static readonly UnitDef[] AllMagic = {
         new UnitDef{kind="firemage",nameAr="unit.firemage.name",buildingKind="barracks",buildingAr="unit.firemage.bldg",
-            cost=180,trainTime=4f,hp=190,dmg=48,rate=2.3f,speed=1.28f,range=5.8f,ranged=true,count=2,
+            cost=180,trainTime=4f,hp=175,dmg=40,rate=2.0f,speed=1.34f,range=6.4f,ranged=true,count=2,dr=0.10f,
+            magic=true,splashRadius=2.2f,
             roleAr="unit.firemage.role",strongAr="unit.firemage.strong",weakAr="unit.firemage.weak"},
         new UnitDef{kind="magicarcher",nameAr="unit.magicarcher.name",buildingKind="archery",buildingAr="unit.magicarcher.bldg",
-            cost=120,trainTime=3.5f,hp=200,dmg=42,rate=2.3f,speed=1.4f,range=5.8f,ranged=true,count=3,
+            cost=120,trainTime=3.5f,hp=185,dmg=38,rate=2.1f,speed=1.45f,range=6.2f,ranged=true,count=3,dr=0.10f,
+            magic=true,
             roleAr="unit.magicarcher.role",strongAr="unit.magicarcher.strong",weakAr="unit.magicarcher.weak"},
         new UnitDef{kind="shadowknight",nameAr="unit.shadowknight.name",buildingKind="knighthall",buildingAr="unit.shadowknight.bldg",
-            cost=260,trainTime=5f,hp=420,dmg=105,rate=2.1f,speed=1.17f,range=1.25f,ranged=false,count=2,
+            cost=260,trainTime=5f,hp=400,dmg=96,rate=2.1f,speed=1.22f,range=1.30f,ranged=false,count=2,dr=0.35f,
+            magic=true,
             roleAr="unit.shadowknight.role",strongAr="unit.shadowknight.strong",weakAr="unit.shadowknight.weak"},
         new UnitDef{kind="darkcavalry",nameAr="unit.darkcavalry.name",buildingKind="knighthall",buildingAr="unit.darkcavalry.bldg",
-            cost=340,trainTime=6f,hp=380,dmg=95,rate=2.0f,speed=2.1f,range=1.45f,ranged=false,count=2,
+            cost=340,trainTime=6f,hp=360,dmg=88,rate=2.0f,speed=2.15f,range=1.50f,ranged=false,count=2,dr=0.20f,
+            magic=true,
             roleAr="unit.darkcavalry.role",strongAr="unit.darkcavalry.strong",weakAr="unit.darkcavalry.weak"},
         new UnitDef{kind="darkcatapult",nameAr="unit.darkcatapult.name",buildingKind="forge",buildingAr="unit.darkcatapult.bldg",
-            cost=420,trainTime=8f,hp=300,dmg=54,rate=4.2f,speed=0.85f,range=11.5f,ranged=true,count=1,
+            cost=420,trainTime=8f,hp=290,dmg=50,rate=4.2f,speed=0.85f,range=11.8f,ranged=true,count=1,dr=0.05f,
+            magic=true,splashRadius=3.0f,
             roleAr="unit.darkcatapult.role",strongAr="unit.darkcatapult.strong",weakAr="unit.darkcatapult.weak"},
     };
     // the five text fields hold Loc keys; these read them through the table
@@ -73,6 +88,8 @@ public class Entity : MonoBehaviour
     public bool frozen; // Instinct 188278#5: eliminated owner's units/buildings freeze in place (not removed, not neutral).
     public float hp, maxHp, dmg, rate, range, speed;
     public bool ranged, dead, kingActive, kingExposed;
+    // the kingdom's damage type and the target's damage reduction (Kesho via main, 2026-12-31 07:42 EET)
+    public bool magic; public float dr; public float splashRadius;
     public int lane; // -1 left bridge, +1 right bridge
     public int hunterState; // 0 exit,1 hunt,2 carry home,3 respawn wait
     public Entity deerTarget; public GameObject carriedDeer; public float stateT;
@@ -2282,10 +2299,16 @@ public class BattleManager : MonoBehaviour
             // x8 is the AGENT'S OWN REVERT at 2026-12-29 14:12:47, not a user decision (main,
             // 2026-12-30 15:21 EET). At 12,000 hp a segment costs one catapult about two minutes,
             // which is the behaviour the balance review proposes on; nobody has approved either number.
-            case "catapult": case "darkcatapult": return 8f;
-            case "cavalry": case "darkcavalry": return 0.10f;
-            case "archer": case "magicarcher": case "firemage": return 0.10f;
-            case "swordsman": case "knight": case "shadowknight": case "hero": case "octo": return 0.23f;
+            // Kesho via main, 2026-12-31 07:42 EET: the dark kingdom breaks stone worse than the light
+            // one. Magic moves a wall less than a rock does, and that is the trade for its reach.
+            case "catapult": return 8f;
+            case "darkcatapult": return 5.5f;
+            case "cavalry": return 0.10f;
+            case "darkcavalry": return 0.08f;
+            case "archer": return 0.10f;
+            case "magicarcher": case "firemage": return 0.08f;
+            case "swordsman": case "knight": case "hero": case "octo": return 0.23f;
+            case "shadowknight": return 0.18f;
             // Instinct 186660/186664 (2026-12-25), decided rates replacing
             // the x0.23 default for these two attackers only: meteor is a
             // spell, not siege (x1.0); ship cannon x2.0, NOT x8 - it fires
@@ -3994,6 +4017,11 @@ public class BattleManager : MonoBehaviour
         e.hp=e.maxHp=def.hp*mul*(1f+0.12f*armorLvl[team]+0.08f*shieldLvl[team]);
         e.dmg=def.dmg*mul*(1f+0.12f*(def.ranged?bowLvl[team]:weaponLvl[team]));
         e.rate=def.rate; e.range=def.range; e.speed=def.speed; e.ranged=def.ranged;
+        // armour is a damage reduction now, not only extra health: the dark kingdom's magic ignores
+        // 60% of it (Kesho via main, 2026-12-31 07:42 EET). armorTier still adds health below and
+        // now also thickens the plate, so a forge upgrade means something to a knight either way.
+        e.dr=Mathf.Clamp01(def.dr+(IsTank(def.kind)?0.08f*armorTier[team]:0f));
+        e.magic=def.magic; e.splashRadius=def.splashRadius;
         // Instinct 188622: fixed per soldier from spawn, never re-rolled
         e.speedVar=0.97f+(float)rng.NextDouble()*0.06f; // +-3% ground speed
         e.gaitRate=e.speedVar; // stride rhythm matches his own ground speed
@@ -4308,6 +4336,11 @@ public class BattleManager : MonoBehaviour
     // drift.
     float AttackDamage(Entity e,Entity t){
         float dmg=e.dmg;
+        // damage reduction, and the one rule that makes the dark kingdom magic: its damage keeps part
+        // of the target's armour out of the sum. The share was 60% and Kesho cut it to 40%: at 60% the
+        // dark kingdom beat the light one in every open-field fight, which is not a balance
+        // (Kesho via main, 2026-12-31 07:51 EET).
+        if(t.isUnit && t.dr>0f) dmg*=1f-(e.magic?t.dr*0.6f:t.dr);
         // v3.9.9 (Adam): a wall is not a building for damage purposes. Its own table
         // replaces the generic building bonuses below, so a soldier chips stone and a
         // catapult breaks it. Gate segments go through the same line when they exist.
@@ -4321,6 +4354,25 @@ public class BattleManager : MonoBehaviour
         if(t.isUnit&&(e.kind=="knight"||e.kind=="shadowknight")&&(t.kind=="cavalry"||t.kind=="darkcavalry")) dmg*=1.45f; // armored dwarf stops cavalry
         if(!t.isUnit&&!wallTarget&&(e.kind=="catapult"||e.kind=="darkcatapult")) dmg*=2.2f; // siege vs buildings
         return dmg;
+    }
+    // Proof hook for the faction pass (Kesho via main, 2026-12-31 07:42 EET). One call into the same
+    // AttackDamage the real attack path uses, on two temporary bodies carrying the real UnitDef
+    // numbers, so the run log shows the number the game would deal instead of a formula re-derived
+    // in the test. The bodies are destroyed straight after and never join the match.
+    public float ProofHit(string attacker,string defender,bool wall)
+    {
+        var a=UnitDef.Get(attacker); var d=UnitDef.Get(defender);
+        if(a==null) return -1f;
+        var go=new GameObject("proof-hit");
+        var ea=go.AddComponent<Entity>();
+        var eb=go.AddComponent<Entity>();
+        ea.kind=attacker; ea.dmg=a.dmg; ea.magic=a.magic; ea.isUnit=true;
+        if(wall){ eb.kind="wall"; eb.isUnit=false; }
+        else if(d!=null){ eb.kind=defender; eb.dr=d.dr; eb.ranged=d.ranged; eb.isUnit=true; }
+        else { Destroy(go); return -1f; }
+        float v=AttackDamage(ea,eb);
+        Destroy(go);
+        return v;
     }
     void UpdateUnits(float dt)
     {
@@ -5912,6 +5964,37 @@ public class BattleManager : MonoBehaviour
         }
     }
 
+    // Area damage around a landing shot. Same falloff and same wall rule the dragon's fireball has
+    // carried since it was written, now shared so every splash in the game is one rule: the primary
+    // target takes the full hit, a neighbour takes 60% of it, and a wall that is only a neighbour is
+    // judged by WallDamageMultiplier on top of that. Splash never damages the neutral central castle;
+    // o==t keeps an explicit attack order on it working.
+    //
+    // Instinct 186626 audit carried over: a wall standing beside the primary target used to take the
+    // raw 0.6 splash (measured 43.903 off a 73.173 firemage hit, table says 4.390). When the primary
+    // target is itself a wall, d already carries the table rate and neighbours take the plain 0.6
+    // falloff of it; when it is not, a splash-neighbour wall gets the table rate on top of the falloff.
+    // fk is the real attacker - a dragon's splash was once reported as "firemage" and triggered
+    // firemage counters.
+    //
+    // Armour now reduces splash too, and magic keeps 40% of it in the sum (Kesho via main,
+    // 2026-12-31 07:51 EET). The primary target is skipped: its d already came out of AttackDamage.
+    void SplashDamage(Entity t,float d,int team,string fk,Entity from,float radius)
+    {
+        var splash=new List<Entity>();
+        foreach(var o in entities)
+            if(o.team!=team&&o.Alive&&(o==t||o.kind!="centralcastle")&&Vector3.Distance(t.Pos,o.Pos)<radius) splash.Add(o);
+        bool primaryWall=!t.isUnit&&t.kind=="wall";
+        foreach(var o in splash){
+            float amt=o==t?d:d*0.6f;
+            if(o!=t&&!primaryWall&&!o.isUnit&&o.kind=="wall")
+                amt*=WallDamageMultiplier(fk);
+            if(o!=t&&o.isUnit&&o.dr>0f)
+                amt*=1f-((from!=null&&from.magic)?o.dr*0.6f:o.dr);
+            Damage(o,amt,team,fk,from);
+        }
+    }
+
     void FireProjectile(Entity from,Entity to,float dmg)
     {
         // the catapult's throw arm swings as the shot leaves (Kesho, 2026-12-29)
@@ -5976,30 +6059,15 @@ public class BattleManager : MonoBehaviour
         p.dur=Mathf.Clamp(Vector3.Distance(start,to.Pos)/11f,0.22f,0.7f);
         p.wizardFx=wizard;
         if(fire){
-            // exploding fireball: splash damage around the impact
+            // exploding fireball: splash damage around the impact. The radius is the shooter's own
+            // splashRadius when the table gives it one, and the dragon's long-standing 1.7 m when it
+            // does not (Kesho via main, 2026-12-31 07:42 EET: the radius is a parameter, not a constant).
             string fk2=from.kind;
+            float sr=from.splashRadius>0f?from.splashRadius:1.7f;
             p.onHit=(t,d,team)=>{
                 Burst(t.Pos+Vector3.up*0.8f,new Color(1f,0.5f,0.12f),34);
                 AudioManager.PlayId("cbt_fireball_burst");
-                var splash=new List<Entity>();
-                foreach(var o in entities)
-                    if(o.team!=team&&o.Alive&&(o==t||o.kind!="centralcastle")&&Vector3.Distance(t.Pos,o.Pos)<1.7f) splash.Add(o); // splash never damages the neutral central castle; o==t keeps an explicit attack order on it working
-                // Instinct 186626 audit: a wall standing beside the primary
-                // target took the raw 0.6 splash (measured: 43.903 off a
-                // 73.173 firemage hit, table says 4.390). When the primary
-                // target is itself a wall, d already carries the table
-                // rate and neighbours take the plain 0.6 falloff of it;
-                // when it is not, a splash-neighbour wall gets the table
-                // rate on top of the falloff. fromKind is the real
-                // attacker now - a dragon's splash was reported as
-                // "firemage" and triggered firemage counters.
-                bool primaryWall=!t.isUnit&&t.kind=="wall";
-                foreach(var o in splash){
-                    float amt=o==t?d:d*0.6f;
-                    if(o!=t&&!primaryWall&&!o.isUnit&&o.kind=="wall")
-                        amt*=WallDamageMultiplier(fk2);
-                    Damage(o,amt,team,fk2,from);
-                }
+                SplashDamage(t,d,team,fk2,from,sr);
             };
         } else {
             string fk=from.kind;
@@ -6018,7 +6086,10 @@ public class BattleManager : MonoBehaviour
                     :fk=="dragon"?"cbt_dragon_fire"
                     :(fk=="catapult"||fk=="darkcatapult")?"cbt_catapult_impact"
                     :"cbt_arrow_hit");
-                Damage(t,d,team,fk,from);
+                // a shooter with a splashRadius in the table leaves area damage where its shot lands,
+                // on the same falloff and wall rule the fireball already used (Kesho via main, 07:42 EET)
+                if(from.splashRadius>0f) SplashDamage(t,d,team,fk,from,from.splashRadius);
+                else Damage(t,d,team,fk,from);
             };
         }
     }

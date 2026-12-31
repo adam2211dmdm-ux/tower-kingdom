@@ -4361,7 +4361,7 @@ public class GameBootstrap : MonoBehaviour
                     2f,C_Bronze,0f,Color.white),false);
             badge.raycastTarget=false;
             UISprite(badge.transform,"Coin",new Vector2(0,.5f),new Vector2(15f,0),new Vector2(22f,22f),"icon_gold");
-            cardCosts[i]=UiFactory.Label(badge.transform,def.cost.ToString(),24,C_Text,new Vector2(0,.5f),
+            cardCosts[i]=UiFactory.Label(badge.transform,BattleManager.WholeBattalionCost(def).ToString(),24,C_Text,new Vector2(0,.5f),
                 new Vector2(24f+17f,0),new Vector2(34f,34f),TextAnchor.MiddleCenter,true);
             cardLevels[i]=UiFactory.Label(card.transform,"",22,C_Gold,new Vector2(0,1),
                 TL(CardW-CardInset-110f,CardInset,110f,34f),
@@ -4790,7 +4790,7 @@ public class GameBootstrap : MonoBehaviour
                 else { cardPreviews[i].color=Color.magenta; Debug.LogError("CARD RENDER MISSING: "+def.kind); }
             }
             if(cardNames[i]!=null) UiFactory.SetText(cardNames[i],def.Name);
-            if(cardCosts[i]!=null) UiFactory.SetText(cardCosts[i],def.cost.ToString());
+            if(cardCosts[i]!=null) UiFactory.SetText(cardCosts[i],BattleManager.WholeBattalionCost(def).ToString());
             if(cardChips[i,0]!=null) UiFactory.SetText(cardChips[i,0],Mathf.RoundToInt(def.dmg*mul).ToString());
             if(cardChips[i,1]!=null) UiFactory.SetText(cardChips[i,1],Mathf.RoundToInt(def.hp*mul).ToString());
             if(cardChips[i,2]!=null) UiFactory.SetText(cardChips[i,2],SpeedChipText(def.speed));
@@ -4844,13 +4844,16 @@ public class GameBootstrap : MonoBehaviour
         if(kingUpgradeBtn!=null) kingUpgradeBtn.interactable = klvl<5 && !busy;
     }
 
+    // The card and the detail panel show what the button actually charges. They used to show def.cost
+    // (the swordsman read 150) while TryTrain charged PerSoldierCost x 30 (1200): the player read one
+    // number and paid another (Kesho via main, 2026-12-31 07:51 EET).
     public void ShowUnitDetail(int idx)
     {
         var def=UnitDef.DefsFor(playerCiv)[idx];
         detailPreview.texture=PreviewRenderer.RenderCard(Models.UnitModel(def.kind,playerCiv));
         UiFactory.SetText(detailTitle,def.Name+" "+Loc.T("civ.level",LevelOfKind(playerCiv,def.kind))); // 189507: name and value, space only
         UiFactory.SetText(detailBody,
-            Loc.T("detail.body",def.Role,def.Strong,def.Weak,def.hp,def.dmg,def.range,def.cost,def.trainTime,def.BuildingName,BattleManager.IsBattalionKind(def)?BattleManager.BattalionSoldiers:1)); // 188605: soldiers only, not legacy def.count
+            Loc.T("detail.body",def.Role,def.Strong,def.Weak,def.hp,def.dmg,def.range,BattleManager.WholeBattalionCost(def),def.trainTime,def.BuildingName,BattleManager.IsBattalionKind(def)?BattleManager.BattalionSoldiers:1)); // 188605: soldiers only, not legacy def.count
         ShowScreen("detail");
     }
     // Instinct 189483: detail panels are built from the designer's images
