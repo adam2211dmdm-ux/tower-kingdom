@@ -1976,6 +1976,54 @@ public class TestDriver : MonoBehaviour
                 if (gate != null) { gate.Alive = false; Destroy(gate.gameObject); game.battle.entities.Remove(gate); }
                 game.battle.InvalidatePaths();
             }
+            // Every building, one at a time, on empty ground (Kesho via main, 2026-12-31 07:26 EET):
+            // the reservation change must not make anything unbuildable. 19 kinds, each placed and
+            // measured, and the share of the land they take printed at the end. Then the opposite:
+            // a second building at the same spot must be refused, not stacked.
+            {
+                string[] allKinds = { "princess","barracks","archery","knighthall","hunterhut","hospital",
+                                       "wall","bowworkshop","sawmill","forge","farm","waterworks","fishery",
+                                       "cookhouse","port","elixirstore","meatstore","dragonroost","elixirmine" };
+                var made = new List<Entity>();
+                int ok = 0; float used = 0f;
+                float px = -52f, pz = -84f;
+                for (int i = 0; i < allKinds.Length; i++) {
+                    string k = allKinds[i];
+                    if (px > 52f) { px = -52f; pz -= 34f; }
+                    var ent = game.PlaceBuilding(0, k, new Vector3(px, 0f, pz), 0f, false);
+                    Vector2 rectH = BattleManager.BuildingHalfExtents(ent != null ? ent : null);
+                    if (ent != null) {
+                        if (ent.buildSite != null) { ent.buildSite.Close(); ent.buildSite = null; }
+                        ent.constructT = 0f; ent.constructTotal = 0f; ent.hp = ent.maxHp;
+                        made.Add(ent);
+                        Vector2 rh = BattleManager.BuildingHalfExtents(ent);
+                        float area = rh.x * 2f * rh.y * 2f;
+                        used += area;
+                        ok++;
+                        Debug.Log("[TKFIT] built " + k + " at " + px.ToString("F0") + "," + pz.ToString("F0") +
+                                  " body=" + (rh.x * 2f).ToString("F2") + "x" + (rh.y * 2f).ToString("F2") +
+                                  "m area=" + area.ToString("F1") + "m2 model=" + (ent.model != null ? ent.model.name : "none"));
+                    } else {
+                        Debug.Log("[TKFIT] built " + k + " FAILED at " + px.ToString("F0") + "," + pz.ToString("F0"));
+                    }
+                    px += Mathf.Max(rectH.x * 2f, 12f) + 2f;
+                }
+                yield return new WaitForSeconds(0.5f);
+                float landArea = (BattleManager.MapHalfX * 2f) * (BattleManager.MapHalfZ * 2f);
+                Debug.Log("[TKFIT] all kinds: " + ok + " of " + allKinds.Length + " built, land used " +
+                          used.ToString("F0") + "m2 of " + landArea.ToString("F0") + "m2 = " + (used / landArea * 100f).ToString("F2") + "%");
+                Check("every building kind can be placed (" + ok + " of " + allKinds.Length + ")", ok == allKinds.Length);
+                // the opposite: the same spot twice
+                var a1 = game.PlaceBuilding(0, "farm", new Vector3(0f, 0f, -84f), 0f, false);
+                yield return null;
+                bool refused = !game.CanBuildAt(0, "farm", new Vector3(0f, 0f, -84f));
+                Debug.Log("[TKFIT] overlap test: second farm on the first one refused=" + refused +
+                          " reason=[" + game.lastPlaceRefusal + "]");
+                Check("a second building is refused on top of the first ([" + game.lastPlaceRefusal + "])", refused);
+                if (a1 != null) { a1.Alive = false; Destroy(a1.gameObject); game.battle.entities.Remove(a1); }
+                foreach (var m in made) if (m != null) { m.Alive = false; Destroy(m.gameObject); game.battle.entities.Remove(m); }
+                game.battle.InvalidatePaths();
+            }
         }
         // Adam: new castle proof — measured renderer bounds + closeups of both factions
         foreach (var e in game.battle.entities) {

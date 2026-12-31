@@ -2967,9 +2967,19 @@ public class GameBootstrap : MonoBehaviour
         if(model!=null && kind!="king" && kind!="centralcastle" && !isGate){
             Vector2 body=BodyHalfExtents(model);
             if(body.x>0.05f&&body.y>0.05f){
-                e.footprintHalfX=body.x; e.footprintHalfZ=body.y;
-                e.radius=Mathf.Max(body.x,body.y);
-                RememberBody(kind,e.civ,body);
+                if(body.x*2f>FitMaxBodyMetres||body.y*2f>FitMaxBodyMetres){
+                    // the cap, not the body: a bad read never reserves land (Kesho via main, 07:26)
+                    Debug.Log("[TKFIT] fallback "+kind+" civ="+e.civ+" measured="+(body.x*2f).ToString("F2")+"x"+(body.y*2f).ToString("F2")+
+                              "m is over the "+FitMaxBodyMetres.ToString("F1")+"m cap - the static rect "+
+                              (e.footprintHalfX*2f).ToString("F2")+"x"+(e.footprintHalfZ*2f).ToString("F2")+"m is used");
+                } else {
+                    e.footprintHalfX=body.x; e.footprintHalfZ=body.y;
+                    e.radius=Mathf.Max(body.x,body.y);
+                    RememberBody(kind,e.civ,body);
+                }
+            } else {
+                Debug.Log("[TKFIT] fallback "+kind+" civ="+e.civ+" measured nothing (no renderers) - the static rect "+
+                          (e.footprintHalfX*2f).ToString("F2")+"x"+(e.footprintHalfZ*2f).ToString("F2")+"m is used");
             }
         }
         // The idle driver was only ever reached through BuildingArt.Build, and DressTick calls
@@ -7763,6 +7773,11 @@ public class GameBootstrap : MonoBehaviour
         new System.Collections.Generic.Dictionary<string,Vector2>();
     static readonly System.Collections.Generic.HashSet<string> bodyLogged =
         new System.Collections.Generic.HashSet<string>();
+    // Kesho's one fear (via main, 2026-12-31 07:26 EET): a wrong measurement must never lock the land -
+    // "أرض مقفولة = اللعبة ميتة". A body wider than this share of the map's width is not a building,
+    // it is a bad read, and it falls back to the static rect with a line naming both numbers.
+    public const float FitMaxBodyFraction=0.20f;
+    public static float FitMaxBodyMetres{ get{ return BattleManager.MapHalfX*2f*FitMaxBodyFraction; } }
     public static Vector2 BodyHalfExtents(GameObject m){
         if(m==null) return Vector2.zero;
         Bounds b=new Bounds(); bool first=true;
@@ -7795,6 +7810,13 @@ public class GameBootstrap : MonoBehaviour
             if(probe!=null){ measured=BodyHalfExtents(probe); UnityEngine.Object.Destroy(probe); }
         } catch(System.Exception ex){ Debug.Log("[TKBODY] probe "+kind+" failed "+ex.GetType().Name); }
         if(measured.x>0.05f&&measured.y>0.05f){
+            if(measured.x*2f>FitMaxBodyMetres||measured.y*2f>FitMaxBodyMetres){
+                bodyCache[key]=table;
+                Debug.Log("[TKFIT] fallback "+kind+" civ="+civ+" measured="+(measured.x*2f).ToString("F2")+"x"+(measured.y*2f).ToString("F2")+
+                          "m is over the "+FitMaxBodyMetres.ToString("F1")+"m cap - the static rect "+
+                          (table.x*2f).ToString("F2")+"x"+(table.y*2f).ToString("F2")+"m is used");
+                return table;
+            }
             bodyCache[key]=measured;
             if(bodyLogged.Add(key))
                 Debug.Log("[TKBODY] "+kind+" civ="+civ+" body="+(measured.x*2f).ToString("F2")+"x"+(measured.y*2f).ToString("F2")+
