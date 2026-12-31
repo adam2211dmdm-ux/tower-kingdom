@@ -1078,13 +1078,30 @@ public class TestDriver : MonoBehaviour
             Capture(prefix+"-"+e.kind+"-close");
             HudForEntityShot(false);
             FrameCheck(prefix+"-"+e.kind+"-close",e);
-            game.camOverride=false;
-            game.SnapCamForTest(1.0f,e.Pos.x,e.Pos.z);
-            yield return new WaitForSeconds(0.3f);
+            // The gameplay shot is FRAMED ON THE UNIT, like the close-up, and only wider (main
+            // 2026-12-31 02:25 EET). It used to drop the override and snap the real play camera,
+            // which left a man at 3-5% of the frame with another unit's kit or a rock owning the
+            // centre, so the presence gate - which keeps its centre rule - failed units that are
+            // plainly drawn. 4.2x the subject instead of 2.4x: the surroundings are readable and
+            // the unit still owns the centre of its own frame.
+            game.camOverridePos=ClearCamSpot(at,Vector3.forward,Mathf.Max(5.0f,size*4.2f),
+                                             Mathf.Max(1.6f,size*1.4f),out look,
+                                             e.model!=null?e.model.transform:null);
+            game.camOverrideLook=look;
+            yield return new WaitForSeconds(0.35f);
             HudForEntityShot(true);
             Capture(prefix+"-"+e.kind+"-cam");
             HudForEntityShot(false);
             FrameCheck(prefix+"-"+e.kind+"-cam",e,"presence");
+            // The real play camera still gets its frame, as an EXTRA shot that does not gate: it
+            // answers "is this what the player sees" without being asked to prove the unit is there.
+            game.camOverride=false;
+            game.SnapCamForTest(1.0f,e.Pos.x,e.Pos.z);
+            yield return new WaitForSeconds(0.3f);
+            HudForEntityShot(true);
+            Capture(prefix+"-"+e.kind+"-wide");
+            HudForEntityShot(false);
+            FrameCheck(prefix+"-"+e.kind+"-wide",e,"info");
         }
         // ===== the horse's two-level mesh swap, proved at both ends of the zoom =====
         // main, 2026-12-30 14:02 EET: a mesh swap that is wrong turns the horse inside-out or drops
