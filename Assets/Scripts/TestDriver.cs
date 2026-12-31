@@ -4929,8 +4929,11 @@ public class TestDriver : MonoBehaviour
                 if(ctrl!=null) an.CrossFade(Animator.StringToHash("Attack"),0.05f);
                 float lo=999f,hi=-999f; int samples=0; float t0=Time.time;
                 while(Time.time-t0<1.2f){
-                    var ra=an.GetBoneTransform(HumanBodyBones.RightArm);
-                    var rf=an.GetBoneTransform(HumanBodyBones.RightForeArm);
+                    // GetBoneTransform is only legal on a humanoid avatar: a body whose avatar
+                    // failed would throw here and take the whole proof down with it, so the
+                    // lookup is guarded and the line reports human=false instead.
+                    var ra=human?an.GetBoneTransform(HumanBodyBones.RightArm):null;
+                    var rf=human?an.GetBoneTransform(HumanBodyBones.RightForeArm):null;
                     if(ra!=null&&rf!=null){
                         Vector3 d=rf.position-ra.position;
                         if(d.sqrMagnitude>0.000001f){
