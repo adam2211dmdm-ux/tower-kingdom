@@ -147,6 +147,28 @@ public class TKFrameProbe : MonoBehaviour
             Debug.Log("[TKPFRAME] lodkind "+k+" renderers="+byModel[k][0]+" withLODGroup="+byModel[k][1]
                 +" transitions="+levels);
         }
+        // The gate main asked for (main, 2026-01-01 01:45 EET): a model that ships LOD files beside
+        // it must carry a LODGroup. farm_crop shipped farm_crop_LOD1.fbx and _LOD2.fbx, was spawned
+        // without the _LOD0 suffix, and drew LOD0 for ever while the frame table quietly reported
+        // withLODGroup=0. That is now a named failure instead of a number somebody has to notice.
+        int lodProbed=0, lodFail=0;
+        foreach(var k in keys)
+        {
+            if(byModel[k][1]>0) continue;            // it has a group, nothing to answer
+            string stem=k;
+            int sl=stem.LastIndexOf('/');
+            if(sl>=0) stem=stem.Substring(sl+1);
+            if(stem.EndsWith("_LOD0")) stem=stem.Substring(0,stem.Length-5);
+            if(string.IsNullOrEmpty(stem)) continue;
+            lodProbed++;
+            var probe=Resources.Load<GameObject>(Models.ResPath(stem+"_LOD1"));
+            if(probe==null) continue;                 // no LOD files beside it: single mesh is correct
+            lodFail++;
+            Debug.Log("[TKLODGATE] FAIL "+k+" has "+stem+"_LOD1 beside it and withLODGroup=0, renderers="
+                +byModel[k][0]+" tris="+(perModelTris.ContainsKey(k)?perModelTris[k]:0));
+        }
+        Debug.Log("[TKLODGATE] kindsProbed="+lodProbed+" missingGroup="+lodFail
+            +" verdict="+(lodFail==0?"PASS":"FAIL"));
 
         // 4. Cost at the default camera. Frustum test is GeometryUtility.TestPlanesAABB against the
         //    renderer's own world bounds, so "inFrustum" means the camera would submit it. Triangles
@@ -244,6 +266,11 @@ public class TKFrameProbe : MonoBehaviour
             +" trisDrawn="+trisDrawn+" trisAllLOD0InFrustum="+trisIn
             +" drawCallFloor="+Mathf.Max(matsInFrustum.Count,meshesInFrustum.Count)
             +" ceiling150k="+(trisDrawn<=150000?"PASS":"OVER by "+(trisDrawn-150000)));
+        // One line for main to quote (main, 2026-01-01 01:45 EET): trisDrawn, the ceiling and the
+        // over/under in one place, so the budget answer does not have to be assembled from the
+        // summary line and the ceiling text on the end of it.
+        Debug.Log("[TKPFRAME] BUDGET trisDrawn="+trisDrawn+" ceiling=150000 delta="+(trisDrawn-150000>0?"+":"")+(trisDrawn-150000)
+            +" verdict="+(trisDrawn<=150000?"UNDER":"OVER"));
         var tm=new List<KeyValuePair<string,long>>(perModelTris);
         tm.Sort((a,b)=>b.Value.CompareTo(a.Value));
         int n=0;

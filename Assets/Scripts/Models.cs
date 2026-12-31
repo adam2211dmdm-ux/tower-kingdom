@@ -530,9 +530,18 @@ public static class Models
             if(span<3f) return 0;   // an effect a few decimetres across: copies cost more than they save
         }
         string stem=packed?name.Substring(0,name.Length-5):name;
-        if(!packed) return AttachGeneratedLods(go,stem);
+        // A pack that ships LOD files beside its model gets a group whether or not the spawn name
+        // ends in _LOD0 (main, 2026-01-01 01:45 EET). farm_crop ships farm_crop_LOD1.fbx and
+        // _LOD2.fbx beside it, is spawned as "farm_crop", so it fell through to the generated path,
+        // found nothing in ModelsGenerated - its mesh is multi-submesh and LodGenerator skips those -
+        // and drew LOD0 for ever: run 53047107657 read farm_crop renderers=360 withLODGroup=0 at
+        // 24,120 tris. Generated meshes are still preferred for the kit models that have none.
+        if(!packed){
+            int generated=AttachGeneratedLods(go,stem);
+            if(generated>0) return generated;
+        }
         var p1=Resources.Load<GameObject>(ResPath(stem+"_LOD1"));
-        if(p1==null) return AttachGeneratedLods(go,stem);
+        if(p1==null) return 0;
         var p2=Resources.Load<GameObject>(ResPath(stem+"_LOD2"));
         var root=go.transform;
         var levels=new List<Renderer[]>();
