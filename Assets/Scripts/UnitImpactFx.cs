@@ -42,6 +42,15 @@ public class UnitImpactFxInstance : MonoBehaviour
         if (n.Contains("flash")) return Resources.Load<Texture2D>("Fx/tex_flash_strike");
         if (n.Contains("darkdust") || (n.Contains("dust") && n.Contains("dark"))) return Resources.Load<Texture2D>("Fx/tex_dark_dust");
         if (n.Contains("dust")) return Resources.Load<Texture2D>("Fx/tex_ground_dust");
+        // Archer impact material fix v2 (Echo, Instinct 194129, installed 2026-12-31 07:36 EET): five
+        // of the archer's thirteen parts had a material slot but no texture file, so this lookup
+        // found nothing and the parts counted as missing. The pack now ships a PNG named exactly
+        // after each material, so the name is the whole binding - no .mat files and no table.
+        if (n.Contains("fletchingwhite")) return Resources.Load<Texture2D>("Fx/Mat_FletchingWhite");
+        if (n.Contains("fletching")) return Resources.Load<Texture2D>("Fx/Mat_Fletching");
+        if (n.Contains("steel")) return Resources.Load<Texture2D>("Fx/Mat_Steel");
+        if (n.Contains("woodlight")) return Resources.Load<Texture2D>("Fx/Mat_WoodLight");
+        if (n.Contains("wood")) return Resources.Load<Texture2D>("Fx/Mat_Wood");
         return null;
     }
 
