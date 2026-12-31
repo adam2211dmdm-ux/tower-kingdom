@@ -6245,7 +6245,23 @@ public class TestDriver : MonoBehaviour
                 // the MODEL only: the entity also carries its info label and health bar, which
                 // float above the building and are not part of the asset. Run 26 measured them
                 // as if they were, which is why the farm read 8.61 m against a claim of 7.52.
-                var mroot=me.model!=null?me.model:me.gameObject;
+                // `me.gameObject` on an entity the game has already destroyed throws
+                // NullReferenceException out of Component.get_gameObject - that is the exception
+                // that ended the proof coroutine at the forge in run 52896842939 (and at the
+                // cookhouse in the run before, where the isolated renderer read let it through).
+                // A destroyed entity is recorded and skipped instead of dereferenced.
+                if(me==null){
+                    Debug.Log("[TKMODEL] "+mk[mi]+" entity is gone before the capture - recorded, proof continues");
+                    CheckAbsent(mk[mi]+" model capture","the entity was destroyed before it could be measured");
+                    continue;
+                }
+                GameObject mroot=null;
+                try { mroot=me.model!=null?(GameObject)me.model:me.gameObject; }
+                catch(System.Exception ex){
+                    Debug.Log("[TKMODEL] "+mk[mi]+" model access failed "+ex.GetType().Name+" - recorded, proof continues");
+                    CheckAbsent(mk[mi]+" model capture","the model could not be reached: "+ex.GetType().Name);
+                    continue;
+                }
                 // This is where run 52888593410 died: NullReferenceException out of
                 // Component.get_gameObject, one line after the build-site log, and the throw ended
                 // the whole proof coroutine - the idle checks, the unit sheet and everything after
