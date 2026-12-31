@@ -1897,6 +1897,7 @@ public class GameBootstrap : MonoBehaviour
         col.color=grad;
         var sol=ps.sizeOverLifetime; sol.enabled=true;
         sol.size=new ParticleSystem.MinMaxCurve(1f,AnimationCurve.EaseInOut(0f,0.4f,1f,0.15f));
+        go.AddComponent<SparkleCull>();   // stops the loop when the camera is far (main, 19:31 EET)
         var rend=ps.GetComponent<ParticleSystemRenderer>();
         rend.material=BattleManager.FxMat();
         rend.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -10855,5 +10856,28 @@ public class LongPressHandler : MonoBehaviour,
     void Update(){
         if(downT>0&&!fired&&Time.time-downT>0.55f){ fired=true;
             if(onLongPress!=null) onLongPress(); }
+    }
+}
+
+// A looping sparkle that runs forever is a particle system paying for itself off screen. This stops
+// it when the gameplay camera is further than range metres away and starts it again on the way back,
+// so the decoration is unchanged on screen and costs nothing off it (main, 2026-12-31 19:31 EET).
+public class SparkleCull : MonoBehaviour
+{
+    public float range=45f;
+    ParticleSystem ps;
+    Transform camT;
+    bool wasNear=true;
+    void Awake(){ ps=GetComponent<ParticleSystem>(); }
+    void Update()
+    {
+        if(ps==null) return;
+        if(camT==null){ var c=Camera.main; if(c==null) return; camT=c.transform; }
+        float r=range+8f;   // hysteresis: a sparkle does not flicker on and off at one distance
+        bool near=(camT.position-transform.position).sqrMagnitude<r*r;
+        if(near==wasNear) return;
+        wasNear=near;
+        if(near) ps.Play(true);
+        else ps.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
     }
 }

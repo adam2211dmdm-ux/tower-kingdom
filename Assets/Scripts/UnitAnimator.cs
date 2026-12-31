@@ -81,7 +81,11 @@ public class UnitAnimator : MonoBehaviour
         if (anim == null) return;
 
         anim.applyRootMotion = false;                 // root motion on = the clip slides the unit
-        anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+        // CullUpdateTransforms, not AlwaysAnimate (main, 2026-12-31 19:31 EET): every unit kept
+        // animating when the camera could not see it, and a match can hold 140 of them. This mode
+        // keeps the last pose and skips the work off screen, so a unit that walks back into view
+        // does not snap to a T-pose.
+        anim.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
 
         named = true;
         for (int i = 0; i < StateNames.Length; i++)
