@@ -1318,6 +1318,11 @@ public class GameBootstrap : MonoBehaviour
             // 10 m short at each end. That is the mesh, not this line, and the guard below says so
             // in the log instead of stretching it back.
             terrain.transform.localScale=new Vector3(1f,0.45f,1f);
+            // The decimated ground goes in before the height registration (main, 2026-12-31 21:55
+            // EET): the flat interior is merged at build time, the cliffs and the water line are not
+            // touched, and units must stand on the mesh the camera draws - registering the old mesh
+            // and drawing the new one is the one way this could put a unit under the ground.
+            TerrainDecimator.SwapIn(terrain);
             BattleManager.RegisterTerrainMesh(terrain); // units stand on this mesh, not y=0
             // Ground fix 2026-12-27 (Instinct/Adam): regenerate terrain UVs
             // from vertex world XZ instead of trusting the FBX import, so

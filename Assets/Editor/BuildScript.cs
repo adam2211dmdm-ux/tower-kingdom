@@ -71,6 +71,11 @@ public static class BuildScript
         // per role, from the clips in Assets/Resources/Characters/Clips
         MixamoControllers.CreateAll();
         LodGenerator.GenerateAll();   // decimated LOD1/LOD2 for the kit models, which ship none
+        // The ground is 187,500 triangles on a 0.6 m grid and 62% of them are on flat interior
+        // (main, 2026-12-31 21:55 EET: terrain decimation on the flat parts, cliffs and shoreline
+        // kept). This writes Resources/ModelsGenerated/terrain_ground_decimated and logs what it
+        // removed and the largest height change it caused.
+        TerrainDecimate.Build();
         CreateKingAnimator();
         CreateScene();
         ConfigurePlayer();
