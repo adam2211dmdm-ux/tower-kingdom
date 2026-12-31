@@ -397,17 +397,18 @@ public class CavalryHorse : MonoBehaviour
         // self-describing.
         // The body is the LARGEST SKINNED PART, not a part whose name contains "body": the run of
         // 2026-12-30 picked Tack_Blanket that way, because no mesh in this horse is called Body, and
-        // reported the animal as 167% of the frame height. localBounds is used, not bounds, because
-        // a skinned renderer's runtime bounds are inflated by the rig and do not describe what is on
-        // screen.
+        // reported the animal as 167% of the frame height. Size is taken in WORLD space now: a part
+        // authored small and scaled up by its own transform (this horse's body is, at a bone scale
+        // of 95) has a tiny local box and a large one on screen, which is how localBounds volume
+        // came to pick a 60 cm saddle blanket over the animal (main 2026-12-31 02:23 EET).
         lodBody = null;
         {
             float best = -1f;
             foreach (var p in lodParts)
             {
                 if (p.smr == null) continue;
-                var lb2 = p.smr.localBounds.size;
-                float v = lb2.x * lb2.y * lb2.z;
+                var wb2 = LocalBoundsOf(p.smr).size;
+                float v = wb2.x * wb2.y * wb2.z;
                 if (v > best) { best = v; lodBody = p.smr; }
             }
         }
