@@ -2380,6 +2380,52 @@ public class TestDriver : MonoBehaviour
                     Destroy(wgo);
                 }
             }
+            // Farm dark v2 (Muse, approved by Kesho, installed 2026-12-31 09:31 EET): the last building
+            // that had one model for both sides. The check compares it against the light farm's own
+            // measured body, because the two must occupy the same land in the world.
+            {
+                var f2go = Models.Spawn("farm_v6/red/farm-dark_LOD0", null, new Vector3(-6f, 0f, -148f), 0f, 1f);
+                if (f2go == null) { Debug.Log("[TKFM2] dark farm model did not load"); CheckAbsent("farm dark v2 install", "Models.Spawn returned null"); }
+                else {
+                    yield return new WaitForSeconds(0.6f);
+                    var f2r = f2go.GetComponentInChildren<Renderer>();
+                    Vector3 f2sz = f2r != null ? f2r.bounds.size : Vector3.zero;
+                    var f2parts = new List<Transform>();
+                    foreach (var t in f2go.GetComponentsInChildren<Transform>(true))
+                        if (t != null && t.name.ToLowerInvariant().StartsWith("anim_")) {
+                            bool copy = false;
+                            for (var pt = t; pt != null && pt != f2go.transform; pt = pt.parent)
+                                if (pt.GetComponent<Models.LodChild>() != null) { copy = true; break; }
+                            if (!copy) f2parts.Add(t);
+                        }
+                    var f2q = new Quaternion[f2parts.Count]; var f2p = new Vector3[f2parts.Count];
+                    var f2s = new Vector3[f2parts.Count];
+                    for (int i = 0; i < f2parts.Count; i++) { f2q[i] = f2parts[i].localRotation; f2p[i] = f2parts[i].localPosition; f2s[i] = f2parts[i].localScale; }
+                    yield return new WaitForSeconds(1.4f);
+                    int f2moved = 0;
+                    for (int i = 0; i < f2parts.Count; i++) {
+                        float dr = Quaternion.Angle(f2q[i], f2parts[i].localRotation);
+                        float dp = Vector3.Distance(f2p[i], f2parts[i].localPosition);
+                        float ds = Vector3.Distance(f2s[i], f2parts[i].localScale);
+                        if (dr > 0.5f || dp > 0.002f || ds > 0.0005f) f2moved++;
+                    }
+                    Debug.Log("[TKFM2] dark farm model=" + f2go.name +
+                              " size=" + f2sz.x.ToString("F2") + "x" + f2sz.z.ToString("F2") + "x" + f2sz.y.ToString("F2") + "m" +
+                              " animParts=" + f2parts.Count + " moved=" + f2moved);
+                    Check("farm dark v2 measures 4.48x5.06x7.50 (" + f2sz.x.ToString("F2") + "x" + f2sz.z.ToString("F2") + "x" + f2sz.y.ToString("F2") + ")",
+                          Mathf.Abs(f2sz.x - 4.48f) <= 0.15f && Mathf.Abs(f2sz.z - 5.06f) <= 0.15f && Mathf.Abs(f2sz.y - 7.50f) <= 0.15f);
+                    Check("farm dark v2 carries its 8 idle parts (" + f2parts.Count + ")", f2parts.Count == 8);
+                    Check("farm dark v2 moves (" + f2moved + " of " + f2parts.Count + ")", f2moved > 0);
+                    Vector3 f2look;
+                    game.camOverride = true;
+                    game.camOverridePos = ClearCamSpot(f2go.transform.position + Vector3.up * 2.6f, Vector3.forward, 20f, 7f, out f2look, f2go.transform);
+                    game.camOverrideLook = f2look;
+                    yield return new WaitForSeconds(0.5f);
+                    Capture("04j-farm-dark-gameplay");
+                    game.camOverride = false;
+                    Destroy(f2go);
+                }
+            }
             // Every building, one at a time, on empty ground (Kesho via main, 2026-12-31 07:26 EET):
             // the reservation change must not make anything unbuildable. 19 kinds, each placed and
             // measured, and the share of the land they take printed at the end. Then the opposite:

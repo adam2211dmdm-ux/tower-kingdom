@@ -1036,7 +1036,16 @@ public static class Models
             // metres (4.49 x 5.08 x 7.52), with the team cloth on a banner material the player's
             // side has swapped to blue. The v4 building_home_A_* files stay for the menu backdrop
             // homes, which are a different thing and keep their own look.
-            case "farm": return "farm_v5/farm_v5";
+            // farm dark v2 (Muse, approved by Kesho, installed 2026-12-31 09:31 EET): the farm was the
+            // last building sharing one model across both sides, so a dark player saw the light farm.
+            // The dark farm is a bone-and-hide farmhouse with a hay crane, weathervane and crop rows.
+            // 4.48 x 5.06 x 7.50 m in all three LODs, base on y=0, 17 objects (9 Static merged +
+            // 8 Anim_), 12 materials = 12 textures, raw tris 25404 / 11735 / 6050. Its footprint is
+            // 4.48 x 5.06, exactly the light farm's, so the two sides occupy the same land.
+            case "farm":
+                if(team==1 && Resources.Load<GameObject>("Models/farm_v6/red/farm-dark_LOD0")!=null)
+                    return "farm_v6/red/farm-dark_LOD0";
+                return "farm_v5/farm_v5";
             // waterworks v3 (2026-12-28, Muse, Kesho approved): replaces the windmill the station
             // used to borrow, which read as a farm building with a waterfall attached.
             // waterworks dark v2 (Muse, approved by Kesho, installed 2026-12-31 09:13 EET): the bone
