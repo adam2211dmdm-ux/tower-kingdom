@@ -312,6 +312,33 @@ jobs:
           echo "--- proof31 FAIL lines ---"
           grep -h 'TKPROOF31\] FAIL' proof/proof-*.log 2>/dev/null || echo "none"
 
+      # The balance derivation base is a build failure, not a warning (Kesho via main, 2026-12-31
+      # 07:59 EET, Telegram 319212944). A unit that is not priced off 1 elixir = 8 hp = 1.2 dps, or
+      # whose efficiency falls outside 95-103%, cannot ship: the proof prints one [TKBAL] line per
+      # unit and this step stops the run on the first FAIL line. The units approved before the base
+      # are grandfathered in code and print grandfathered=true instead.
+      - name: Balance base gate
+        if: always()
+        run: |
+          set -e
+          if ls proof/proof-*.log >/dev/null 2>&1; then
+            bal=$(grep -h '\[TKBAL\]' proof/proof-*.log 2>/dev/null | wc -l)
+            bad=$(grep -h '\[TKBAL\].*FAIL' proof/proof-*.log 2>/dev/null | wc -l)
+            echo "TKBAL lines: $bal   TKBAL FAIL lines: $bad"
+            grep -h '\[TKBAL\]' proof/proof-*.log 2>/dev/null | tail -30 || true
+            if [ "$bad" -ne 0 ]; then
+              echo "::error::$bad unit(s) outside the balance base - see the [TKBAL] FAIL lines above"
+              exit 1
+            fi
+            if [ "$bal" -eq 0 ]; then
+              echo "::error::no [TKBAL] line in any proof log - the balance check never ran"
+              exit 1
+            fi
+          else
+            echo "::error::no proof logs - the balance gate cannot run"
+            exit 1
+          fi
+
       - name: Upload proof logs
         if: always()
         uses: actions/upload-artifact@v4

@@ -66,6 +66,41 @@ public class UnitDef {
             magic=true,splashRadius=3.0f,
             roleAr="unit.darkcatapult.role",strongAr="unit.darkcatapult.strong",weakAr="unit.darkcatapult.weak"},
     };
+    // ===== the balance derivation base (Kesho via main, 2026-12-31 07:59 EET, Telegram 319212944) =====
+    // Every unit that ships is priced off one base and its efficiency has to land in one band. This is
+    // a check, not a convention: the proof logs [TKBAL] for every unit and the workflow fails the run
+    // on a single [TKBAL] FAIL line, so a unit cannot ship without its derived values appearing.
+    // The units that exist today are grandfathered: their numbers were approved before the base and
+    // are not re-derived here, which is why the swordsman can sit outside the band and still pass.
+    public const float BaseHpPerElixir = 8.0f;    // 1 elixir = 8 effective hp
+    public const float BaseDpsPerElixir = 1.20f;  // 1 elixir = 1.20 effective dps
+    public const float WorthDr = 1.00f;           // armour is worth its fraction in extra effective hp
+    public const float WorthReachPerM = 0.05f;    // each metre of reach beyond melee is worth 5% dps
+    public const float WorthSplashPerM = 0.35f;   // each metre of splash radius is worth 35% dps
+    public const float WorthMagic = 0.15f;        // magic keeps part of the target's armour out
+    public const float MeleeReach = 1.5f;
+    public const float EffLowPct = 95f, EffHighPct = 103f;
+    static readonly string[] Grandfathered = { "swordsman","archer","knight","cavalry","catapult",
+        "firemage","magicarcher","shadowknight","darkcavalry","darkcatapult" };
+    public static bool IsGrandfathered(string k){
+        foreach(var g in Grandfathered) if(g==k) return true;
+        return false;
+    }
+    public static float HpEffective(UnitDef d){ return d.hp*(1f+WorthDr*d.dr); }
+    public static float DpsEffective(UnitDef d){
+        float v=d.rate>0f?d.dmg/d.rate:0f;
+        v*=1f+WorthReachPerM*Mathf.Max(0f,d.range-MeleeReach);
+        v*=1f+WorthSplashPerM*d.splashRadius;
+        if(d.magic) v*=1f+WorthMagic;
+        return v;
+    }
+    public static float DerivedPrice(UnitDef d){
+        return HpEffective(d)/BaseHpPerElixir + DpsEffective(d)/BaseDpsPerElixir;
+    }
+    public static float Efficiency(UnitDef d){
+        float p=DerivedPrice(d);
+        return p>0f?HpEffective(d)*DpsEffective(d)/(p*p):0f;
+    }
     // the five text fields hold Loc keys; these read them through the table
     public string Name{ get{ return Loc.T(nameAr); } }
     public string BuildingName{ get{ return Loc.T(buildingAr); } }

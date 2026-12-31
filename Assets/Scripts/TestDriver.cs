@@ -5652,6 +5652,36 @@ public class TestDriver : MonoBehaviour
             Debug.Log("[TKFACTION] counter knight->cavalry="+knC.ToString("F2")+" (expect 129.92)");
             Check("faction: knight counter on cavalry intact", Mathf.Abs(knC-129.92f)<0.05f);
         }
+        // ===== the balance derivation base, enforced (Kesho via main, 2026-12-31 07:59 EET) =====
+        // A unit that ships has to come out of the base with its efficiency inside the band. The ten
+        // units that were approved before the base are grandfathered and only reported; anything else
+        // is a build failure, and the workflow fails the run on the [TKBAL] FAIL line.
+        {
+            var rows=new System.Collections.Generic.List<UnitDef>();
+            rows.AddRange(UnitDef.All); rows.AddRange(UnitDef.AllMagic);
+            float sum=0f; int gf=0;
+            foreach(var d in rows) if(UnitDef.IsGrandfathered(d.kind)){ sum+=UnitDef.Efficiency(d); gf++; }
+            float mean=gf>0?sum/gf:1f;
+            int bad=0;
+            foreach(var d in rows){
+                bool grand=UnitDef.IsGrandfathered(d.kind);
+                float eff=UnitDef.Efficiency(d), pct=mean>0f?100f*eff/mean:0f;
+                float dp=UnitDef.DerivedPrice(d);
+                float charged=BattleManager.PerSoldierCost(d);
+                float diff=dp>0f?100f*(charged-dp)/dp:0f;
+                bool ok = grand || (pct>=UnitDef.EffLowPct && pct<=UnitDef.EffHighPct && Mathf.Abs(diff)<=10f);
+                if(!ok) bad++;
+                Debug.Log("[TKBAL] kind="+d.kind+" grandfathered="+grand+" charged="+charged.ToString("F0")+
+                          " derived="+dp.ToString("F1")+" diff="+diff.ToString("F1")+"%"+
+                          " eff="+pct.ToString("F1")+"% hp_eff="+UnitDef.HpEffective(d).ToString("F0")+
+                          " dps_eff="+UnitDef.DpsEffective(d).ToString("F1")+" "+(ok?"ok":"FAIL"));
+            }
+            Debug.Log("[TKBAL] units="+rows.Count+" grandfathered="+gf+" failing="+bad+
+                      " band="+UnitDef.EffLowPct.ToString("F0")+"-"+UnitDef.EffHighPct.ToString("F0")+
+                      "% base=1 elixir = "+UnitDef.BaseHpPerElixir.ToString("F0")+" hp = "+
+                      UnitDef.BaseDpsPerElixir.ToString("F2")+" dps");
+            Check("balance base: every unit added since ebf77a7 is priced off the base", bad==0);
+        }
         // ===== wall vs building (Kesho, 2026-12-28) =====
         // No perimeter segment may run through a building. Measured on the real renderer bounds of
         // the objects that exist, not on a second table of positions, and it runs here because the
