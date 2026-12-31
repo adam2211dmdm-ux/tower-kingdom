@@ -4722,15 +4722,29 @@ public class BattleManager : MonoBehaviour
                 if(!t.isUnit && Vector3.Distance(wasAt,e.Pos)<0.02f){
                     e.blockedT+=dt;
                     if(e.blockedT>0.6f){
-                        Entity blocker=null; float reach=e.range+0.6f;
-                        foreach(var o in entities){
-                            if(o==null||o==t||o==e||o.team==e.team||o.isUnit||!o.Alive) continue;
-                            if(o.kind=="centralcastle") continue;              // neutral objective, order only
-                            if(o.kind=="king" && KingShielded(o)) continue;
-                            float od=SurfaceDistance(e.Pos,o);
-                            if(od<reach){ reach=od; blocker=o; }
+                        // Kesho via main, 2026-12-31 10:35 EET: "a unit fights enemy units it meets first
+                        // and never abandons a fight to hit a wall." The stone is only taken when the
+                        // ordered target is a building (t.isUnit false, above), the move is blocked, AND
+                        // no enemy unit is engaging - AcquireTarget here is the same scan the fight
+                        // branch uses, and if it returns a unit the unit keeps that fight. An order at
+                        // an enemy battalion therefore never touches a wall.
+                        var engager=AcquireTarget(e);
+                        bool unitEngaging=engager!=null&&engager.isUnit;
+                        Entity blocker=null;
+                        if(!unitEngaging){
+                            float reach=e.range+0.6f;
+                            foreach(var o in entities){
+                                if(o==null||o==t||o==e||o.team==e.team||o.isUnit||!o.Alive) continue;
+                                if(o.kind=="centralcastle") continue;              // neutral objective, order only
+                                if(o.kind=="king" && KingShielded(o)) continue;
+                                float od=SurfaceDistance(e.Pos,o);
+                                if(od<reach){ reach=od; blocker=o; }
+                            }
                         }
                         if(blocker!=null){
+                            Debug.Log("[TKWALLATK] "+e.kind+" team="+e.team+" blocked at "+e.Pos.x.ToString("F1")+","+e.Pos.z.ToString("F1")+
+                                      " target="+t.kind+" -> attacking "+blocker.kind+" at "+blocker.Pos.x.ToString("F1")+","+blocker.Pos.z.ToString("F1")+
+                                      " engager=none");
                             e.target=blocker; e.attackObjective=blocker;
                             var bbat=BattalionOf(e);
                             if(bbat!=null && bbat.attackTarget==t){ bbat.attackTarget=blocker; bbat.path=null; }
