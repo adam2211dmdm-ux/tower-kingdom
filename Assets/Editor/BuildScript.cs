@@ -225,6 +225,25 @@ public static class BuildScript
             // as above, the member names are not relied on
             cimp.avatarSetup = (ModelImporterAvatarSetup)(body ? 1 : 0);
             cimp.importAnimation = clip;
+            // Every Mixamo take is called "mixamo.com", so the imported clips were all named
+            // mixamo.com: the controller states read as mixamo.com in the log, and
+            // UnitAnimator.FindAttackClipLength looks for attack/hit/shoot/chop in the clip name
+            // and never found one, so no attack was ever fitted to its damage cycle. Each clip
+            // takes its own file name instead (worker_build, soldier_attack, ...), which is what
+            // the state names and the proof lines already say.
+            if (clip)
+            {
+                string takeName = System.IO.Path.GetFileNameWithoutExtension(cpath);
+                var cis = cimp.defaultClipAnimations;
+                if (cis == null || cis.Length == 0) cis = cimp.clipAnimations;
+                if (cis != null && cis.Length > 0)
+                {
+                    bool renamed = false;
+                    for (int i = 0; i < cis.Length; i++)
+                        if (cis[i].name != takeName) { cis[i].name = takeName; renamed = true; }
+                    if (renamed) cimp.clipAnimations = cis;
+                }
+            }
             cimp.importCameras = false;
             cimp.importLights = false;
             cimp.SaveAndReimport();
