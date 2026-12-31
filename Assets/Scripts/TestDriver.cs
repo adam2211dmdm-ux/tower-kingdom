@@ -7693,7 +7693,7 @@ public class TestDriver : MonoBehaviour
                         Vector3 spot=game.battle.BuilderSpot(bsite);
                         Debug.Log("[TKBLD] bow t="+bowWait.ToString("F0")+"s constructT="+bsite.constructT.ToString("F2")+
                                   " pending="+bsite.pendingLevel+" hammering="+game.battle.BuilderHammering(bsite)+
-                                  " builder="+(bld!=null?bld.kind+"#"+bld.id:"none")+
+                                  " builder="+(bld!=null?bld.kind+"#"+bld.GetInstanceID():"none")+
                                   " dist="+(bld!=null?Vector3.Distance(bld.Pos,spot).ToString("F2"):"-")+
                                   " spot="+spot.x.ToString("F1")+","+spot.z.ToString("F1")+
                                   " spotBlocked="+(!game.CanBuildAt(0,"wall",spot)));
