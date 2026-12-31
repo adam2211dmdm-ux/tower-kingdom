@@ -3340,6 +3340,7 @@ public class BattleManager : MonoBehaviour
         UpdateTraining(dt);
         UpdateHunters(dt);
         UpdateConstruction(dt);
+        UpdateSealedNotice(dt);   // "your wall is closed - build a gate" (Kesho via main, 2026-12-31 07:19 EET)
         UpdateWorkers(dt);
         UpdateMedics(dt);   // stretcher rescue + bleeding + hospital healing
         UpdateWater(dt);    // channel digging + tank filling
@@ -5290,6 +5291,71 @@ public class BattleManager : MonoBehaviour
             return pathGrid;
         }
     }
+    // ---- the sealed-base notice (Kesho via main, 2026-12-31 07:19 EET) --------------------------
+    // "لو السور مقفول ومفيش بوابة، الوحدات اللي جوه ميقدرورش يخرجوا، واللعبة بتطلع تنبيه ابني بوابة."
+    // That notice did not exist anywhere in the code. The test is the one the units themselves
+    // experience: with this team's walls standing and no gate of its own, can a soldier walk from
+    // his king to the field's crossing point? One BFS over the same nav grid, gates opened for the
+    // owner by WalkableFor, so the answer cannot disagree with what the soldiers do.
+    int[] sealStamp = new int[NavGrid.W * NavGrid.H];
+    int[] sealQ = new int[NavGrid.W * NavGrid.H];
+    int sealGen;
+    bool[] sealAlerted = new bool[2];
+    float nextSealCheck;
+    public bool BaseSealedFor(int team, out int walls, out int gates) {
+        walls = 0; gates = 0;
+        if (nav == null) return false;
+        Entity king = null;
+        foreach (var e in entities) {
+            if (e == null || e.isUnit || !e.Alive || e.team != team) continue;
+            if (e.isGate) gates++;
+            if (e.kind == "wall") walls++;
+            if (e.kind == "king") king = e;
+        }
+        // No walls, no gate, or a gate of its own: nothing to warn about. A gate that stands in the
+        // wrong place is a different defect and is not this check's business.
+        if (king == null || walls == 0 || gates > 0) return false;
+        int sx = nav.Ix(king.Pos.x), sz = nav.Iz(king.Pos.z);
+        int tx = nav.Ix(IsTenBase ? 0f : BridgeX), tz = nav.Iz(0f);
+        if (++sealGen >= int.MaxValue) { sealGen = 1; System.Array.Clear(sealStamp, 0, sealStamp.Length); }
+        int head = 0, tail = 0;
+        int start = sz * NavGrid.W + sx;
+        sealStamp[start] = sealGen; sealQ[tail++] = start;
+        while (head < tail) {
+            int c = sealQ[head++];
+            int cx = c % NavGrid.W, cz = c / NavGrid.W;
+            if (cx == tx && cz == tz) return false;
+            for (int d = 0; d < 4; d++) {
+                int nx = cx + (d == 0 ? 1 : d == 1 ? -1 : 0);
+                int nz = cz + (d == 2 ? 1 : d == 3 ? -1 : 0);
+                if (nx < 0 || nz < 0 || nx >= NavGrid.W || nz >= NavGrid.H) continue;
+                int nc = nz * NavGrid.W + nx;
+                if (sealStamp[nc] == sealGen) continue;
+                if (!nav.WalkableFor(nx, nz, team)) continue;
+                sealStamp[nc] = sealGen;
+                if (tail < sealQ.Length) sealQ[tail++] = nc;
+            }
+        }
+        return true;
+    }
+    void UpdateSealedNotice(float dt) {
+        if (Time.time < nextSealCheck) return;
+        nextSealCheck = Time.time + 2f;   // twice a second is plenty for a state that changes on placement
+        for (int t = 0; t < 2; t++) {
+            int walls, gates;
+            bool sealedNow = BaseSealedFor(t, out walls, out gates);
+            if (sealedNow && !sealAlerted[t]) {
+                sealAlerted[t] = true;
+                Debug.Log("[TKGATE] team=" + t + " sealed=true walls=" + walls + " gates=" + gates +
+                          " - no route from the king to the crossing");
+                if (t == 0 && game != null) game.ShowBanner(Loc.T("bld.sealed"));   // the player's own base
+            } else if (!sealedNow && sealAlerted[t]) {
+                sealAlerted[t] = false;
+                Debug.Log("[TKGATE] team=" + t + " sealed=false walls=" + walls + " gates=" + gates);
+            }
+        }
+    }
+
     public void InvalidatePaths(){
         pathGrid=null; foreach(var b in battalions) b.path=null;
         // Instinct 186568: NavGrid flow fields are cached per target cell and

@@ -2276,6 +2276,7 @@ Add("bn.bldg_attacked","مبنى تحت الهجوم","A building is under attac
         Add("bld.gate.name","بوابة السور","Wall gate");
         Add("bld.gate.desc","قطعة سور فيها بوابة، جنودك يعدّوا منها والعدو يقف برّه أو يكسرها.","A wall piece with a gate — your soldiers pass through, the enemy stays out or breaks it down.");
         Add("bld.gate.drag","اسحب عشان تحط البوابة في فتحة السور، المس بإصبع تاني للإلغاء","Drag to set the gate in the wall opening - second finger cancels");
+        Add("bld.sealed","السور مقفول — ابني بوابة","Your wall is closed - build a gate");
         Add("bld.gate.cost","بوابة ×{0} التكلفة {1} إكسير","Gate x{0} - cost {1} elixir");
         Add("bld.river","محطة الماء لازم تكون قريبة من النهر عشان العمال يحفروا القناة","The water works must be near the river so the workers can dig the channel");
         Add("bld.bad_spot","مينفعش تبني هنا، لا في أرض العدو ولا في المية، ابنِ في أرضك","You cannot build here. Not on enemy ground, not in the water. Build on your own ground.");

@@ -1876,6 +1876,57 @@ public class TestDriver : MonoBehaviour
             game.SetCamForTest(0.9f, -34f);
             yield return new WaitForSeconds(0.8f);
             Capture("04-battle-base");
+            // The starter village, seen from above, with its numbers (main, 2026-12-31 07:15 EET):
+            // Kesho wants to look at the village before deciding whether to re-space it. With the
+            // real model footprints the light barracks is 30.66 m against a 7.17 m rect, and the
+            // measured overlaps say it sits on the castle, the archery and the sawmill. Each
+            // building's body is measured from its renderers with the LOD copies and the particle
+            // systems left out, so the number is the static body and not the smoke.
+            {
+                var vil = new List<Entity>();
+                foreach (var e in game.battle.entities)
+                    if (e != null && !e.isUnit && e.Alive && e.team == 0 && e.model != null) vil.Add(e);
+                var vb = new Bounds[vil.Count];
+                for (int i = 0; i < vil.Count; i++) {
+                    var e = vil[i];
+                    Bounds bb = new Bounds(e.Pos, Vector3.one); bool first = true;
+                    try {
+                        foreach (var r in e.model.GetComponentsInChildren<Renderer>(true)) {
+                            if (r == null || r is ParticleSystemRenderer) continue;
+                            bool copy = false;
+                            for (var pt = r.transform; pt != null && pt != e.model.transform; pt = pt.parent)
+                                if (pt.GetComponent<Models.LodChild>() != null) { copy = true; break; }
+                            if (copy) continue;
+                            if (first) { bb = r.bounds; first = false; } else bb.Encapsulate(r.bounds);
+                        }
+                    } catch (System.Exception ex) {
+                        Debug.Log("[TKBASE] " + e.kind + " body read failed " + ex.GetType().Name);
+                    }
+                    vb[i] = bb;
+                }
+                for (int i = 0; i < vil.Count; i++) {
+                    var e = vil[i];
+                    Vector2 rh = BattleManager.BuildingHalfExtents(e);
+                    string hits = "";
+                    for (int j = 0; j < vil.Count; j++) {
+                        if (j == i) continue;
+                        float dx = Mathf.Abs(vil[i].Pos.x - vil[j].Pos.x) - (vb[i].size.x + vb[j].size.x) * 0.5f;
+                        float dz = Mathf.Abs(vil[i].Pos.z - vil[j].Pos.z) - (vb[i].size.z + vb[j].size.z) * 0.5f;
+                        if (dx < 0f && dz < 0f) hits += " " + vil[j].kind + "(" + (-dx).ToString("F2") + "x" + (-dz).ToString("F2") + "m)";
+                    }
+                    Debug.Log("[TKBASE] kind=" + e.kind + " at " + e.Pos.x.ToString("F1") + "," + e.Pos.z.ToString("F1") +
+                              " body=" + vb[i].size.x.ToString("F2") + "x" + vb[i].size.z.ToString("F2") +
+                              " rect=" + (rh.x * 2f).ToString("F2") + "x" + (rh.y * 2f).ToString("F2") +
+                              (hits.Length > 0 ? " OVERLAPS" + hits : " clear"));
+                }
+                game.camOverride = true;
+                game.camOverridePos = new Vector3(0f, 62f, -46f);
+                game.camOverrideLook = new Vector3(0f, 0f, -42f);
+                yield return new WaitForSeconds(0.8f);
+                HudForEntityShot(false);
+                Capture("04c-starter-village-topdown");
+                game.camOverride = false;
+            }
         }
         // Adam: new castle proof — measured renderer bounds + closeups of both factions
         foreach (var e in game.battle.entities) {
