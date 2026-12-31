@@ -413,22 +413,29 @@ public class CavalryHorse : MonoBehaviour
         // authored small and scaled up by its own transform (this horse's body is, at a bone scale
         // of 95) has a tiny local box and a large one on screen, which is how localBounds volume
         // came to pick a 60 cm saddle blanket over the animal (main 2026-12-31 02:23 EET).
+        // Why the volume rule did not take (main, 2026-12-31 04:41 EET): it compared the VOLUME of
+        // each part's localBounds, and those boxes are authored in each part's own space. This
+        // horse's body is authored in the rig's 100x space while the tack is not, so the two
+        // numbers are not comparable and the saddle blanket kept winning. Vertex count is the one
+        // size measure no transform, bone scale or authored box can fake: the animal's body mesh
+        // has thousands of vertices and every tack part has hundreds. It is also cheap - read once
+        // at Attach, never per frame.
         lodBody = null;
         {
-            float best = -1f;
+            int bestV = -1;
             foreach (var p in lodParts)
             {
-                if (p.smr == null) continue;
-                var wb2 = LocalBoundsOf(p.smr).size;
-                float v = wb2.x * wb2.y * wb2.z;
-                if (v > best) { best = v; lodBody = p.smr; }
+                if (p.smr == null || p.smr.sharedMesh == null) continue;
+                int vc = p.smr.sharedMesh.vertexCount;
+                if (vc > bestV) { bestV = vc; lodBody = p.smr; }
             }
         }
         if (lodBody == null && lodParts.Count > 0) lodBody = lodParts[0].smr;
         Debug.Log("[TKHORSE] LOD instrument measures part=" +
                   (lodBody != null ? CleanName(lodBody.gameObject.name) : "none") +
                   " mesh=" + (lodBody != null && lodBody.sharedMesh != null ? lodBody.sharedMesh.name : "none") +
-                  " - the body, not the tack");
+                  " vertices=" + (lodBody != null && lodBody.sharedMesh != null ? lodBody.sharedMesh.vertexCount : 0) +
+                  " - chosen by vertex count, the body, not the tack");
         Debug.Log("[TKHORSE] LOD meshes: " + matched + " of " + own.Length +
                   " skinned renderers have a far mesh; swap at " + (HorseLodSwap * 100f).ToString("0") +
                   "% of screen height (confirmed by main 2026-12-30 14:03 EET)");

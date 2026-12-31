@@ -7837,6 +7837,8 @@ Capture("05-battle-mid");
                 + " driverParts=" + (idleComp != null ? idleComp.PartCount : -1)
                 + " moved=" + imoved + " maxRot=" + imaxRot.ToString("F2") + "deg"
                 + " maxPos=" + imaxPos.ToString("F3") + "m"
+                + " maxScale=" + imaxScl.ToString("F4") + " maxEmission=" + imaxEmis.ToString("F4")
+                + (istill.Length > 0 ? " still=[" + istill.Trim() + "]" : "")
                 + " renderers=" + idleRend + " materialSlots=" + idleMats);
             Check("building idle " + idleKind + " moves (moved=" + imoved + " of "
                 + animParts.Count + ")", imoved > 0);
