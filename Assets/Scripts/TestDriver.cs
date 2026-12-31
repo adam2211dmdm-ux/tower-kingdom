@@ -1330,11 +1330,36 @@ public class TestDriver : MonoBehaviour
             Entity king=null;
             foreach(var e in game.battle.entities) if(e!=null&&e.kind=="king"&&e.team==t){ king=e; break; }
             if(king==null){ Debug.Log("[TKGAME] castle team="+t+" NOT FOUND"); continue; }
-            game.SnapCamForTest(1.7f,king.Pos.x,king.Pos.z);
+            // Frame the castle from its own measured size (Instinct, 2026-01-01 01:20 EET). The 1.7x
+            // SnapCamForTest zoom was tuned for the boxy castle; run 53038069130 came back with the
+            // camera against a wall and 44-castle-blue did not show its castle at all. The distance
+            // now comes from the model's own bounds and the camera is raised above the wall line, so
+            // a 33.9 x 29.9 x 28.3 m building cannot fall out of its own frame. The direction is
+            // taken from outside the map, so the shot looks at the castle from the field side.
+            Bounds bb=default(Bounds); bool have=false;
+            if(king.model!=null){
+                foreach(var r in king.model.GetComponentsInChildren<Renderer>(true)){
+                    if(r==null) continue;
+                    if(!have){ bb=r.bounds; have=true; } else bb.Encapsulate(r.bounds);
+                }
+            }
+            Vector3 look=have?bb.center:king.Pos+Vector3.up*8f;
+            float cRad=have?bb.extents.magnitude:22f;
+            float cFov=game.Cam!=null?game.Cam.fieldOfView:52f;
+            float cDist=cRad/Mathf.Tan(cFov*0.5f*Mathf.Deg2Rad)*1.15f;
+            Vector3 cDir=new Vector3(0.55f,0.40f,t==0?-0.74f:0.74f).normalized;
+            bool cOvWas=game.camOverride;
+            game.camOverride=true;
+            game.camOverridePos=look+cDir*cDist;
+            game.camOverrideLook=look;
             yield return new WaitForSeconds(0.5f);
             Debug.Log("[TKGAME] castle team="+t+" at "+king.Pos.x.ToString("F1")+","+king.Pos.z.ToString("F1")+
-                      " model="+(king.model!=null?king.model.name:"-"));
+                      " model="+(king.model!=null?king.model.name:"-")+
+                      " bounds="+(have?bb.size.x.ToString("F1")+"x"+bb.size.y.ToString("F1")+"x"+bb.size.z.ToString("F1"):"none")+
+                      " camDist="+cDist.ToString("F1")+" look="+look.x.ToString("F1")+","+look.y.ToString("F1")+","+look.z.ToString("F1")+
+                      " framed="+FramedLine(king,king.Pos));
             Capture("44-castle-"+(t==0?"blue":"red"));
+            game.camOverride=cOvWas;
         }
         // dragon: one per team, out of the roosts CreaturePortraits already brought to level 2
         for(int t=0;t<2;t++){
