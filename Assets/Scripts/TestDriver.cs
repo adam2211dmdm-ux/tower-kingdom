@@ -7762,11 +7762,6 @@ Capture("05-battle-mid");
                 Debug.Log("[TKIDLE] " + idleKind + " not on the base and could not be placed - skipped");
                 continue;
             }
-            // Isolated step (main, 2026-12-31 04:41 EET): this block threw a
-            // NullReferenceException in run 52879778325 and took every check after it with it -
-            // the whole unit sheet was lost. A step that throws now records FAILED and the next
-            // building (and the rest of the proof) still runs.
-            try {
             ib.constructT = 0f; ib.hp = ib.maxHp;
             yield return new WaitForSeconds(0.6f);
             var idleComp = ib.model != null ? ib.model.GetComponentInChildren<BuildingIdle>(true) : null;
@@ -7837,8 +7832,16 @@ Capture("05-battle-mid");
             // transform at all, so a rotation/position test reads every pulse part as still - the
             // archery reported "moved=2 of 9" while its glow parts were working
             // (main, 2026-12-31 04:41 EET).
+            // Isolated step (main, 2026-12-31 04:41 EET). This measurement is where run
+            // 52879778325 threw NullReferenceException out of Transform.get_localRotation, and the
+            // throw ended the whole proof coroutine - no unit sheet at all. A part destroyed
+            // between the snapshot and the read is now caught, recorded as FAILED, and the proof
+            // continues. The yields above are outside the try because C# forbids a yield inside
+            // try/catch (CS1626).
             int imoved = 0; float imaxRot = 0f, imaxPos = 0f, imaxScl = 0f, imaxEmis = 0f;
             string istill = "";
+            bool idleThrew = false;
+            try {
             for (int i = 0; i < animParts.Count; i++) {
                 float dr = Quaternion.Angle(q0[i], animParts[i].localRotation);
                 float dp = Vector3.Distance(p0[i], animParts[i].localPosition);
@@ -7856,6 +7859,11 @@ Capture("05-battle-mid");
                 if (ds > imaxScl) imaxScl = ds;
                 if (de > imaxEmis) imaxEmis = de;
             }
+            } catch (System.Exception ex) {
+                idleThrew = true;
+                Debug.Log("[TKIDLE] FAILED " + idleKind + " idle measurement threw " + ex.GetType().Name
+                    + ": " + ex.Message + " - recorded, and the rest of the proof continues");
+            }
             // draw cost of the building as it stands (main, 2026-12-30 07:59 EET: knighthall v6 ships
             // 15 separate materials with no atlas, so the renderer count is the number to report)
             int idleRend = 0, idleMats = 0;
@@ -7871,13 +7879,10 @@ Capture("05-battle-mid");
                 + " maxScale=" + imaxScl.ToString("F4") + " maxEmission=" + imaxEmis.ToString("F4")
                 + (istill.Length > 0 ? " still=[" + istill.Trim() + "]" : "")
                 + " renderers=" + idleRend + " materialSlots=" + idleMats);
-            Check("building idle " + idleKind + " moves (moved=" + imoved + " of "
-                + animParts.Count + ")", imoved > 0);
-            } catch (System.Exception ex) {
-                Debug.Log("[TKIDLE] FAILED " + idleKind + " idle check threw " + ex.GetType().Name
-                    + ": " + ex.Message + " - recorded and the proof continues");
-                Check("building idle " + idleKind + " measured without throwing", false);
-            }
+            Check("building idle " + idleKind + " measured without throwing", !idleThrew);
+            if (!idleThrew)
+                Check("building idle " + idleKind + " moves (moved=" + imoved + " of "
+                    + animParts.Count + ")", imoved > 0);
         }
         // ===== octopus (Kesho, 2026-12-29): idle, walking, attacking, and the ink when it is hit,
         // all at the gameplay camera. He asked whether the iron legs walk or slide, and whether the
