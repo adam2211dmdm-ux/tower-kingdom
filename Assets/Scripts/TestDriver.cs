@@ -2236,6 +2236,17 @@ public class TestDriver : MonoBehaviour
                 game.SnapCamForTest(2.1f, 0f, rz0 + 6f);
                 yield return new WaitForSeconds(0.8f);
                 Capture("05e-closed-ring-front-and-gate");
+                // The same ring from a LOW camera (main, 2026-12-31 13:27 EET). The play camera sits
+                // 47 m up at about 45 degrees, and from there the merlons and the gaps between them
+                // read as alternating light and dark stripes and the 3.4 m of height collapses to
+                // nothing - which is how a proper crenellated wall was twice reported as a flat rail.
+                // This is the angle that shows a wall's height: 7 m up, 20 m out, looking at the base.
+                game.camOverride = true;
+                game.camOverridePos = new Vector3((rx0 + rx1) * 0.5f, 7f, rz0 + 20f);
+                game.camOverrideLook = new Vector3((rx0 + rx1) * 0.5f, 2f, rz0);
+                yield return new WaitForSeconds(0.7f);
+                Capture("05f-closed-ring-low-angle");
+                game.camOverride = false;
                 // the ring comes down again so the rest of the pass sees the map it expects
                 foreach (var w in ring) if (w != null) { w.hp = 0f; w.dead = true; Destroy(w.gameObject); game.battle.entities.Remove(w); }
                 if (rgate != null) { rgate.hp = 0f; rgate.dead = true; Destroy(rgate.gameObject); game.battle.entities.Remove(rgate); }
