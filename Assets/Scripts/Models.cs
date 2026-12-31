@@ -1048,15 +1048,6 @@ public static class Models
             case "wall":
                 if(team==1 && Resources.Load<GameObject>("Models/wl_v2/red/wall-dark_LOD0")!=null)
                     return "wl_v2/red/wall-dark_LOD0";
-                // wall light v1 (Muse, approved by Kesho 2026-12-31 13:26 EET): the light side had been
-                // showing the old stone_wall, which reads as a striped rail from the play camera. Same
-                // structure and size as wall-dark v2 - 10.020 x 1.600 x 3.400 m in every LOD, 11 objects,
-                // 6 Anim_ parts, 7 materials named after their sheets - with light stone, pale bone and
-                // an orange flame crown. Installed under its own folder so its textures bind from
-                // wl_light_v1/blue/textures by material name. WallStep stays 10.025 and nothing is
-                // resized: the 5 mm seam per joint is the same accepted number the dark wall carries.
-                if(Resources.Load<GameObject>("Models/wl_light_v1/blue/wall-light_LOD0")!=null)
-                    return "wl_light_v1/blue/wall-light_LOD0";
                 return "stone_wall";
             // gate v1 (2026-12-29, Muse, Kesho approved): a real gate that slots into a wall run.
             // 10.00 m across, the same strip width as the plain wall, so the run has no break. The
