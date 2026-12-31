@@ -234,6 +234,7 @@ public class Entity : MonoBehaviour
     // test flipped on a few centimetres of drift and every flip cost a full 20 s lap: run
     // 53022004512 cycled 16.33 / 19.97 / 18.31 / 4.23 m for a whole minute while constructT crawled.
     public bool builderLatch;
+    public float buildSpotT;          // throttle for the one-second site diagnostic
     public Vector3 builderLatchPos;   // where he was standing when the latch was set
     public Entity builderSite; // Instinct 188712: the ONE site this builder is building
     public Entity siteBuilder; // Instinct 188712: builder claimed on this site, null = queued
@@ -2012,6 +2013,23 @@ public class BattleManager : MonoBehaviour
                         +"m, route was "+(e.buildPath!=null?e.buildPath.Count.ToString():"none"));
                 }
             } else e.builderWaitT=0f;
+            // One line a second from inside the block that decides it (Instinct, 2026-12-31 23:29
+            // EET). Four fixes have been guesses because the only evidence was a 5 s sample of the
+            // distance, which cannot show which of the four terms failed. This prints all of them:
+            // the distance to the spot, the surface distance, the z test, the latch and how far he
+            // has been moved, and where he stands against where the site is.
+            if(Time.time>e.buildSpotT){
+                e.buildSpotT=Time.time+1f;
+                Debug.Log("[TKBLDSPOT] "+e.kind+" distSpot="+Vector3.Distance(e.Pos,spot).ToString("F2")
+                    +" surface="+SurfaceDistance(e.Pos,site).ToString("F2")
+                    +" zOK="+(e.Pos.z<=site.Pos.z)
+                    +" atSpot="+atSpot+" latched="+e.builderLatch
+                    +" moved="+(e.builderLatch?Vector3.Distance(e.Pos,e.builderLatchPos).ToString("F2"):"-")
+                    +" hammering="+BuilderHammering(site)
+                    +" waitT="+e.builderWaitT.ToString("F1")
+                    +" pos="+e.Pos.x.ToString("F1")+","+e.Pos.z.ToString("F1")
+                    +" site="+site.Pos.x.ToString("F1")+","+site.Pos.z.ToString("F1"));
+            }
             if(!atSpot){ e.hunterState=0; BuilderWalk(e,spot,dt); }
             else {
                 e.hunterState=1; e.vel=Vector3.zero; FaceToward(e,site.Pos,dt); e.SetAnim(4); // the build loop, not Attack
