@@ -6231,6 +6231,10 @@ public class TestDriver : MonoBehaviour
                         int ctris=0;
                         foreach(var cmf in cgo.GetComponentsInChildren<MeshFilter>(true)){
                             if(cmf==null||cmf.sharedMesh==null) continue;
+                            // LOD1/LOD2 are instantiated as children of the model, so the count is
+                            // the LOD0 mesh only: a LodChild marks the copies, and summing them
+                            // would read 37,883 and fail a correct file.
+                            if(cmf.GetComponent<LodChild>()!=null) continue;
                             ctris+=cmf.sharedMesh.triangles.Length/3;
                         }
                         var cparts=new List<string>(); int cknown=0;
@@ -6239,15 +6243,41 @@ public class TestDriver : MonoBehaviour
                             cparts.Add(cpt.name);
                             if(BuildingIdle.IsAnimatedName(cpt.name)||BuildingIdle.IsHeldName(cpt.name)) cknown++;
                         }
+                        // The three levels, and the size of each one. A LOD that swaps in at a
+                        // different size makes the catapult jump as the camera pulls back, so each
+                        // level is measured on its own rather than trusted to match
+                        // (main, 2026-12-31 02:57 EET: confirm it swaps between the three at the
+                        // right distances and every level is 3.47 m).
+                        var clg=cgo.GetComponent<LODGroup>();
+                        string clods=""; int clodN=0; bool clodsMatch=true;
+                        if(clg!=null){
+                            var clv=clg.GetLODs();
+                            clodN=clv.Length;
+                            for(int li=0;li<clv.Length;li++){
+                                Bounds lb=new Bounds(); bool lf=true;
+                                foreach(var lr in clv[li].renderers){
+                                    if(lr==null) continue;
+                                    if(lf){ lb=lr.bounds; lf=false; } else lb.Encapsulate(lr.bounds);
+                                }
+                                float lh=lf?0f:lb.size.y;
+                                if(Mathf.Abs(lh-3.4738f)>0.06f) clodsMatch=false;
+                                clods+=" lod"+li+"="+lh.ToString("F2")+"m@"+
+                                       clv[li].screenRelativeTransitionHeight.ToString("F3")+
+                                       "x"+clv[li].renderers.Length;
+                            }
+                        }
                         Debug.Log("[TKCP5] kind="+ck+" dispatch="+cn+" loaded="+Models.SourceOf(cgo)+
                                   " scale=1.000 height="+crb.size.y.ToString("F3")+"m footprint="+
                                   crb.size.x.ToString("F2")+"x"+crb.size.z.ToString("F2")+"m tris="+ctris+
-                                  " anim="+cknown+"/"+cparts.Count+" ["+string.Join(",",cparts.ToArray())+"]");
+                                  " anim="+cknown+"/"+cparts.Count+" ["+string.Join(",",cparts.ToArray())+"]"+
+                                  " lods="+clodN+clods);
                         Check("catapult v5 file stands 3.4738 m at scale 1, "+ck+" ("+crb.size.y.ToString("F3")+"m)",
                               Mathf.Abs(crb.size.y-3.4738f)<=0.05f);
                         Check("catapult v5 file carries 19716 triangles, "+ck+" ("+ctris+")", ctris==19716);
                         Check("catapult v5 file keeps its 7 idle parts, "+ck+" ("+cknown+" of "+cparts.Count+")",
                               cparts.Count==7&&cknown==7);
+                        Check("catapult v5 swaps between 3 LODs, "+ck+" ("+clodN+")", clodN==3);
+                        Check("catapult v5 every LOD stands 3.47 m, "+ck+" ("+clods.Trim()+")", clodsMatch);
                         Object.Destroy(cgo);
                     }
                     yield return new WaitForSeconds(0.2f);
