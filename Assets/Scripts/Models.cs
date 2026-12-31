@@ -334,6 +334,38 @@ public static class Models
             if (n >= 14) { Debug.Log("[TKMODEL] " + tag + " (stopped at 14 renderers)"); break; }
         }
     }
+    // The light wall ships six materials with NO texture at all - castle34_blue_court_a, _court_b,
+    // _court_joint, _stone, _stone_d, _stone_l - so it renders as six flat stone colours, and those
+    // six bands are what Kesho circled as stripes. The model is a proper crenellated wall; the
+    // binding was never there, because the light wall is the bare name `stone_wall` and
+    // TemporaryTextureBinding only binds for a model installed in its own folder. Muse's light
+    // package ships the two masonry sheets, so they are bound here by name. Each material keeps its
+    // own colour as the tint: those colours are the shading (0.98 / 0.88 / 0.62) that gave the wall
+    // its depth, and dropping them would flatten it again in a different way.
+    public static void BindLightWallSheets(GameObject go)
+    {
+        if(go==null) return;
+        var sheet=Resources.Load<Texture2D>("Models/wall_light/stone_wall");
+        var trim=Resources.Load<Texture2D>("Models/wall_light/stone_wall_trim");
+        if(sheet==null&&trim==null){ Debug.LogWarning("[TKTEX] stone_wall: no sheets in Models/wall_light"); return; }
+        int bound=0, seen=0;
+        foreach(var r in go.GetComponentsInChildren<MeshRenderer>(true)){   // LOD1/LOD2 are separate objects and need it too
+            if(r==null) continue;
+            var mats=r.sharedMaterials;
+            bool changed=false;
+            for(int i=0;i<mats.Length;i++){
+                var m=mats[i]; if(m==null) continue;
+                seen++;
+                string mn=m.name.ToLowerInvariant();
+                var tex=(mn.EndsWith("_d")||mn.EndsWith("_l"))?trim:sheet;   // the two shading variants take the trim sheet
+                if(tex==null) continue;
+                var nm=new Material(m); nm.mainTexture=tex;
+                mats[i]=nm; changed=true; bound++;
+            }
+            if(changed) r.sharedMaterials=mats;
+        }
+        Debug.Log("[TKTEX] stone_wall light sheets: "+bound+" of "+seen+" material(s) textured");
+    }
     public static GameObject Spawn(string name, Transform parent, Vector3 pos, float rotY, float scale)
     {
         var prefab = Load(name);
@@ -367,6 +399,7 @@ public static class Models
             go.transform.localRotation = Quaternion.Euler(0,rotY,0);
         go.transform.localScale = Vector3.one*scale;
         TemporaryTextureBinding(go,name);
+        if(name=="stone_wall") BindLightWallSheets(go);   // bare model name: the folder binding above never runs for it
         if(name.StartsWith("Characters/")) BindCharacterTextures(go,name);
         // the tree pack arrives with its own three-level LODGroup built from three files; a model
         // that already carries one is not given a second

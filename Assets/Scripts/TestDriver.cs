@@ -2246,6 +2246,12 @@ public class TestDriver : MonoBehaviour
                 game.camOverrideLook = new Vector3((rx0 + rx1) * 0.5f, 2f, rz0);
                 yield return new WaitForSeconds(0.7f);
                 Capture("05f-closed-ring-low-angle");
+                // and a close one on the wall itself, low and near, which is where a textureless
+                // material and a real stone face look least alike (main, 2026-12-31 14:29 EET)
+                game.camOverridePos = new Vector3(rx0 + 18f, 4.5f, rz0 + 13f);
+                game.camOverrideLook = new Vector3(rx0 + 18f, 1.6f, rz0);
+                yield return new WaitForSeconds(0.7f);
+                Capture("05g-wall-low-angle");
                 game.camOverride = false;
                 // the ring comes down again so the rest of the pass sees the map it expects
                 foreach (var w in ring) if (w != null) { w.hp = 0f; w.dead = true; Destroy(w.gameObject); game.battle.entities.Remove(w); }

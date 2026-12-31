@@ -6367,6 +6367,18 @@ public class GameBootstrap : MonoBehaviour
     public void LogRotatedHudElements()
     {
         if(battleHud==null){ Debug.Log("[TKHUD] no battle HUD root"); return; }
+        // The canvas itself first: the black bars are NOT on this HUD (the scan below finds only two
+        // 30x24 scroll triangles rotated), so the question is whether the canvas is a ScreenSpaceCamera
+        // one whose plane sits far enough away for world geometry to draw over the panel.
+        {
+            var cv=battleHud.GetComponentInParent<Canvas>();
+            if(cv!=null){
+                string camName=cv.worldCamera!=null?cv.worldCamera.name:"NULL";
+                Debug.Log("[TKHUD] canvas mode="+cv.renderMode+" planeDistance="+cv.planeDistance.ToString("F2")+
+                          " sortingOrder="+cv.sortingOrder+" worldCamera="+camName+
+                          " pixelPerfect="+cv.pixelPerfect+" scale="+cv.scaleFactor.ToString("F2"));
+            } else Debug.Log("[TKHUD] battle HUD has no Canvas above it");
+        }
         int n=0;
         foreach(var rt in battleHud.GetComponentsInChildren<RectTransform>(true)){
             if(rt==null) continue;
