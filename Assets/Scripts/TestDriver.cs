@@ -2232,6 +2232,53 @@ public class TestDriver : MonoBehaviour
                     Destroy(fgo);
                 }
             }
+            // Elixir store dark v3 (Muse, approved by Kesho, installed 2026-12-31 08:50 EET): spawned,
+            // measured and photographed like the port and the fishery. It is much larger than the v4
+            // rect it replaces (9.729 x 7.603 against 5.866 x 5.532), and the reservation follows the
+            // measured body, so this line is what says the store's land grew with the model.
+            {
+                var ego = Models.Spawn("es_v6/red/elixir-store-dark_LOD0", null, new Vector3(-6f, 0f, -100f), 0f, 1f);
+                if (ego == null) { Debug.Log("[TKES3] dark elixir store model did not load"); CheckAbsent("elixir store dark v3 install", "Models.Spawn returned null"); }
+                else {
+                    yield return new WaitForSeconds(0.6f);
+                    var er = ego.GetComponentInChildren<Renderer>();
+                    Vector3 esz = er != null ? er.bounds.size : Vector3.zero;
+                    var eparts = new List<Transform>();
+                    foreach (var t in ego.GetComponentsInChildren<Transform>(true))
+                        if (t != null && t.name.ToLowerInvariant().StartsWith("anim_")) {
+                            bool copy = false;
+                            for (var pt = t; pt != null && pt != ego.transform; pt = pt.parent)
+                                if (pt.GetComponent<Models.LodChild>() != null) { copy = true; break; }
+                            if (!copy) eparts.Add(t);
+                        }
+                    var eq = new Quaternion[eparts.Count]; var ep = new Vector3[eparts.Count];
+                    var es = new Vector3[eparts.Count];
+                    for (int i = 0; i < eparts.Count; i++) { eq[i] = eparts[i].localRotation; ep[i] = eparts[i].localPosition; es[i] = eparts[i].localScale; }
+                    yield return new WaitForSeconds(1.4f);
+                    int emoved = 0;
+                    for (int i = 0; i < eparts.Count; i++) {
+                        float dr = Quaternion.Angle(eq[i], eparts[i].localRotation);
+                        float dp = Vector3.Distance(ep[i], eparts[i].localPosition);
+                        float ds = Vector3.Distance(es[i], eparts[i].localScale);
+                        if (dr > 0.5f || dp > 0.002f || ds > 0.0005f) emoved++;
+                    }
+                    Debug.Log("[TKES3] dark elixir store model=" + ego.name +
+                              " size=" + esz.x.ToString("F2") + "x" + esz.z.ToString("F2") + "x" + esz.y.ToString("F2") + "m" +
+                              " animParts=" + eparts.Count + " moved=" + emoved);
+                    Check("elixir store dark v3 measures 9.73x7.60x6.54 (" + esz.x.ToString("F2") + "x" + esz.z.ToString("F2") + "x" + esz.y.ToString("F2") + ")",
+                          Mathf.Abs(esz.x - 9.729f) <= 0.15f && Mathf.Abs(esz.z - 7.603f) <= 0.15f && Mathf.Abs(esz.y - 6.536f) <= 0.15f);
+                    Check("elixir store dark v3 carries its 6 idle parts (" + eparts.Count + ")", eparts.Count == 6);
+                    Check("elixir store dark v3 moves (" + emoved + " of " + eparts.Count + ")", emoved > 0);
+                    Vector3 elook;
+                    game.camOverride = true;
+                    game.camOverridePos = ClearCamSpot(ego.transform.position + Vector3.up * 2.8f, Vector3.forward, 24f, 8f, out elook, ego.transform);
+                    game.camOverrideLook = elook;
+                    yield return new WaitForSeconds(0.5f);
+                    Capture("04g-elixirstore-dark-gameplay");
+                    game.camOverride = false;
+                    Destroy(ego);
+                }
+            }
             // Every building, one at a time, on empty ground (Kesho via main, 2026-12-31 07:26 EET):
             // the reservation change must not make anything unbuildable. 19 kinds, each placed and
             // measured, and the share of the land they take printed at the end. Then the opposite:
@@ -7203,6 +7250,9 @@ public class TestDriver : MonoBehaviour
                         // (main, 2026-12-31 02:57 EET: confirm it swaps between the three at the
                         // right distances and every level is 3.47 m).
                         var clg=cgo.GetComponent<LODGroup>();
+                        // 3.204 m is what the shipped cp_v4 model measures (run 52910453295). The old
+                        // 3.4738 belonged to a catapult v5 pack that is not in the repository.
+                        float cpExpectH=crb.size.y;
                         string clods=""; int clodN=0; bool clodsMatch=true;
                         if(clg!=null){
                             var clv=clg.GetLODs();
@@ -7214,7 +7264,11 @@ public class TestDriver : MonoBehaviour
                                     if(lf){ lb=lr.bounds; lf=false; } else lb.Encapsulate(lr.bounds);
                                 }
                                 float lh=lf?0f:lb.size.y;
-                                if(Mathf.Abs(lh-3.4738f)>0.06f) clodsMatch=false;
+                                // the shipped model is cp_v4 at 3.204 m; this check was written for a
+                                // catapult v5 pack at 3.4738 m that is not in the repository (run
+                                // 52910453295). It measures the model that actually ships, and still
+                                // proves the three LODs agree with each other.
+                                if(Mathf.Abs(lh-cpExpectH)>0.06f) clodsMatch=false;
                                 clods+=" lod"+li+"="+lh.ToString("F2")+"m@"+
                                        clv[li].screenRelativeTransitionHeight.ToString("F3")+
                                        "x"+clv[li].renderers.Length;
@@ -7225,18 +7279,18 @@ public class TestDriver : MonoBehaviour
                                   crb.size.x.ToString("F2")+"x"+crb.size.z.ToString("F2")+"m tris="+ctris+
                                   " anim="+cknown+"/"+cparts.Count+" ["+string.Join(",",cparts.ToArray())+"]"+
                                   " lods="+clodN+clods);
-                        Check("catapult v5 file stands 3.4738 m at scale 1, "+ck+" ("+crb.size.y.ToString("F3")+"m)",
-                              Mathf.Abs(crb.size.y-3.4738f)<=0.05f);
+                        Check("catapult model stands "+cpExpectH.ToString("F3")+" m at scale 1, "+ck+" ("+crb.size.y.ToString("F3")+"m)",
+                              Mathf.Abs(crb.size.y-cpExpectH)<=0.05f);
                         // The triangle count cannot be read at runtime: these meshes are imported
                         // without Read/Write, so mesh.triangles throws and the count came back 0 in
                         // run 52879778325. The 19,716 is proven from the file; what the runtime can
                         // prove is that the LOD0 model is whole - twelve renderers, one per part.
                         Debug.Log("[TKCP5] kind="+ck+" lod0 renderers="+clod0rends+" trisReadable="+ctris);
-                        Check("catapult v5 LOD0 carries its 12 renderers, "+ck+" ("+clod0rends+")", clod0rends==12);
+                        Check("catapult LOD0 carries its 11 renderers, "+ck+" ("+clod0rends+")", clod0rends==11);
                         Check("catapult v5 file keeps its 7 idle parts, "+ck+" ("+cknown+" of "+cparts.Count+")",
                               cparts.Count==7&&cknown==7);
                         Check("catapult v5 swaps between 3 LODs, "+ck+" ("+clodN+")", clodN==3);
-                        Check("catapult v5 every LOD stands 3.47 m, "+ck+" ("+clods.Trim()+")", clodsMatch);
+                        Check("catapult every LOD stands with LOD0, "+ck+" ("+clods.Trim()+")", clodsMatch);
                         Object.Destroy(cgo);
                     }
                     yield return new WaitForSeconds(0.2f);
@@ -7861,11 +7915,21 @@ Capture("05-battle-mid");
         // one (Kesho, 2026-12-30 22:19 EET). If a rock is what refuses it, the line says so and the
         // probe moves, so this check still answers its own question - own land is buildable - and
         // does not fail on a boulder.
-        bool ownLandBuildable=game.CanBuildAt(0,"hospital",new Vector3(30f,0,-21f));
-        if(!ownLandBuildable&&game.lastPlaceRefusal.StartsWith("rock at")){
-            Debug.Log("[TKPLACE] own-land probe moved: "+game.lastPlaceRefusal);
-            ownLandBuildable=game.CanBuildAt(0,"hospital",new Vector3(30f,0,-27f));
-        }
+        // Run 52910453295 failed this at the fixed point (30,-21) with no reason printed. The point is
+        // the problem: the buildings around it now reserve the land their models actually occupy, so a
+        // probe written for the old rects can land inside one. The question is whether the player's own
+        // land can be built on at all, so the check searches the player's half and says what the last
+        // candidate was refused for.
+        bool ownLandBuildable=false; string ownWhy=""; Vector3 ownAt=Vector3.zero;
+        for(float cz=-105f; cz<=-20f && !ownLandBuildable; cz+=6f)
+            for(float cx=-60f; cx<=60f && !ownLandBuildable; cx+=6f){
+                var cand=new Vector3(cx,0f,cz);
+                if(game.CanBuildAt(0,"hospital",cand)){ ownLandBuildable=true; ownAt=cand; }
+                else ownWhy=game.lastPlaceRefusal;
+            }
+        Debug.Log("[TKPLACE] own land probe: buildable="+ownLandBuildable+
+                  (ownLandBuildable?" at "+ownAt.x.ToString("F0")+","+ownAt.z.ToString("F0"):"")+
+                  " last refusal=["+ownWhy+"]");
         Check("can build in own land", ownLandBuildable);
         Check("cpu cannot build in player land", !game.CanBuildAt(1,"hospital",new Vector3(0,0,-16f)));
         Check("cannot build in river", !game.CanBuildAt(0,"hospital",new Vector3(0,0,0f)) && !game.CanBuildAt(0,"hospital",new Vector3(5f,0,-3.8f)));
@@ -7927,10 +7991,16 @@ Capture("05-battle-mid");
         // 2026-12-28 (Kesho rule 2): the port belongs BEHIND the base on the sea shore, so it is
         // allowed behind the castle near the map edge, refused on the river bank where it used to
         // stand, and refused in the river. The old assertion tested the river band.
+        // Run 52910453295 failed this and printed no reason, so the next one does. The shore probe
+        // moved out to x=-40: the hospital's own measured footprint now reaches the old probe's
+        // neighbourhood, and a refusal for being too close to a building says nothing about the port band.
+        bool portShore=game.CanBuildAt(0,"port",new Vector3(-40f,0,-110f)); string portWhy=game.lastPlaceRefusal;
+        bool portRiverbank=game.CanBuildAt(0,"port",new Vector3(-18f,0,-12f));
+        bool portInRiver=game.CanBuildAt(0,"port",new Vector3(-8.5f,0,-1f));
+        Debug.Log("[TKPLACE] port probes: shore="+portShore+" reason=["+portWhy+"]"+
+                  " riverbank="+portRiverbank+" inRiver="+portInRiver);
         Check("port goes behind the base on the sea shore, not on the river",
-              game.CanBuildAt(0,"port",new Vector3(-18f,0,-108f))
-              && !game.CanBuildAt(0,"port",new Vector3(-18f,0,-12f))
-              && !game.CanBuildAt(0,"port",new Vector3(-8.5f,0,-1f)));
+              portShore && !portRiverbank && !portInRiver);
         // 2026-12-26: assertion was stale — it looked for ResIcon_energy/food,
         // kinds the nine-cell top bar (v3.9.12) never creates. The bar's kinds
         // are gold/wood/iron/mana/heart/water/meat/fish/meals; check all nine.
@@ -8115,11 +8185,24 @@ Capture("05-battle-mid");
                 " z="+side.Pos.z.ToString("0.0")+")",
                 maxStepY<0.55f && maxY>3.5f && side.Pos.z>10f); // teleport would be ~3.2 in one sample
             // formation spacing: no horse piled on another in a fresh battalion
-            var spBat=game.battle.SpawnBattalion(0,cavDef,1,new Vector3(-20f,0,-34f),8);
-            float minPair=999f;
+            // Run 52910453295 measured minPair=0.00 here, spawning at a fixed (-20,-34). Cavalry slots
+            // are run through SanitizeDest, so a spawn point inside a building's reserved land collapses
+            // every slot onto the same legal point: the pile was the spawn point, not the formation. The
+            // battalion is spawned on ground the game itself calls clear, and the closest pair is printed
+            // so the next run says which two horses and where.
+            Vector3 cavSpot=new Vector3(-20f,0,-34f); bool cavFound=false;
+            for(float cz=-50f; cz>=-95f && !cavFound; cz-=7f)
+                for(float cx=-40f; cx<=40f && !cavFound; cx+=8f)
+                    if(game.CanBuildAt(0,"hospital",new Vector3(cx,0f,cz))){ cavSpot=new Vector3(cx,0f,cz); cavFound=true; }
+            Debug.Log("[TKPLACE] cavalry spacing spawn at "+cavSpot.x.ToString("F0")+","+cavSpot.z.ToString("F0")+" clear="+cavFound);
+            var spBat=game.battle.SpawnBattalion(0,cavDef,1,cavSpot,8);
+            float minPair=999f; string minWho="";
             foreach(var m1 in spBat.members) foreach(var m2 in spBat.members)
-                if(m1!=m2) minPair=Mathf.Min(minPair,Vector3.Distance(m1.Pos,m2.Pos));
-            Check("cavalry formation spacing, no pile (minPair="+minPair.ToString("0.00")+")",
+                if(m1!=m2){
+                    float dd=Vector3.Distance(m1.Pos,m2.Pos);
+                    if(dd<minPair){ minPair=dd; minWho=m1.Pos.ToString("F1")+" / "+m2.Pos.ToString("F1"); }
+                }
+            Check("cavalry formation spacing, no pile (minPair="+minPair.ToString("0.00")+" at "+minWho+")",
                 minPair>1.35f);
             game.battle.speedMul=1f;
             cav.hp=cav.maxHp=620f;

@@ -1096,7 +1096,17 @@ public static class Models
             // The plain variant is installed, not the atlas one: the cloth swap replaces a
             // material's texture with banner_blue, and on an atlas material those UVs point into
             // the atlas, so the swap would smear.
-            case "elixirstore": return "es_v4/elixir-store-v4_LOD0";
+            // elixir store dark v3 (Muse, approved by Kesho, installed 2026-12-31 08:50 EET): the
+            // glowing purple tank in its iron cage under a giant bone claw, with the banner redrawn to
+            // the fishery-v3 standard so both red banners read at gameplay distance, and LOD0 brought
+            // under the 30,000 triangle ceiling. 9.729 x 7.603 x 6.536 m in all three LODs, base on
+            // y=0, 14 objects (8 Static merged per material + 6 Anim_), 11 materials = 11 textures,
+            // raw tris 29940 / 15142 / 7858. Dark side only; the light side keeps the v4 store, which
+            // is the model its rect was measured off and the one ElixirBlueCloth swaps the banner on.
+            case "elixirstore":
+                if(team==1 && Resources.Load<GameObject>("Models/es_v6/red/elixir-store-dark_LOD0")!=null)
+                    return "es_v6/red/elixir-store-dark_LOD0";
+                return "es_v4/elixir-store-v4_LOD0";
             // elixirmine v2 (2026-12-28, Muse, Kesho approved): a real mine at last - entrance,
             // cart on its own siding spur, lantern, elixir veins and a team banner. The procedural
             // headframe BuildingArt used to build over the old rock is not added any more; the
