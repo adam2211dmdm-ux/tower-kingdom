@@ -1039,7 +1039,15 @@ public static class Models
             case "farm": return "farm_v5/farm_v5";
             // waterworks v3 (2026-12-28, Muse, Kesho approved): replaces the windmill the station
             // used to borrow, which read as a farm building with a waterfall attached.
-            case "waterworks": return "ww_v3/ww_v3_LOD0";
+            // waterworks dark v2 (Muse, approved by Kesho, installed 2026-12-31 09:13 EET): the bone
+            // waterworks - water wheel, bucket chain, sluice gate and a scrolling waterfall, under a
+            // smoke vent. 6.32 x 4.39 x 8.00 m in all three LODs, base on y=0, 17 objects (8 Static
+            // merged + 9 Anim_), 12 materials = 12 textures, raw tris 22500 / 10427 / 5436. Dark side
+            // only; the light side keeps ww_v3.
+            case "waterworks":
+                if(team==1 && Resources.Load<GameObject>("Models/ww_v5/red/waterworks-dark_LOD0")!=null)
+                    return "ww_v5/red/waterworks-dark_LOD0";
+                return "ww_v3/ww_v3_LOD0";
             // fishery v5 (2026-12-29, Muse, Kesho approved): a real fish farm - two netted
             // ponds, boats, drying rack, hanging fish - instead of the plain house the
             // fishery used to borrow. Authored in metres to the existing code rect

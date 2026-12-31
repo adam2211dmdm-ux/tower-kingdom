@@ -2335,6 +2335,51 @@ public class TestDriver : MonoBehaviour
                     Destroy(mgo);
                 }
             }
+            // Waterworks dark v2 (Muse, approved by Kesho, installed 2026-12-31 09:13 EET): spawned,
+            // measured and photographed like the four before it.
+            {
+                var wgo = Models.Spawn("ww_v5/red/waterworks-dark_LOD0", null, new Vector3(-6f, 0f, -132f), 0f, 1f);
+                if (wgo == null) { Debug.Log("[TKWW2] dark waterworks model did not load"); CheckAbsent("waterworks dark v2 install", "Models.Spawn returned null"); }
+                else {
+                    yield return new WaitForSeconds(0.6f);
+                    var wr = wgo.GetComponentInChildren<Renderer>();
+                    Vector3 wsz = wr != null ? wr.bounds.size : Vector3.zero;
+                    var wparts = new List<Transform>();
+                    foreach (var t in wgo.GetComponentsInChildren<Transform>(true))
+                        if (t != null && t.name.ToLowerInvariant().StartsWith("anim_")) {
+                            bool copy = false;
+                            for (var pt = t; pt != null && pt != wgo.transform; pt = pt.parent)
+                                if (pt.GetComponent<Models.LodChild>() != null) { copy = true; break; }
+                            if (!copy) wparts.Add(t);
+                        }
+                    var wq = new Quaternion[wparts.Count]; var wp = new Vector3[wparts.Count];
+                    var ws = new Vector3[wparts.Count];
+                    for (int i = 0; i < wparts.Count; i++) { wq[i] = wparts[i].localRotation; wp[i] = wparts[i].localPosition; ws[i] = wparts[i].localScale; }
+                    yield return new WaitForSeconds(1.4f);
+                    int wmoved = 0;
+                    for (int i = 0; i < wparts.Count; i++) {
+                        float dr = Quaternion.Angle(wq[i], wparts[i].localRotation);
+                        float dp = Vector3.Distance(wp[i], wparts[i].localPosition);
+                        float ds = Vector3.Distance(ws[i], wparts[i].localScale);
+                        if (dr > 0.5f || dp > 0.002f || ds > 0.0005f) wmoved++;
+                    }
+                    Debug.Log("[TKWW2] dark waterworks model=" + wgo.name +
+                              " size=" + wsz.x.ToString("F2") + "x" + wsz.z.ToString("F2") + "x" + wsz.y.ToString("F2") + "m" +
+                              " animParts=" + wparts.Count + " moved=" + wmoved);
+                    Check("waterworks dark v2 measures 6.32x4.39x8.00 (" + wsz.x.ToString("F2") + "x" + wsz.z.ToString("F2") + "x" + wsz.y.ToString("F2") + ")",
+                          Mathf.Abs(wsz.x - 6.32f) <= 0.15f && Mathf.Abs(wsz.z - 4.39f) <= 0.15f && Mathf.Abs(wsz.y - 8.00f) <= 0.15f);
+                    Check("waterworks dark v2 carries its 9 idle parts (" + wparts.Count + ")", wparts.Count == 9);
+                    Check("waterworks dark v2 moves (" + wmoved + " of " + wparts.Count + ")", wmoved > 0);
+                    Vector3 wlook;
+                    game.camOverride = true;
+                    game.camOverridePos = ClearCamSpot(wgo.transform.position + Vector3.up * 3.2f, Vector3.forward, 24f, 8f, out wlook, wgo.transform);
+                    game.camOverrideLook = wlook;
+                    yield return new WaitForSeconds(0.5f);
+                    Capture("04i-waterworks-dark-gameplay");
+                    game.camOverride = false;
+                    Destroy(wgo);
+                }
+            }
             // Every building, one at a time, on empty ground (Kesho via main, 2026-12-31 07:26 EET):
             // the reservation change must not make anything unbuildable. 19 kinds, each placed and
             // measured, and the share of the land they take printed at the end. Then the opposite:
