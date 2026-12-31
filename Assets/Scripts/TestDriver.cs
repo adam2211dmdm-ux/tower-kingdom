@@ -2868,7 +2868,15 @@ public class TestDriver : MonoBehaviour
                                   (Mathf.Abs(rawBody.x - rh.x) > 0.05f || Mathf.Abs(rawBody.y - rh.y) > 0.05f ? " FELL-BACK-TO-RECT" : "") +
                                   " model=" + (ent.model != null ? ent.model.name : "none"));
                     } else {
-                        if (lastWhy == "type-cap") {
+                        // Run 52965035344: the forge came back as a FAILED placement with the reason
+                        // "type-cap x7952" - the summary the search prints when every candidate was
+                        // refused for the cap. The branch tested lastWhy == "type-cap" exactly, so a
+                        // kind that was merely at its cap was counted as a kind that cannot stand, and
+                        // the same run reported 19 of 19 in one pass and 18 of 19 in the other. The
+                        // answer to which is true: 18 built + 1 capped = 19 of 19 accounted for. The
+                        // kind was never unbuildable; the check could not read its own reason.
+                        bool wasCapped = lastWhy != null && lastWhy.StartsWith("type-cap");
+                        if (wasCapped) {
                             capped++;
                             Debug.Log("[TKFIT] " + k + " CAPPED team=" + fitTeam + " - the cap for this kind is reached on both sides, so placement cannot be tested this run");
                         } else {

@@ -348,6 +348,25 @@ public static class Models
         var sheet=Resources.Load<Texture2D>("Models/wall_light/stone_wall");
         var trim=Resources.Load<Texture2D>("Models/wall_light/stone_wall_trim");
         if(sheet==null&&trim==null){ Debug.LogWarning("[TKTEX] stone_wall: no sheets in Models/wall_light"); return; }
+        // Run 52965035344 and the file itself: stone_wall.fbx carries NO UV data at all - not one
+        // LayerElementUV in it. A texture on a mesh without UVs samples ONE texel for every vertex,
+        // so binding the sheets made the light wall darker instead of showing masonry: each of the
+        // six materials showed a single dark texel of the sheet multiplied by its own colour, and at
+        // the gameplay camera the wall read as a black bar. A texture that cannot be sampled is not
+        // a texture. The six stone colours stay until the model is unwrapped, and the line says so
+        // rather than reporting six of six and meaning nothing.
+        int uvVerts=0, meshVerts=0;
+        foreach(var mf in go.GetComponentsInChildren<MeshFilter>(true)){
+            var me=mf!=null?mf.sharedMesh:null; if(me==null) continue;
+            meshVerts+=me.vertexCount;
+            if(me.uv!=null&&me.uv.Length>0) uvVerts+=me.vertexCount;
+        }
+        if(uvVerts==0){
+            Debug.Log("[TKTEX] stone_wall light sheets: NOT BOUND - the model has no UV map ("+meshVerts
+                +" vertices, 0 with a uv channel), so a sheet would show one texel and darken the wall."
+                +" Its six stone colours stay. Muse has to unwrap the wall for the sheets to show.");
+            return;
+        }
         int bound=0, seen=0;
         foreach(var r in go.GetComponentsInChildren<MeshRenderer>(true)){   // LOD1/LOD2 are separate objects and need it too
             if(r==null) continue;
@@ -364,7 +383,8 @@ public static class Models
             }
             if(changed) r.sharedMaterials=mats;
         }
-        Debug.Log("[TKTEX] stone_wall light sheets: "+bound+" of "+seen+" material(s) textured");
+        Debug.Log("[TKTEX] stone_wall light sheets: "+bound+" of "+seen+" material(s) textured, uv on "
+            +uvVerts+" of "+meshVerts+" vertices");
     }
     public static GameObject Spawn(string name, Transform parent, Vector3 pos, float rotY, float scale)
     {

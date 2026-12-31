@@ -180,6 +180,7 @@ public class Entity : MonoBehaviour
     public System.Collections.Generic.List<Vector3> buildPath; public int buildPathIx; public Vector3 buildPathTarget; public float buildStuckT;
     public float blockedT;
     public float buildLogT;
+    public float buildRouteT; public Vector3 buildRoutePos; // one-second route line: what he is walking to and how far he actually got
     public GameObject selRing; public GameObject teamRing;
     public TextMesh infoLabel; public GameObject infoBg;
     public GameObject shieldBubble; public float shieldFlashT; public float shieldCooldownT; // gfx4b hit-flash + 188440 re-trigger cooldown
@@ -1724,6 +1725,28 @@ public class BattleManager : MonoBehaviour
                 else e.buildPath=null;
             }
         } else e.buildStuckT=0f;
+        // One line a second, from inside the class that owns the walk (main, 2026-12-31 16:09 EET).
+        // Three fixes were guesses because the only numbers were the distance to the corner and a
+        // route index, and both looked innocent. This says which waypoint he is walking to, how far
+        // it is, the walk speed he was given, the speed he actually achieved and how far he moved in
+        // the last second - so a crawler names its own cause instead of being guessed at a fourth
+        // time. Nothing here changes behaviour.
+        if(Time.time>e.buildRouteT){
+            e.buildRouteT=Time.time+1f;
+            Vector3 wpNow=usable?e.buildPath[Mathf.Min(e.buildPathIx,e.buildPath.Count-1)]:spot;
+            float moved=(e.buildRoutePos==Vector3.zero)?0f:Vector3.Distance(e.Pos,e.buildRoutePos);
+            e.buildRoutePos=e.Pos;
+            float spd=(e.team==0||e.team==1)?supplySpd[e.team]:1f;
+            Debug.Log("[TKBLDROUTE] "+e.kind+" team="+e.team
+                +" ix="+e.buildPathIx+"/"+(e.buildPath!=null?e.buildPath.Count:0)
+                +" wp="+wpNow.x.ToString("F1")+","+wpNow.z.ToString("F1")
+                +" distWp="+Vector3.Distance(e.Pos,wpNow).ToString("F2")
+                +" moved1s="+moved.ToString("F2")+" vel="+e.vel.magnitude.ToString("F2")
+                +" walk="+e.speed.ToString("F2")+" speedVar="+e.speedVar.ToString("F2")
+                +" supply="+spd.ToString("F2")
+                +" stuckT="+e.buildStuckT.ToString("F2")
+                +" distSpot="+Vector3.Distance(e.Pos,spot).ToString("F2"));
+        }
         // When he cannot get anywhere, say why from inside this class, at most every 5 s: a frozen
         // builder used to report only its distance, which cannot tell a dead builder from a bad route
         // from a corner inside a neighbour.
