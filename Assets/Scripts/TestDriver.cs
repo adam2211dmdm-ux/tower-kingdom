@@ -1905,12 +1905,22 @@ public class TestDriver : MonoBehaviour
             game.camOverrideLook = new Vector3(spot.x + 0.65f, 1.0f, spot.z);
             float t0 = Time.time; bool seen = false;
             while (Time.time - t0 < 4f) { yield return null; if (UnitImpactFx.Played > before) { seen = true; break; } }
-            for (int f = 0; f < 3; f++) yield return null;
+            // Run 52911657144: three frames after the effect started photographed the swordsman, the
+            // knight, the shadow knight and the dark cavalry with nothing on screen. The effect had
+            // already finished: the pack's life is 12-18 frames at 60 fps, and under software
+            // rendering three frames is longer than that. The camera now waits the pack's own peak
+            // frame instead of a frame count - 3, 5, 4, 4, 5, 4 from the pack's table - so the frame
+            // is taken at full alpha rather than at whatever is left.
+            float peakSec = ik == "swordsman" ? 3f/60f : ik == "knight" || ik == "cavalry" || ik == "darkcavalry" ? 4f/60f : 5f/60f;
+            float tp = Time.time;
+            while (Time.time - tp < peakSec + 0.25f) { yield return null; if (Time.time - tp >= peakSec) break; }
             Capture("fx-impact-" + ik);
             Debug.Log("[TKFX] " + ik + " played=" + seen + " total=" + UnitImpactFx.Played);
             game.camOverride = false;
-            if (atk != null) atk.hp = 0f;
-            if (tgt != null) tgt.hp = 0f;
+            // the previous step's pair is destroyed, not just killed: its corpse stood in every
+            // later frame and read as part of the effect (run 52911657144)
+            if (atk != null) { atk.hp = 0f; atk.dead = true; Destroy(atk.gameObject); }
+            if (tgt != null) { tgt.hp = 0f; tgt.dead = true; Destroy(tgt.gameObject); }
             yield return new WaitForSeconds(0.5f);
         }
         Debug.Log("[TKFX] done");
