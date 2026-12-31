@@ -1819,15 +1819,27 @@ public class BattleManager : MonoBehaviour
     // not inflate the count, and it never modifies anything.
     public void AuditTextures()
     {
-        var perKind=new System.Collections.Generic.Dictionary<string,int[]>(); // [materials, bare]
+        // The UV column (main, 2026-12-31 16:11 EET): an untextured material is only half the
+        // story, because a mesh with no uv channel will never take a sheet however many are bound.
+        // The light wall is exactly that - six materials reported "textured" over a mesh with no
+        // UVs at all, sampling one texel, which is why it went black instead of stony. Counted per
+        // kind so the audit says "this kind cannot be textured" and not just "this material is bare".
+        var perKind=new System.Collections.Generic.Dictionary<string,int[]>(); // [materials, bare, meshes, meshesWithUv]
         var bareNames=new System.Collections.Generic.Dictionary<string,string>();
         foreach(var e in entities){
             if(e==null||e.model==null) continue;
             string tag=e.kind+(e.isUnit?(" team="+e.team):(" civ="+e.civ+" team="+e.team));
             var seen=new System.Collections.Generic.HashSet<string>();
-            int mats=0, bare=0;
+            int mats=0, bare=0, meshes=0, uvMeshes=0;
             foreach(var r in e.model.GetComponentsInChildren<Renderer>(true)){
                 if(r==null) continue;
+                UnityEngine.Mesh me=null;
+                var mf=r.GetComponent<MeshFilter>(); if(mf!=null) me=mf.sharedMesh;
+                var sk=r as SkinnedMeshRenderer; if(me==null&&sk!=null) me=sk.sharedMesh;
+                if(me!=null){
+                    meshes++;
+                    if(me.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord0)) uvMeshes++;
+                }
                 foreach(var m in r.sharedMaterials){
                     if(m==null) continue;
                     if(!seen.Add(m.name)) continue;
@@ -1840,20 +1852,23 @@ public class BattleManager : MonoBehaviour
                     }
                 }
             }
-            int[] acc; if(!perKind.TryGetValue(tag,out acc)){ acc=new int[2]; perKind[tag]=acc; }
-            acc[0]+=mats; acc[1]+=bare;
+            int[] acc; if(!perKind.TryGetValue(tag,out acc)){ acc=new int[4]; perKind[tag]=acc; }
+            acc[0]+=mats; acc[1]+=bare; acc[2]+=meshes; acc[3]+=uvMeshes;
         }
-        int totalMat=0, totalBare=0; string offenders="";
+        int totalMat=0, totalBare=0, totalMesh=0, totalUv=0; string offenders="";
         foreach(var kv in perKind){
-            totalMat+=kv.Value[0]; totalBare+=kv.Value[1];
-            if(kv.Value[1]>0){
+            totalMat+=kv.Value[0]; totalBare+=kv.Value[1]; totalMesh+=kv.Value[2]; totalUv+=kv.Value[3];
+            bool noUv=kv.Value[2]>0&&kv.Value[3]==0;
+            if(kv.Value[1]>0||noUv){
                 string nm; bareNames.TryGetValue(kv.Key.Split(' ')[0],out nm);
-                Debug.Log("[TKTEXAUDIT] "+kv.Key+" materials="+kv.Value[0]+" untextured="+kv.Value[1]+" ->"+(nm==null?"":nm));
-                if(offenders.Length<400) offenders+=kv.Key.Split(' ')[0]+"("+kv.Value[1]+"/"+kv.Value[0]+") ";
+                Debug.Log("[TKTEXAUDIT] "+kv.Key+" materials="+kv.Value[0]+" untextured="+kv.Value[1]
+                    +" uv="+kv.Value[3]+"/"+kv.Value[2]+(noUv?" NO-UV-CHANNEL":"")+" ->"+(nm==null?"":nm));
+                if(offenders.Length<400) offenders+=kv.Key.Split(' ')[0]+"("+kv.Value[1]+"/"+kv.Value[0]+(noUv?",NOUV":"")+") ";
             }
         }
-        Debug.Log("[TKTEXAUDIT] SUMMARY models="+perKind.Count+" materials="+totalMat+" untextured="+totalBare+
-                  (totalBare>0?" offenders="+offenders.Trim():" - every material carries a texture"));
+        Debug.Log("[TKTEXAUDIT] SUMMARY models="+perKind.Count+" materials="+totalMat+" untextured="+totalBare
+                  +" meshes="+totalMesh+" withUv="+totalUv+
+                  (totalBare>0||totalUv<totalMesh?" offenders="+offenders.Trim():" - every material carries a texture and every mesh has a uv channel"));
     }
     public bool BlockedForTest(Vector3 p,int team)
     {
