@@ -4942,9 +4942,14 @@ public class TestDriver : MonoBehaviour
         walkDone=false; walkQuit=false;
         StartCoroutine(Run());
         float t0=Time.time;
-        while(!walkDone && Time.time-t0<300f) yield return null;
+        // 300 s was the old budget, and in run 52879778325 the walk used all of it: the map-shot
+        // proof took over while the walk was still going, the run ended, and the unit sheet inside
+        // Run() never produced a single line - no unit evidence at all for that run. One slow step
+        // must not cost the whole sheet, so the budget is 60 s and the log says which it was
+        // (main, 2026-12-31 04:41 EET).
+        while(!walkDone && Time.time-t0<60f) yield return null;
         Debug.Log("[TKTEST] INFO walk "+(walkDone?"finished in "+((Time.time-t0)).ToString("0")+" s"
-                  :"did NOT finish in 300 s")+", starting the map-shot proof");
+                  :"did NOT finish in 60 s, continuing with the rest of the proof")+", starting the map-shot proof");
         yield return StartCoroutine(RunMapShot());
     }
 
@@ -7800,8 +7805,14 @@ Capture("05-battle-mid");
             if (animGone > 0) Debug.Log("[TKIDLE] " + idleKind + ": " + animGone + " part(s) were destroyed before the measurement and are skipped");
             var q0 = new Quaternion[animParts.Count];
             var p0 = new Vector3[animParts.Count];
+            var s0 = new Vector3[animParts.Count];
+            var e0 = new float[animParts.Count];
+            int emisId = Shader.PropertyToID("_EmissionColor");
             for (int i = 0; i < animParts.Count; i++) {
                 q0[i] = animParts[i].localRotation; p0[i] = animParts[i].localPosition;
+                s0[i] = animParts[i].localScale; e0[i] = -1f;
+                var ar = animParts[i].GetComponent<Renderer>();
+                if (ar != null) { var am = new MaterialPropertyBlock(); ar.GetPropertyBlock(am); e0[i] = am.GetColor(emisId).r; }
             }
             Vector3 ibPos = ib.Pos;
             game.camOverride = true;
@@ -7817,13 +7828,28 @@ Capture("05-battle-mid");
             yield return new WaitForSeconds(1.2f);
             Capture("32-" + idleKind + "-idle-b");
             game.camOverride = false;
-            int imoved = 0; float imaxRot = 0f, imaxPos = 0f;
+            // Four channels, not two: a glow part breathes by SCALE and by EMISSION and moves no
+            // transform at all, so a rotation/position test reads every pulse part as still - the
+            // archery reported "moved=2 of 9" while its glow parts were working
+            // (main, 2026-12-31 04:41 EET).
+            int imoved = 0; float imaxRot = 0f, imaxPos = 0f, imaxScl = 0f, imaxEmis = 0f;
+            string istill = "";
             for (int i = 0; i < animParts.Count; i++) {
                 float dr = Quaternion.Angle(q0[i], animParts[i].localRotation);
                 float dp = Vector3.Distance(p0[i], animParts[i].localPosition);
-                if (dr > 0.5f || dp > 0.002f) imoved++;
+                float ds = Vector3.Distance(s0[i], animParts[i].localScale);
+                float de = 0f;
+                var ar2 = animParts[i].GetComponent<Renderer>();
+                if (ar2 != null && e0[i] >= 0f) {
+                    var am2 = new MaterialPropertyBlock(); ar2.GetPropertyBlock(am2);
+                    de = Mathf.Abs(am2.GetColor(emisId).r - e0[i]);
+                }
+                bool mv = dr > 0.5f || dp > 0.002f || ds > 0.0005f || de > 0.0005f;
+                if (mv) imoved++; else if (istill.Length < 200) istill += animParts[i].name + " ";
                 if (dr > imaxRot) imaxRot = dr;
                 if (dp > imaxPos) imaxPos = dp;
+                if (ds > imaxScl) imaxScl = ds;
+                if (de > imaxEmis) imaxEmis = de;
             }
             // draw cost of the building as it stands (main, 2026-12-30 07:59 EET: knighthall v6 ships
             // 15 separate materials with no atlas, so the renderer count is the number to report)
