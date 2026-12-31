@@ -7905,6 +7905,39 @@ public class GameBootstrap : MonoBehaviour
         float dmg=kind=="princess"?BattleManager.TowerBaseDamage:0; // Instinct 187512: empty tower still shoots (base), garrison adds on top
         float range=kind=="princess"?17.4f:0;
         float scale=BuildingScale(kind,team==0?playerCiv:1-playerCiv);
+        // A gate absorbs the wall it lands on (Kesho via main, 2026-12-31 07:20 EET): the pieces under
+        // it come down and the gate takes their place, so the wall stays closed on both sides with no
+        // gap beside the gate. The gate is centred on the span it removed, so whatever few centimetres
+        // separate the gate's body from a wall piece are split evenly between its two ends instead of
+        // sitting as one hole on one side.
+        if(isGate){
+            Vector2 gh=PlacedHalfExtents(kind,team==0?playerCiv:1-playerCiv);
+            float rotN=((rotY%180f)+180f)%180f;
+            if(rotN>45f&&rotN<135f) gh=new Vector2(gh.y,gh.x);   // a Z-dragged gate stands rotated
+            var eaten=new System.Collections.Generic.List<Entity>();
+            float minA=float.MaxValue,maxA=float.MinValue; bool axisX=gh.x>=gh.y;
+            foreach(var w in battle.entities){
+                if(w==null||w.isUnit||!w.Alive||w.isGate||w.kind!="wall"||w.team!=team) continue;
+                Vector2 wh=BattleManager.BuildingHalfExtents(w);
+                if(Mathf.Abs(pos.x-w.Pos.x)>=gh.x+wh.x-0.02f) continue;
+                if(Mathf.Abs(pos.z-w.Pos.z)>=gh.y+wh.y-0.02f) continue;
+                eaten.Add(w);
+                float a=axisX?w.Pos.x:w.Pos.z;
+                if(a<minA) minA=a; if(a>maxA) maxA=a;
+            }
+            if(eaten.Count>0){
+                if(axisX) pos=new Vector3((minA+maxA)*0.5f,0f,pos.z);
+                else      pos=new Vector3(pos.x,0f,(minA+maxA)*0.5f);
+                foreach(var w in eaten){
+                    Debug.Log("[TKGATE] gate at "+pos.x.ToString("F2")+","+pos.z.ToString("F2")+
+                              " absorbs the wall piece at "+w.Pos.x.ToString("F2")+","+w.Pos.z.ToString("F2"));
+                    w.Alive=false; w.hp=0f;
+                    if(w.gameObject!=null) Destroy(w.gameObject);
+                    battle.entities.Remove(w);
+                }
+                battle.InvalidatePaths();
+            }
+        }
         int before=battle.entities.Count;
         AddStructure(battle,team,kind,pos,float.IsNaN(rotY)?(team==0?0f:180f):rotY,scale,hp,dmg,0.9f,range,PlaceRadius(kind,team==0?playerCiv:1-playerCiv),-1,isGate);
         Entity e=null;

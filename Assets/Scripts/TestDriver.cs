@@ -1927,6 +1927,55 @@ public class TestDriver : MonoBehaviour
                 Capture("04c-starter-village-topdown");
                 game.camOverride = false;
             }
+            // A gate in the middle of a closed wall (Kesho via main, 2026-12-31 07:20 EET): the gate
+            // absorbs the piece it lands on and the line stays closed on both sides. Built here on
+            // open ground, away from the village, so the shot is the wall and the gate and nothing
+            // else, and measured in metres so the claim is a number and not a look.
+            {
+                float gx0 = -45f, gz0 = -70f, step = GameBootstrap.WallStep;
+                var gw = new List<Entity>();
+                for (int i = 0; i < 6; i++) {
+                    var w = game.PlaceBuilding(0, "wall", new Vector3(gx0 + i * step, 0f, gz0), 0f, false);
+                    if (w == null) continue;
+                    if (w.buildSite != null) { w.buildSite.Close(); w.buildSite = null; }
+                    w.constructT = 0f; w.constructTotal = 0f; w.hp = w.maxHp;
+                    gw.Add(w);
+                }
+                yield return new WaitForSeconds(0.5f);
+                int before = gw.Count;
+                var gate = game.PlaceBuilding(0, "wall", new Vector3(gx0 + 2 * step, 0f, gz0), 0f, true);
+                if (gate != null) {
+                    if (gate.buildSite != null) { gate.buildSite.Close(); gate.buildSite = null; }
+                    gate.constructT = 0f; gate.constructTotal = 0f; gate.hp = gate.maxHp;
+                }
+                yield return new WaitForSeconds(0.5f);
+                var line = new List<Entity>();
+                foreach (var w in game.battle.entities)
+                    if (w != null && !w.isUnit && w.Alive && w.team == 0 && w.kind == "wall" && Mathf.Abs(w.Pos.z - gz0) < 0.6f) line.Add(w);
+                line.Sort((a, b) => a.Pos.x.CompareTo(b.Pos.x));
+                float worstGap = 0f;
+                for (int i = 1; i < line.Count; i++) {
+                    var ha = BattleManager.BuildingHalfExtents(line[i - 1]);
+                    var hb = BattleManager.BuildingHalfExtents(line[i]);
+                    float g = Mathf.Abs(line[i].Pos.x - line[i - 1].Pos.x) - (ha.x + hb.x);
+                    if (g > worstGap) worstGap = g;
+                }
+                Debug.Log("[TKGATE2] wall pieces before=" + before + " in line now=" + line.Count +
+                          " gate=" + (gate != null) + " worst gap=" + worstGap.ToString("F3") + "m" +
+                          " gateBody=" + (gate != null ? (gate.footprintHalfX * 2f).ToString("F2") + "x" + (gate.footprintHalfZ * 2f).ToString("F2") : "none"));
+                Check("a gate takes the place of the wall piece under it (" + before + " pieces -> " + line.Count + " in the line)", gate != null && line.Count == before);
+                Check("the wall stays closed either side of the gate (worst gap " + worstGap.ToString("F3") + "m)", worstGap <= 0.05f);
+                game.camOverride = true;
+                game.camOverridePos = new Vector3(gx0 + 2.5f * step, 16f, gz0 - 18f);
+                game.camOverrideLook = new Vector3(gx0 + 2.5f * step, 1.5f, gz0);
+                yield return new WaitForSeconds(0.7f);
+                HudForEntityShot(false);
+                Capture("04d-gate-in-closed-wall");
+                game.camOverride = false;
+                foreach (var w in gw) if (w != null) { w.Alive = false; Destroy(w.gameObject); game.battle.entities.Remove(w); }
+                if (gate != null) { gate.Alive = false; Destroy(gate.gameObject); game.battle.entities.Remove(gate); }
+                game.battle.InvalidatePaths();
+            }
         }
         // Adam: new castle proof — measured renderer bounds + closeups of both factions
         foreach (var e in game.battle.entities) {
