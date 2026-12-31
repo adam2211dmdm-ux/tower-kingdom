@@ -198,6 +198,9 @@ public static class BuildScript
         // Characters/, which this importer never walked, so they would arrive with defaults: no
         // Humanoid avatar (and then no retargeting of the shared clips), materials not searched
         // for, and the textures sitting beside them ignored - which reads as a white model.
+        // 2026-12-31: Clips/ is on the clip branch now. It was not, so every file the per-role
+        // controllers are built from imported with animation off, the controllers came out with
+        // no states, and no unit animated at all.
         foreach (var guid in AssetDatabase.FindAssets("t:Model", new[]{"Assets/Resources/Characters"}))
         {
             string cpath = AssetDatabase.GUIDToAssetPath(guid);
@@ -206,7 +209,7 @@ public static class BuildScript
             bool body = cpath.EndsWith("_Tpose.fbx") || cpath.EndsWith("_raw.fbx")
                 || cpath.Contains("/Characters/doctor/") || cpath.Contains("/Characters/spy/")
                 || cpath.Contains("/Characters/spy_dark/");
-            bool clip = cpath.Contains("/Anim9/");
+            bool clip = cpath.Contains("/Anim9/") || cpath.Contains("/Characters/Clips/");
             if (!body && !clip) continue;
             var cimp = AssetImporter.GetAtPath(cpath) as ModelImporter;
             if (cimp == null) continue;

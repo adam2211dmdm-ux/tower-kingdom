@@ -2,18 +2,15 @@
 // MixamoControllers.cs — Tower Kingdom
 // EDITOR ONLY (runs inside the build, through BuildScript.Prepare).
 //
-// The four Mixamo characters and their single-motion clips are imported; this turns them
-// into the one asset the game can actually drive: an AnimatorController per role, with the
-// five named states UnitAnimator looks for (Idle, Walk, Run, Attack, Die) and the legacy
-// integer parameter "State" so either driving path works.
+// One AnimatorController per role, with the six named states UnitAnimator looks for
+// (Idle, Walk, Run, Attack, Die, Build) and the legacy integer parameter "State" as a belt
+// and braces, so a missing state can never leave a unit frozen again.
 //
-// Roles and clips follow Assets/Resources/Characters/Clips/README.md exactly:
-//   soldier_  -> Castle_Guard_01 and Paladin_J_Nordstrom (the README's heavy knight)
-//   brute_    -> Warrok_W_Kurniawan
-//   worker_   -> Peasant_Man
-//   archer_   -> no character installed yet, so no controller is built for it
-// The worker has no attack clip; the README says the chop is the melee swing, so Attack is
-// worker_chop. Nothing is invented: a missing clip leaves that state out and says so.
+// The clip sets live in Assets/Resources/Characters/Clips/, one set per role. Where a role has
+// no set of its own the nearest set is borrowed - knight on soldier, paladin on hero, demon on
+// brute - and each controller's [TKMX] line says which set it was built from.
+// The worker's swing is worker_chop and its work loop is worker_work; Build is the Mixamo
+// overhead strike in worker_build.fbx, used for every role's Build state.
 
 using System.Collections.Generic;
 using System.IO;
@@ -27,27 +24,50 @@ public static class MixamoControllers
     const string CtrlDir = "Assets/Resources/Controllers/";
     static readonly string[] States = { "Idle", "Walk", "Run", "Attack", "Die" };
 
-    // role -> the clip prefix it plays, and the file for each state
+    // role -> the clip set it plays. Every role that has a set of its own uses it; where none
+    // exists the nearest set is borrowed, and the borrowing is named here and in the run log so
+    // nobody wonders later why a knight swings with soldier clips (main, 2026-12-31 20:20 EET).
     struct Role
     {
-        public string ctrl;        // controller asset name, mx_<ctrl>
-        public string prefix;      // clip file prefix
-        public string attack;      // state name -> clip suffix (attack differs for the worker)
+        public string ctrl;     // controller asset name, mx_<ctrl>
+        public string prefix;   // clip file prefix in Clips/
+        public string attack;   // the clip that plays in the Attack state
+        public string note;     // whose set this is
     }
 
     static readonly Role[] Roles = new Role[]{
-        new Role{ ctrl="soldier", prefix="soldier", attack="attack" },
-        new Role{ ctrl="paladin", prefix="soldier", attack="attack" },   // the README: same clip set
-        new Role{ ctrl="brute",   prefix="brute",   attack="attack" },
-        new Role{ ctrl="worker",  prefix="worker",  attack="chop"   },   // README: the chop is the swing
-        // second batch (29 Dec): the clip names ARE the role names here, and each role's swing
-        // is the one clip the delivery calls its attack
-        new Role{ ctrl="archer",      prefix="archer",      attack="shoot" },
-        new Role{ ctrl="magicarcher", prefix="magicarcher", attack="shoot" },
-        new Role{ ctrl="firemage",    prefix="firemage",    attack="cast"  },
-        new Role{ ctrl="hero",        prefix="hero",        attack="attack" },
-        new Role{ ctrl="spy",         prefix="spy",         attack="work"  },
-        new Role{ ctrl="medic",       prefix="medic",       attack="kneel" },
+        new Role{ ctrl="worker",      prefix="worker",      attack="chop",   note="own set" },
+        new Role{ ctrl="soldier",     prefix="soldier",     attack="attack", note="own set" },
+        new Role{ ctrl="knight",      prefix="soldier",     attack="attack", note="borrows the soldier set - no knight clips exist" },
+        new Role{ ctrl="archer",      prefix="archer",      attack="shoot",  note="own set" },
+        new Role{ ctrl="hero",        prefix="hero",        attack="attack", note="own set" },
+        new Role{ ctrl="paladin",     prefix="hero",        attack="attack", note="borrows the hero set - no paladin clips exist" },
+        new Role{ ctrl="brute",       prefix="brute",       attack="attack", note="own set" },
+        new Role{ ctrl="demon",       prefix="brute",       attack="attack", note="borrows the brute set - no demon clips exist" },
+        new Role{ ctrl="spy",         prefix="spy",         attack="work",   note="own set" },
+        new Role{ ctrl="medic",       prefix="medic",       attack="kneel",  note="own set" },
+        new Role{ ctrl="magicarcher", prefix="magicarcher", attack="shoot",  note="own set" },
+        new Role{ ctrl="firemage",    prefix="firemage",    attack="cast",   note="own set" },
+    };
+
+    // The six states UnitAnimator looks for, with the clip suffix each one wants. ALL SIX must
+    // exist in every controller: UnitAnimator turns its named-state path off when one is missing
+    // and falls back to an integer parameter, and on 2026-12-31 the Build state was missing
+    // because no build clip existed, so no clip played on any unit at all and every rig measured
+    // a still arm. A state that cannot find its clip is filled from the nearest one that exists
+    // and the substitution is logged, because a missing state is never a small thing here.
+    static readonly string[][] StateMap = new[]{
+        new[]{"Idle","idle"}, new[]{"Walk","walk"}, new[]{"Run","run"},
+        new[]{"Attack",null},                      // per role: r.attack
+        new[]{"Die","death"},
+        new[]{"Build","build"},
+    };
+
+    // the build loop: the Mixamo overhead strike, wherever it lives. Two paths because the clip
+    // was first dropped in beside the bodies and the Anim9 folder is the other obvious home.
+    static readonly string[] BuildClipPaths = {
+        "Assets/Resources/Characters/Anim9/build.fbx",
+        "Assets/Resources/Characters/worker_build.fbx",
     };
 
     [MenuItem("Tools/Tower Kingdom/Animation/Create Mixamo Controllers", false, 30)]
@@ -57,7 +77,6 @@ public static class MixamoControllers
         foreach (var r in Roles) Create(r);
         CreateHorse();
         CreateBeast();
-        CreateShared();
         AssetDatabase.SaveAssets();
         Debug.Log("[TKMX] controllers done");
     }
@@ -107,77 +126,6 @@ public static class MixamoControllers
         var names = new List<string>();
         foreach (var c in clips) names.Add(c.name);
         Debug.Log("[TKMX] " + HorseCtrl + " -> " + string.Join(", ", names.ToArray()));
-    }
-
-    // The nine shared clips (Kesho via main, 2026-12-29): one Humanoid clip set retargeted onto
-    // every approved body, so each role's controller is built from the same files and only the
-    // attack differs. A body and a clip retarget through the avatar, not through the file, which is
-    // why the clip import is Humanoid with no avatar of its own.
-    const string SharedDir = "Assets/Resources/Characters/Anim9/";
-
-    static void CreateShared()
-    {
-        var roles = new[]{
-            new[]{ "soldier",     "attack_sword" },   // swordsman, light
-            new[]{ "knight",      "attack_sword" },   // Knight_D_Pelegrini
-            new[]{ "hero",        "attack_sword" },   // the Paladin
-            new[]{ "brute",       "attack_sword" },   // Heraklios, the dark shadow knight
-            new[]{ "demon",       "attack_sword" },   // the dark hero
-            new[]{ "archer",      "shoot_arrow" },    // Erika
-            new[]{ "magicarcher", "cast_spell" },     // Nightshade
-            new[]{ "firemage",    "cast_spell" },     // Nightshade
-            new[]{ "worker",      "attack" },         // Peasant_Man
-            new[]{ "medic",       "attack" },
-        };
-        foreach (var r in roles) CreateFromShared(r[0], r[1]);
-    }
-
-    static AnimationClip SharedClip(string file)
-    {
-        string path = SharedDir + file + ".fbx";
-        if (!File.Exists(path)) return null;
-        foreach (var o in AssetDatabase.LoadAllAssetsAtPath(path))
-        {
-            var c = o as AnimationClip;
-            if (c != null && !c.name.StartsWith("__preview")) return c;
-        }
-        return null;
-    }
-
-    static void CreateFromShared(string role, string attackFile)
-    {
-        string ctrlPath = CtrlDir + "mx_" + role + ".controller";
-        var map = new[]{
-            new[]{ "Idle", "idle" }, new[]{ "Walk", "walk" }, new[]{ "Run", "run" },
-            new[]{ "Attack", attackFile }, new[]{ "Die", "death" }, new[]{ "Hit", "hit" },
-            // 2026-12-30 (main, 19:25 EET): the builder's own loop. Mixamo has no hammering clip;
-            // what we have is "Standing Melee Attack Downward", an overhead two-handed strike, and
-            // it gets its own state so Attack keeps meaning attack for every role.
-            new[]{ "Build", "build" },
-        };
-        var clips = new List<AnimationClip>();
-        var states = new List<string>();
-        var names = new List<string>();
-        foreach (var m in map)
-        {
-            var c = SharedClip(m[1]);
-            if (c == null) { Debug.LogWarning("[TKMX] " + role + ": no clip " + m[1] + " - that state is left out"); continue; }
-            clips.Add(c); states.Add(m[0]); names.Add(m[0] + "<-" + m[1]);
-        }
-        if (clips.Count == 0) { Debug.LogWarning("[TKMX] " + role + ": no shared clips at all, no controller"); return; }
-        if (File.Exists(ctrlPath)) AssetDatabase.DeleteAsset(ctrlPath);
-        var ctrl = AnimatorController.CreateAnimatorControllerAtPath(ctrlPath);
-        var sm = ctrl.layers[0].stateMachine;
-        AnimatorState idle = null;
-        for (int i = 0; i < clips.Count; i++)
-        {
-            var st = sm.AddState(states[i]);
-            st.motion = clips[i];
-            if (states[i] == "Idle") idle = st;
-        }
-        if (idle != null) sm.defaultState = idle;
-        EditorUtility.SetDirty(ctrl);
-        Debug.Log("[TKMX] " + ctrlPath + " -> " + string.Join(", ", names.ToArray()));
     }
 
     // The dark beast (2026-12-29, Kesho approved): Warrok ships its six takes in one file, so it
@@ -242,48 +190,99 @@ public static class MixamoControllers
         return null;
     }
 
+    static AnimationClip BuildClip()
+    {
+        foreach (var p in BuildClipPaths)
+        {
+            var c = Clip(p);
+            if (c != null) return c;
+        }
+        Debug.LogError("[TKMX] no build clip found - tried " + string.Join(", ", BuildClipPaths));
+        return null;
+    }
+
+    // The nearest clip this role actually has, so a state never disappears from the controller.
+    static AnimationClip FallbackClip(Role r, string state)
+    {
+        if (state == "Build") return BuildClip();
+        string[] order = { "idle", "walk", "run", r.attack, "attack", "work", "chop", "shoot",
+                           "cast", "kneel", "death" };
+        foreach (var s in order)
+        {
+            if (string.IsNullOrEmpty(s)) continue;
+            var c = Clip(ClipDir + r.prefix + "_" + s + ".fbx");
+            if (c != null) return c;
+        }
+        return null;
+    }
+
     static void Create(Role r)
     {
-        string[] suffix = { "idle", "walk", "run", r.attack, "death" };
-        var clips = new AnimationClip[States.Length];
-        var missing = new List<string>();
-        for (int i = 0; i < States.Length; i++)
+        var states = new List<string>();
+        var clips = new List<AnimationClip>();
+        var notes = new List<string>();
+        foreach (var m in StateMap)
         {
-            clips[i] = Clip(ClipDir + r.prefix + "_" + suffix[i] + ".fbx");
-            if (clips[i] == null) missing.Add(r.prefix + "_" + suffix[i]);
+            string state = m[0];
+            string suffix = m[1] == null ? r.attack : m[1];
+            AnimationClip c = state == "Build" ? BuildClip() : Clip(ClipDir + r.prefix + "_" + suffix + ".fbx");
+            if (c == null)
+            {
+                c = FallbackClip(r, state);
+                if (c == null)
+                {
+                    Debug.LogError("[TKMX] " + r.ctrl + ": state " + state + " has no clip at all (" +
+                                   r.prefix + "_" + suffix + ") - the controller will lack it and " +
+                                   "UnitAnimator's named path turns off for this role");
+                    notes.Add(state + "=MISSING");
+                    continue;
+                }
+                Debug.LogWarning("[TKMX] " + r.ctrl + ": no " + r.prefix + "_" + suffix +
+                                 " for state " + state + ", using " + c.name);
+                notes.Add(state + "<-" + c.name + " (no " + r.prefix + "_" + suffix + ")");
+            }
+            else notes.Add(state + "<-" + c.name);
+            states.Add(state);
+            clips.Add(c);
         }
-        if (missing.Count > 0)
-            Debug.LogWarning("[TKMX] " + r.ctrl + " is missing clips: " + string.Join(", ", missing.ToArray()) +
-                             " - those states are left out and the character still stands and renders");
-
+        if (clips.Count == 0)
+        {
+            Debug.LogError("[TKMX] " + r.ctrl + ": no clips found under " + ClipDir + r.prefix + "_* - no controller built");
+            return;
+        }
         string path = CtrlDir + "mx_" + r.ctrl + ".controller";
         if (File.Exists(path)) AssetDatabase.DeleteAsset(path);
         var ctrl = AnimatorController.CreateAnimatorControllerAtPath(path);
+        // Declared even though the named-state path should never need it: if a state is ever
+        // missing again, UnitAnimator's legacy fallback finds this parameter and the unit still
+        // moves instead of standing frozen with nothing in the log.
         ctrl.AddParameter("State", AnimatorControllerParameterType.Int);
         var sm = ctrl.layers[0].stateMachine;
-        var made = new AnimatorState[States.Length];
-        for (int i = 0; i < States.Length; i++)
+        AnimatorState idle = null;
+        for (int i = 0; i < clips.Count; i++)
         {
-            if (clips[i] == null) continue;
-            made[i] = sm.AddState(States[i]);
-            made[i].motion = clips[i];
+            var st = sm.AddState(states[i]);
+            st.motion = clips[i];
+            if (states[i] == "Idle") idle = st;
         }
-        if (made[0] != null) sm.defaultState = made[0];
+        if (idle != null) sm.defaultState = idle;
         // the integer path the rest of the game already drives: 0 idle, 1 move, 2 attack, 3 die
         int[] codes = { 0, 1, 1, 2, 3 };
-        for (int i = 0; i < States.Length; i++)
+        string[] codeStates = { "Idle", "Walk", "Run", "Attack", "Die" };
+        for (int i = 0; i < codeStates.Length; i++)
         {
-            if (made[i] == null) continue;
-            var tr = sm.AddAnyStateTransition(made[i]);
+            int si = states.IndexOf(codeStates[i]);
+            if (si < 0) continue;
+            var tr = sm.AddAnyStateTransition(sm.states[si].state);
             tr.hasExitTime = false;
             tr.duration = 0.14f;
             tr.AddCondition(AnimatorConditionMode.Equals, codes[i], "State");
             tr.canTransitionToSelf = false;
         }
         EditorUtility.SetDirty(ctrl);
-        var names = new List<string>();
-        foreach (var c in clips) names.Add(c != null ? c.name : "NONE");
-        Debug.Log("[TKMX] " + path + " -> " + string.Join(", ", names.ToArray()));
+        Debug.Log("[TKMX] " + path + " [" + r.note + "] -> " + string.Join(", ", notes.ToArray()));
     }
+
 }
+
 #endif

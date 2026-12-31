@@ -645,6 +645,16 @@ public class TestDriver : MonoBehaviour
                " ground="+ground.ToString("F2");
     }
 
+    // the clip an animator is playing on layer 0, or "-": one place, so every rig line in the
+    // log means the same thing by "clip"
+    string ClipName(Animator an)
+    {
+        if(an==null) return "-";
+        var inf=an.GetCurrentAnimatorClipInfo(0);
+        if(inf!=null&&inf.Length>0&&inf[0].clip!=null) return inf[0].clip.name;
+        return "-";
+    }
+
     // WHAT IS IN THE PICTURE, named. The model-sheet capture used to report only the entity and
     // its size, so a capture that framed a different object read as "the model is wrong" and a
     // capture that framed the right one read as "the camera is wrong" - neither could be proved
@@ -4881,6 +4891,68 @@ public class TestDriver : MonoBehaviour
             Capture("06b-mixamo-batch2");
             game.camOverride=false;
             foreach(var u in mxRow) game.battle.ForceKill(u);
+        }
+        // ===== every role, one line, measured on the rig (main, 2026-12-31 20:20 EET) =====
+        // The rig check used to pass or fail for the whole set at once, which is how a run full of
+        // still units could be reported as working. Each role now gets its own line: the
+        // controller it was given, the clip it plays, and the degrees its right upper arm actually
+        // swings between the first and the last frame of a 1.2 s attack. A role whose body, avatar
+        // or controller is missing names which one instead of reporting a zero.
+        {
+            Entity kingR=null;
+            foreach(var e in game.battle.entities) if(e!=null&&e.kind=="king"&&e.team==0){ kingR=e; break; }
+            Vector3 rp=kingR!=null?kingR.Pos:new Vector3(0f,0f,-71f);
+            Vector3 rigBase=new Vector3(rp.x+34f,0f,rp.z+34f);
+            string[] rigRoles={"worker","worker_dark","soldier","knight","archer","magicarcher",
+                "firemage","hero","paladin","brute","demon","spy","spy_dark","medic","medic_dark"};
+            int rigMoving=0;
+            for(int ri=0;ri<rigRoles.Length;ri++){
+                string role=rigRoles[ri];
+                string bodyPath=Models.MixamoCharacter(role);
+                string ctrlName="mx_"+Models.MixamoCtrlRole(role);
+                var prefab=Resources.Load<GameObject>(bodyPath);
+                var ctrl=Resources.Load<RuntimeAnimatorController>("Controllers/"+ctrlName);
+                if(prefab==null){
+                    Debug.Log("[TKRIGROLE] role="+role+" body="+bodyPath+" BODY MISSING ctrl="+ctrlName);
+                    Check("rig moves: "+role+" (no body at "+bodyPath+")",false);
+                    continue;
+                }
+                var go=Instantiate(prefab,rigBase,Quaternion.identity);
+                go.name="RIG_"+role;
+                var an=go.GetComponentInChildren<Animator>();
+                if(an==null) an=go.AddComponent<Animator>();
+                if(ctrl!=null) an.runtimeAnimatorController=ctrl;
+                an.applyRootMotion=false;
+                bool human=an.avatar!=null&&an.avatar.isHuman&&an.avatar.isValid;
+                yield return new WaitForSeconds(0.2f);
+                string clipIdle=ClipName(an);
+                if(ctrl!=null) an.CrossFade(Animator.StringToHash("Attack"),0.05f);
+                float lo=999f,hi=-999f; int samples=0; float t0=Time.time;
+                while(Time.time-t0<1.2f){
+                    var ra=an.GetBoneTransform(HumanBodyBones.RightArm);
+                    var rf=an.GetBoneTransform(HumanBodyBones.RightForeArm);
+                    if(ra!=null&&rf!=null){
+                        Vector3 d=rf.position-ra.position;
+                        if(d.sqrMagnitude>0.000001f){
+                            Vector3 loc=go.transform.InverseTransformDirection(d.normalized);
+                            float a=Mathf.Atan2(loc.y,loc.z)*Mathf.Rad2Deg;
+                            if(a<lo) lo=a; if(a>hi) hi=a; samples++;
+                        }
+                    }
+                    yield return null;
+                }
+                float swing=(samples>1&&hi>-999f)?(hi-lo):-1f;
+                bool ok=human&&ctrl!=null&&swing>=5f;
+                if(ok) rigMoving++;
+                Debug.Log("[TKRIGROLE] role="+role+" body="+bodyPath+
+                    " ctrl="+(ctrl!=null?ctrlName:"MISSING")+" human="+human+
+                    " samples="+samples+" clipIdle="+clipIdle+" clipAttack="+ClipName(an)+
+                    " swingDeg="+swing.ToString("F1"));
+                Check("rig moves: "+role+" (ctrl="+(ctrl!=null?ctrlName:"MISSING")+" human="+human+
+                      " swing="+swing.ToString("F1")+"deg)",ok);
+                Object.Destroy(go);
+            }
+            Debug.Log("[TKRIGROLE] SUMMARY roles="+rigRoles.Length+" moving="+rigMoving);
         }
         // ===== the two heroes, one per civilization (Kesho, 2026-12-29) =====
         // The game loop summons a hero for team 0 only, so the dark hero had never been
