@@ -3915,6 +3915,15 @@ public class BattleManager : MonoBehaviour
     void UnitPoolReturn(Entity e)
     {
         if(!UnitPoolOn||IsCavalry(e.kind)||e.def==null){ Destroy(e.gameObject); return; }
+        // An entity whose kind was retagged after it spawned is not the unit its def describes, so
+        // it never enters the pool. SpawnDragon spawns a knight/firemage body and retags it to
+        // "dragon"; SpawnHero does the same with "hero"; this method files an entity under its DEF
+        // kind, so the dragon body went into the knight bucket and the next knight of that level
+        // came out wearing it. Run 52853117588, unit sheet: team 0 kind=knight
+        // model=Models/dr_v7/dragon-v7-blue_LOD0 size=7.39m transforms=139, team 1 kind=firemage
+        // model=Models/dr_v7/dragon-v7-red_LOD0 size=7.18m transforms=139 - the dragon's own 139.
+        // (main, 2026-12-31 02:26:10 EET: say where the size comes from, then fix it.)
+        if(e.kind!=e.def.kind){ Destroy(e.gameObject); return; }
         string key=UnitPoolKey(e.team,e.def,e.spawnLevel);
         Stack<Entity> st;
         if(!unitPool.TryGetValue(key,out st)){ st=new Stack<Entity>(); unitPool[key]=st; }
@@ -3928,6 +3937,13 @@ public class BattleManager : MonoBehaviour
         e.spawnLevel=lvl;
         e.civ=CivOf(team);
         ApplyUnitStats(e,team,def,lvl);
+        // A reused entity comes back as the unit it is reused for, never as whatever it was last
+        // retagged into. The model is re-asserted against this kind's own model name before the
+        // entity is handed out, so no reuse can carry a model from its previous life (same defect,
+        // same run and same source as the pool guard in UnitPoolReturn).
+        string expected=Models.UnitModel(def.kind,CivOf(team));
+        if(e.model==null||Models.SourceOf(e.model)!=Models.ResolvedPath(expected))
+            SwapModel(e,expected,0.95f+0.04f*(lvl-1));
         pos.y=GroundHeightAt(pos.x,pos.z);
         e.transform.SetParent(world,false);
         e.transform.position=pos;
