@@ -282,6 +282,24 @@ def long_mathf(path):
     return out
 
 
+# Unity 6 marks a few members obsolete-as-error (CS0619). The compile gate cannot see them when the
+# stripped player assemblies drop the attribute - which is exactly how run 52996404992 died on
+# Object.GetInstanceID() eight minutes into a build. These are named here so the check is a grep and
+# not a hope (main, 2026-12-31 18:18 EET: the gate must run what the build runs, and where it cannot,
+# it must at least catch the members we already know the build rejects).
+OBSOLETE_APIS = [
+    ('GetInstanceID(', 'Object.GetInstanceID is obsolete-as-error in Unity 6 (CS0619) - use GetEntityId()'),
+]
+
+def obsolete_api(path):
+    out = []
+    for i, line in enumerate(open(path, encoding='utf-8', errors='replace'), 1):
+        code = line.split('//')[0]
+        for token, msg in OBSOLETE_APIS:
+            if token in code:
+                out.append((i, msg))
+    return out
+
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else 'Assets/Scripts'
     bad = 0
@@ -297,6 +315,9 @@ def main():
                 print(f'{p}:{ln}: {msg}')
                 bad += 1
             for ln, msg in foreign_shorthands(p):
+                print(f'{p}:{ln}: {msg}')
+                bad += 1
+            for ln, msg in obsolete_api(p):
                 print(f'{p}:{ln}: {msg}')
                 bad += 1
             for ln, msg in doubled_paths(p):

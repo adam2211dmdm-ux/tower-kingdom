@@ -3552,6 +3552,25 @@ public class TestDriver : MonoBehaviour
                 bool hasBuild = tkB.anim != null && tkB.anim.runtimeAnimatorController != null
                                 && tkB.anim.HasState(0, Animator.StringToHash("Build"));
                 Check("builder has a Build state in its controller", hasBuild);
+                // The state existing is not the result (main, 2026-12-31 18:18 EET). What matters is
+                // the clip the animator is actually playing, printed next to the frame: if the Generic
+                // binding misses, the log says the right clip and the picture shows a man standing
+                // still with his arms down, and that is the failure the frame has to be able to show.
+                {
+                    string clipNow = "-";
+                    float clipT = Time.time;
+                    while (Time.time - clipT < 1.5f) {
+                        if (tkB.anim != null) {
+                            var ci = tkB.anim.GetCurrentAnimatorClipInfo(0);
+                            if (ci != null && ci.Length > 0 && ci[0].clip != null) { clipNow = ci[0].clip.name; break; }
+                        }
+                        yield return null;
+                    }
+                    Debug.Log("[TKPROOF31] builder clip playing=" + clipNow + " animState=" + tkB.animState +
+                              " hammering=" + game.battle.BuilderHammering(tkSite));
+                    Check("builder plays the build clip while hammering (clip=" + clipNow + ")",
+                          clipNow.ToLowerInvariant().Contains("build"));
+                }
                 Transform hand = null;
                 foreach (var tr in tkB.model.GetComponentsInChildren<Transform>(true))
                     if (tr.name.ToLowerInvariant().Contains("righthand")) { hand = tr; break; }
