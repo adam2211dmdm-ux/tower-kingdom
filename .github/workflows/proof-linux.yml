@@ -396,6 +396,14 @@ jobs:
             echo "::error::$fails proof FAIL lines"
             exit 1
           fi
+          # A model that ships LOD files beside it must carry a LODGroup (main, 2026-01-01 01:45 EET).
+          # farm_crop shipped _LOD1/_LOD2 and drew LOD0 for ever while the frame table said
+          # withLODGroup=0; the audit now names it and this gate fails on it.
+          lodf=$(grep -h 'TKLODGATE\] FAIL' proof/proof-*.log 2>/dev/null | wc -l)
+          if [ "$lodf" -ne 0 ]; then
+            echo "::error::$lodf models ship LOD files and have no LODGroup - see TKLODGATE lines"
+            exit 1
+          fi
           if [ "$chkf" -ne 0 ]; then
             echo "::error::$chkf behaviour/state CHECK failures"
             exit 1
