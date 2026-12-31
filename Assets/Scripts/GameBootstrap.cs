@@ -337,7 +337,10 @@ public class GameBootstrap : MonoBehaviour
         qualityCeiling=(ram<4096||cores<6)?0:(ram<8192||cores<8)?1:2; // v2.4 aggressive: phones start mid/low, earn high
         SetQualityTier(qualityCeiling);
     }
+    // read-only, for the frame audit's one line (main, 2026-12-31 19:33 EET)
+    public static int QualityTierNow{ get; private set; }
     void SetQualityTier(int tier){
+        QualityTierNow=Mathf.Clamp(tier,0,2);
         qualityTier=Mathf.Clamp(tier,0,2);
         QualitySettings.vSyncCount=0;
         if(qualityTier==0){

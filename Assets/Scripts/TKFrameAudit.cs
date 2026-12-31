@@ -20,8 +20,20 @@ public class TKFrameProbe : MonoBehaviour
     public static bool Audited{get;private set;}
 
     float t0=-1f; bool done;
+    int frames; float sumDt, worstDt;
 
     void Awake(){ t0=Time.time; }
+
+    // Frames since boot, for the frame-target line. A capture or a scene load is a one-frame stall,
+    // not gameplay, so anything over 250 ms is counted as a hitch and left out of the average.
+    int hitches;
+    void LateUpdate()
+    {
+        if(done) return;
+        float dt=Time.unscaledDeltaTime;
+        if(dt>0.25f){ hitches++; return; }
+        frames++; sumDt+=dt; if(dt>worstDt) worstDt=dt;
+    }
 
     // Twelve seconds in: a real match is running, the ring wall and the castle are spawned, and the
     // player camera is settled where a player would leave it.
@@ -183,7 +195,22 @@ public class TKFrameProbe : MonoBehaviour
             +" from inside this build; drawCallFloor is the measured lower bound instead)");
         // One line for the ceiling (main, 2026-12-31 19:32 EET): 150,000 triangles drawn at the
         // default camera, 30 fps on a mid-range Android. The verdict is printed, not left to the reader.
-        Debug.Log("[TKPFRAME] SUMMARY renderers="+RenderersTotal+" inFrustum="+inFrustum
+        // The tier and the frame target (main, 2026-12-31 19:33 EET): the MID tier is the one that has
+        // to hold 30 fps, the high tier keeps its shadows and its 132 m far clip. The fps here is
+        // measured on the proof runner, so when that runner is a software rasteriser the number says
+        // nothing about a phone - the line says which it is rather than letting it be read as device
+        // performance.
+        float fpsAvg=frames>0&&sumDt>0f?frames/sumDt:0f;
+        float fpsMin=worstDt>0f?1f/worstDt:0f;
+        string dev=SystemInfo.graphicsDeviceName??"";
+        bool software=dev.ToLowerInvariant().Contains("llvmpipe")||dev.ToLowerInvariant().Contains("softpipe")
+                      ||dev.ToLowerInvariant().Contains("swiftshader")||dev.ToLowerInvariant().Contains("software");
+        int tier=GameBootstrap.QualityTierNow;
+        int target=Application.targetFrameRate;
+        Debug.Log("[TKPFRAME] SUMMARY tier="+tier+" targetFps="+(target>0?target.ToString():"unlimited")
+            +" fpsAvg="+fpsAvg.ToString("F1")+" fpsMin="+fpsMin.ToString("F1")+" hitches="+hitches
+            +" fpsIsDevice="+(!software)+" gpu="+(dev.Length>0?dev:"unknown")
+            +" renderers="+RenderersTotal+" inFrustum="+inFrustum
             +" trisDrawn="+trisDrawn+" trisAllLOD0InFrustum="+trisIn
             +" drawCallFloor="+Mathf.Max(matsInFrustum.Count,meshesInFrustum.Count)
             +" ceiling150k="+(trisDrawn<=150000?"PASS":"OVER by "+(trisDrawn-150000)));
