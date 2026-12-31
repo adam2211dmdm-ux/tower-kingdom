@@ -2960,6 +2960,10 @@ public class GameBootstrap : MonoBehaviour
             }
         }
         e.model=model;
+        // Kesho's wall reads as a striped rail rather than the stone wall, and the size table says the
+        // height is right, so the answer is in what the renderers are bound to. One line per side, from
+        // the class that owns placement (main, 2026-12-31 13:13 EET).
+        if(kind=="wall" && wallRenderersLogged.Add(team)) Models.LogRenderers(model, "wall team="+team);
         // The cells this building takes come from its own body, not from the table (Kesho via main,
         // 2026-12-31 07:14 EET). Measured here, at spawn, before any driven part rises and before the
         // LOD copies are in the tree - which is exactly the static body. The castle keeps its 34x30:
@@ -6355,6 +6359,29 @@ public class GameBootstrap : MonoBehaviour
         cam.farClipPlane=Mathf.Min(cap,ground+12f);
     }
     public Vector3 CamPanForTest{ get{ return camPan; } }
+    // Every element on the battle HUD that is rotated off-axis, or far larger than any real HUD
+    // element should be, with its size, colour, sprite and anchor. Kesho sees three long black
+    // diagonal bars across the army panel; the HUD's only rotated elements are the cards chevrons
+    // (two bars, 44x7, gold), so this names what is actually on the canvas instead of guessing at
+    // the one element that matches by angle (main, 2026-12-31 13:13 EET). Read-only.
+    public void LogRotatedHudElements()
+    {
+        if(battleHud==null){ Debug.Log("[TKHUD] no battle HUD root"); return; }
+        int n=0;
+        foreach(var rt in battleHud.GetComponentsInChildren<RectTransform>(true)){
+            if(rt==null) continue;
+            float z=rt.localEulerAngles.z; if(z>180f) z-=360f;
+            float w=rt.rect.width, h=rt.rect.height;
+            if(Mathf.Abs(z)<=5f && w<=600f && h<=600f) continue;
+            var img=rt.GetComponent<UnityEngine.UI.Image>();
+            Debug.Log("[TKHUD] "+rt.name+" active="+rt.gameObject.activeInHierarchy+
+                      " rotZ="+z.ToString("F1")+" size="+w.ToString("F0")+"x"+h.ToString("F0")+
+                      " pos="+rt.anchoredPosition.ToString("F0")+
+                      " img="+(img!=null?("colour="+img.color.ToString()+" sprite="+(img.sprite!=null?img.sprite.name:"NULL")+" raycast="+img.raycastTarget):"none"));
+            if(++n>=25){ Debug.Log("[TKHUD] (stopped at 25)"); break; }
+        }
+        Debug.Log("[TKHUD] scanned="+n);
+    }
     public void SetCamForTest(float zoom,float panZ){ camZoom=zoom; camPan=new Vector3(0,0,panZ); }
     public void SetCamForTest(float zoom,float panX,float panZ){ camZoom=zoom; camPan=new Vector3(panX,0,panZ); }
     public void SnapCamForTest(float zoom,float panX,float panZ){ SetCamForTest(zoom,panX,panZ); camVel=Vector3.zero;
@@ -7960,6 +7987,7 @@ public class GameBootstrap : MonoBehaviour
             default: return new Vector2(1.7f,1.7f);
         }
     }
+    static readonly System.Collections.Generic.HashSet<int> wallRenderersLogged=new System.Collections.Generic.HashSet<int>();
     public Entity PlaceBuilding(int team,string kind,Vector3 pos,float rotY=float.NaN,bool isGate=false)
     {
         // Adam: a hard cap per side. Every building is its own draw-call cluster

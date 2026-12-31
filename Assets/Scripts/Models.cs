@@ -298,6 +298,42 @@ public static class Models
         return bad;
     }
 
+    // What a placed model's renderers actually say: material, main texture, shader, colour, and which
+    // LOD level is the one being drawn. Kesho's wall reads as a striped rail rather than the stone wall
+    // and the size table says the height is right, so the answer is in the binding, not the numbers: a
+    // fallback material, a missing texture, or a LOD1/LOD2 copy with nothing bound all look like that.
+    // Printed by the class that owns the model (main, 2026-12-31 13:13 EET).
+    public static void LogRenderers(GameObject go, string tag)
+    {
+        if (go == null) return;
+        string lodInfo = "no LODGroup";
+        var lg = go.GetComponent<LODGroup>();
+        if (lg != null) {
+            var ls = lg.GetLODs();
+            int drawing = -1;
+            for (int i = 0; i < ls.Length; i++)
+                if (ls[i].renderers != null && ls[i].renderers.Length > 0 && ls[i].renderers[0] != null && ls[i].renderers[0].enabled) { drawing = i; break; }
+            lodInfo = "lods=" + ls.Length + " drawing=LOD" + drawing +
+                      (ls.Length > 0 ? " firstAt=" + ls[0].screenRelativeTransitionHeight.ToString("F3") : "");
+        }
+        Debug.Log("[TKMODEL] " + tag + " model=" + go.name + " " + lodInfo +
+                  " localScale=" + go.transform.localScale.x.ToString("F3"));
+        int n = 0;
+        foreach (var r in go.GetComponentsInChildren<Renderer>(true)) {
+            if (r == null) continue;
+            var m = r.sharedMaterial;
+            var smr = r as SkinnedMeshRenderer;
+            string mesh = smr != null && smr.sharedMesh != null ? smr.sharedMesh.name : r.gameObject.name;
+            Debug.Log("[TKMODEL] " + tag + " r" + n + " obj=" + r.gameObject.name + " mesh=" + mesh +
+                      " enabled=" + r.enabled +
+                      " mat=" + (m != null ? m.name : "NULL") +
+                      " tex=" + (m != null && m.mainTexture != null ? m.mainTexture.name : "NULL") +
+                      " shader=" + (m != null && m.shader != null ? m.shader.name : "NULL") +
+                      " colour=" + (m != null ? m.color.ToString() : "-"));
+            n++;
+            if (n >= 14) { Debug.Log("[TKMODEL] " + tag + " (stopped at 14 renderers)"); break; }
+        }
+    }
     public static GameObject Spawn(string name, Transform parent, Vector3 pos, float rotY, float scale)
     {
         var prefab = Load(name);

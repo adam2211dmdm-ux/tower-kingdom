@@ -2135,6 +2135,8 @@ public class TestDriver : MonoBehaviour
                 if (gate != null) { gate.hp = 0f; gate.dead = true; Destroy(gate.gameObject); game.battle.entities.Remove(gate); }
                 game.battle.InvalidatePaths();
             }
+            // The HUD's own account of itself, once, before the wall frames (main, 2026-12-31 13:13 EET).
+            game.LogRotatedHudElements();
             // A closed wall ring around the base, shot from the play camera (Kesho via main,
             // 2026-12-31 10:27 EET: "the wall should enclose the city and close it, so that no enemy
             // gets in unless it breaks the wall or the gate"). Four drags make the ring: 10 pieces on
