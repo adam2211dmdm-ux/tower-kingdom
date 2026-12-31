@@ -25,6 +25,14 @@ public class TKFrameProbe : MonoBehaviour
         int cut=n.IndexOf('(');
         if(cut>0) n=n.Substring(0,cut);
         n=n.Trim();
+        // A primitive keeps Unity's own name - Cube, Cylinder, Sphere - so 144,984 triangles came
+        // out as "?Cube" and named nothing. Those take their parent's name too, which is the object
+        // the game actually built (Farm/Cube, Rack/Cube), so the row points at a thing.
+        string[] generic={"Cube","Cylinder","Sphere","Plane","Quad","Capsule"};
+        bool isGeneric=false;
+        for(int i=0;i<generic.Length;i++) if(n==generic[i]){ isGeneric=true; break; }
+        if(isGeneric && r.transform.parent!=null && !string.IsNullOrEmpty(r.transform.parent.name))
+            n=r.transform.parent.name+"/"+n;
         return string.IsNullOrEmpty(n)?"?(unnamed)":"?"+n;
     }
 

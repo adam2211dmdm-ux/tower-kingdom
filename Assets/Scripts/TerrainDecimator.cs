@@ -24,31 +24,41 @@ public static class TerrainDecimator
                       ") - the original ground mesh is drawn");
             return;
         }
+        // The ground is found by the SIZE OF WHAT IT DRAWS, not by its triangle count (Instinct,
+        // 2026-12-31 22:40 EET). Run 53028669259 measured this the hard way: terrain.fbx's ground
+        // mesh is not readable in the player, so mesh.triangles comes back empty, the old code
+        // picked the 10,350-triangle LOD1 clone as "the biggest", decided 60,114 was not smaller,
+        // and drew the original 187,500-triangle ground. Bounds need no readable mesh.
         MeshFilter best = null;
-        int bestTris = 0;
+        float bestVol = 0f;
         foreach (var mf in terrain.GetComponentsInChildren<MeshFilter>(true))
         {
             if (mf == null || mf.sharedMesh == null) continue;
-            int n = mf.sharedMesh.triangles.Length / 3;
-            if (n > bestTris) { bestTris = n; best = mf; }
+            var mr = mf.GetComponent<MeshRenderer>();
+            if (mr == null) continue;
+            Vector3 sz = mr.bounds.size;
+            float vol = sz.x * sz.y * sz.z;
+            if (vol > bestVol) { bestVol = vol; best = mf; }
         }
         if (best == null)
         {
-            Debug.Log("[TKTERRAIN] the terrain has no mesh filter to decimate - original ground kept");
+            Debug.Log("[TKTERRAIN] the terrain has no mesh renderer to decimate - original ground kept");
             return;
         }
-        int after = mesh.triangles.Length / 3;
-        if (after <= 0 || after >= bestTris)
+        int beforeVerts = best.sharedMesh.vertexCount;
+        if (mesh.vertexCount <= 0 || mesh.vertexCount >= beforeVerts)
         {
-            Debug.Log("[TKTERRAIN] decimated ground is not smaller (" + after + " vs " + bestTris +
-                      " triangles) - the original ground mesh is drawn");
+            Debug.Log("[TKTERRAIN] decimated ground is not smaller (" + mesh.vertexCount + " vs " +
+                      beforeVerts + " vertices) - the original ground mesh is drawn");
             return;
         }
         string objectName = best.gameObject.name;
         best.sharedMesh = mesh;
         var col = best.GetComponent<MeshCollider>();
         if (col != null) col.sharedMesh = mesh;
-        Debug.Log("[TKTERRAIN] ground decimated: " + objectName + " " + bestTris + " -> " + after +
-                  " triangles, verts " + mesh.vertexCount);
+        Debug.Log("[TKTERRAIN] ground decimated: " + objectName + " verts " + beforeVerts + " -> " +
+                  mesh.vertexCount + ", triangles " + (mesh.triangles.Length / 3) +
+                  " (size " + bestVol.ToString("F0") + " m3, found by bounds because the imported " +
+                  "ground mesh is not readable)");
     }
 }
