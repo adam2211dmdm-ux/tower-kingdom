@@ -4402,17 +4402,19 @@ public class TestDriver : MonoBehaviour
                     if(kfirst){ kb=kr.bounds; kfirst=false; } else kb.Encapsulate(kr.bounds);
                 }
                 Vector2 krect=GameBootstrap.BuildingHalfExtents("knighthall",1);
-                int kparts=0, kdriven=0;
+                int kparts=0, kdriven=0; string kstill="";
                 foreach(var ktr in kdGo.GetComponentsInChildren<Transform>(true)){
                     if(!ktr.name.ToLowerInvariant().StartsWith("anim_")) continue;
                     kparts++;
                     if(BuildingIdle.IsAnimatedName(ktr.name)) kdriven++;
+                    else if(kstill.Length<220) kstill+=ktr.name+" ";   // the ones the driver refuses by name
                 }
                 Debug.Log("[TKKD3] dark knighthall loaded="+kdGo.name+" asked="+kdName+" light="+klName+
                           " scale="+kdScale.ToString("F3")+" yaw="+Models.ModelYawOffset("knighthall",kdName).ToString("F0")+
                           " height="+kb.size.y.ToString("F2")+"m footprint="+kb.size.x.ToString("F2")+"x"+kb.size.z.ToString("F2")+
                           " rect="+(krect.x*2f).ToString("F2")+"x"+(krect.y*2f).ToString("F2")+
-                          " parts="+kparts+"/"+kdriven+" renderers="+krends.Length);
+                          " parts="+kparts+"/"+kdriven+" renderers="+krends.Length+
+                          (kstill.Length>0?" notDriven=["+kstill.Trim()+"]":""));
                 Check("dark knighthall stands 8.00 m ("+kb.size.y.ToString("F2")+"m)", Mathf.Abs(kb.size.y-8f)<=0.4f);
                 Check("dark knighthall footprint is its rect ("+kb.size.x.ToString("F2")+"x"+kb.size.z.ToString("F2")+
                       " vs "+(krect.x*2f).ToString("F2")+"x"+(krect.y*2f).ToString("F2")+")",

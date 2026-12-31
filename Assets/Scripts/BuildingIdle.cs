@@ -422,6 +422,10 @@ public class BuildingIdle : MonoBehaviour
     {
         var list = new List<Part>(MaxParts);
         var names = new List<string>(32);
+        // Every part Build refuses is named with its reason. A check that says "45 of 51 driven"
+        // names a count and leaves the six to be guessed; the log now says which six and why
+        // (main, 2026-12-31 05:48 EET: name the six that stand still).
+        var refused = new List<string>(16);
         var all = e.model.GetComponentsInChildren<Transform>(true);
         for (int i = 0; i < all.Length && list.Count < MaxParts; i++)
         {
@@ -442,12 +446,12 @@ public class BuildingIdle : MonoBehaviour
                 var lc2 = pt2.GetComponent<Models.LodChild>();
                 if (lc2 != null) { lodLevel = lc2.level; break; }
             }
-            if (lodLevel >= 2) continue;
+            if (lodLevel >= 2) { if (refused.Count < 24) refused.Add(nm + "=lod2"); continue; }
 
             bool isAnim = lower.StartsWith("anim_");
             bool scroll;
             int mode = isAnim ? ModeForAnim(lower, out scroll) : ModeForWord(lower, out scroll);
-            if (mode < 0) continue;
+            if (mode < 0) { if (refused.Count < 24) refused.Add(nm + "=no-mode"); continue; }
 
             // A part that lives inside another driven part would be moved twice, because the
             // parent already carries it. Skipped so a nested piece (a lantern's glass, a boat's
@@ -455,7 +459,7 @@ public class BuildingIdle : MonoBehaviour
             bool nested = false;
             for (var pt = tr.parent; pt != null && pt != e.model.transform; pt = pt.parent)
                 for (int q = 0; q < list.Count; q++) if (list[q].t == pt) { nested = true; break; }
-            if (nested) continue;
+            if (nested) { if (refused.Count < 24) refused.Add(nm + "=nested"); continue; }
 
             if (mode == Glow)
             {
@@ -471,7 +475,10 @@ public class BuildingIdle : MonoBehaviour
                 }
                 float sUp, sSide;
                 GlowScale(Normalize(lower), out sUp, out sSide);
-                if (!ok && !scroll && sUp <= 0f && sSide <= 0f) continue;   // nothing to pulse, nothing to scroll
+                if (!ok && !scroll && sUp <= 0f && sSide <= 0f) {
+                    if (refused.Count < 24) refused.Add(nm + "=glow-nothing");
+                    continue;   // nothing to pulse, nothing to scroll
+                }
                 // emission only, never a transform: three elixir-mine glows are single joined
                 // meshes spanning the building, so any scale or translate drags the glow across it
                 bool isFire = lower.Contains("fire") || lower.Contains("flame");
@@ -605,7 +612,8 @@ public class BuildingIdle : MonoBehaviour
                     matched += (matched.Length > 0 ? "," : "") + p.t.name;
             Debug.Log("[TKIDLE] kind=" + e.kind + " children=" + string.Join(",", names.ToArray()) +
                       " matched=" + (parts != null ? parts.Length : 0) +
-                      (matched.Length > 0 ? " parts=" + matched : ""));
+                      (matched.Length > 0 ? " parts=" + matched : "") +
+                      (refused.Count > 0 ? " refused=" + string.Join(",", refused.ToArray()) : ""));
         }
     }
 
