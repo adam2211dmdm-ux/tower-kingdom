@@ -3910,6 +3910,71 @@ public class TestDriver : MonoBehaviour
                 yield return new WaitForSeconds(0.15f);
             }
         }
+        // ===== dark forge v2 (Muse, 2026-12-31, Kesho approved) =====
+        // Measured from its own file before it went in: 10.35 x 13.42 x 9.00 in all three LODs,
+        // base on y=0, node scale 1 with USF 100, 17 objects each (12 merged Static_<material> +
+        // 5 Anim_), tris 25,268 / 12,622 / 6,074, 15 materials named after their sheets. The game's
+        // answer is the one that counts: the dispatch, the size it stands at on its own rect, the
+        // base above ground, whether the five Anim_ parts are names BuildingIdle drives, and
+        // whether every material found its sheet (main, 2026-12-31 03:00 EET).
+        {
+            string fgLight=Models.Building("forge",0,0);
+            string fgDark=Models.Building("forge",1,1);
+            Debug.Log("[TKFG2] dispatch light="+fgLight+" dark="+fgDark);
+            Check("dark kingdom gets its own forge ("+fgDark+" | light "+fgLight+")",
+                  fgDark!=null&&fgDark.StartsWith("fg_v12/")&&fgLight!=null&&fgLight.StartsWith("fg_v11/"));
+            Vector3 fgAt=ClearFxSpot("dark forge v2");
+            float fgScale=GameBootstrap.BuildingScale("forge",1);
+            float fgYaw=Models.ModelYawOffset("forge",fgDark);
+            var fgGo=Models.Spawn(fgDark,game.battle.world,fgAt,fgYaw,fgScale);
+            if(fgGo!=null) fgScale=game.ApplyBridgeForTest(fgGo,"forge",1,fgScale);
+            if(fgGo==null) CheckAbsent("dark forge v2 install","the model did not load: "+fgDark);
+            else {
+                yield return new WaitForSeconds(0.5f);
+                var frends=fgGo.GetComponentsInChildren<Renderer>(true);
+                Bounds fb=new Bounds(fgGo.transform.position,Vector3.one); bool ffirst=true;
+                foreach(var fr in frends){
+                    if(fr==null) continue;
+                    if(ffirst){ fb=fr.bounds; ffirst=false; } else fb.Encapsulate(fr.bounds);
+                }
+                float fground=BattleManager.GroundHeightAt(fgAt.x,fgAt.z);
+                var fparts=new List<string>(); int fdriven=0;
+                foreach(var ft in fgGo.GetComponentsInChildren<Transform>(true)){
+                    if(!ft.name.ToLowerInvariant().StartsWith("anim_")) continue;
+                    fparts.Add(ft.name);
+                    if(BuildingIdle.IsAnimatedName(ft.name)) fdriven++;
+                }
+                int ftex=0, fflat=0; string fflatNames="";
+                foreach(var fr in frends){
+                    if(fr==null) continue;
+                    foreach(var fm in fr.sharedMaterials){
+                        if(fm==null) continue;
+                        if(fm.mainTexture!=null) ftex++;
+                        else { fflat++; if(fflatNames.Length<160) fflatNames+=fm.name+" "; }
+                    }
+                }
+                float fheight=fb.size.y, fbase=fb.min.y-fground;
+                Debug.Log("[TKFG2] loaded="+fgGo.name+" asked="+fgDark+" scale="+fgScale.ToString("F3")+
+                          " yaw="+fgYaw.ToString("F0")+" renderers="+frends.Length+
+                          " height="+fheight.ToString("F2")+"m footprint="+fb.size.x.ToString("F2")+"x"+fb.size.z.ToString("F2")+
+                          " base="+fbase.ToString("F2")+"m above ground ground="+fground.ToString("F2")+
+                          " parts="+fparts.Count+"/"+fdriven+" ["+string.Join(",",fparts.ToArray())+"]"+
+                          " materials textured="+ftex+" flat="+fflat+(fflat>0?" ["+fflatNames.Trim()+"]":""));
+                game.camOverride=false;
+                game.SnapCamForTest(0.9f,fgAt.x,fgAt.z);
+                yield return new WaitForSeconds(0.45f);
+                Capture("49-dark-forge-v2");
+                Check("dark forge v2 stands 9.00 m tall ("+fheight.ToString("F2")+"m)", Mathf.Abs(fheight-9f)<=0.4f);
+                Check("dark forge v2 stands 10.35 x 13.42 ("+fb.size.x.ToString("F2")+" x "+fb.size.z.ToString("F2")+")",
+                      Mathf.Abs(fb.size.x-10.35f)<=0.6f&&Mathf.Abs(fb.size.z-13.42f)<=0.8f);
+                Check("dark forge v2 base sits on the ground ("+fbase.ToString("0.00")+"m)", Mathf.Abs(fbase)<=0.25f);
+                Check("dark forge v2 carries its five idle parts ("+fdriven+" of "+fparts.Count+" driven)",
+                      fparts.Count==5&&fdriven==fparts.Count);
+                Check("dark forge v2 every material found its sheet (textured="+ftex+" flat="+fflat+")", fflat==0);
+                Object.Destroy(fgGo);
+                yield return new WaitForSeconds(0.15f);
+            }
+        }
         // ===== light archery v4 rebuilt (Muse, main 2026-12-30 23:02 EET) =====
         // The hall had been built on the knighthall's footprint by mistake. This one measures
         // 7.330 x 6.900 x 8.000 in all three LODs, so the model and the placement rect are the same

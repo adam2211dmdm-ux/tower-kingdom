@@ -209,6 +209,10 @@ public static class Models
         // hospital on the site instead of an invisible building (Muse's v2 pack, 2026-12-31).
         if(name.StartsWith("hp_v4"))
             return "hp_v3/red/hospital-v3-atlas_LOD0";
+        // dark forge v2: the light forge v11 stays installed, so a failed v12 import leaves a forge
+        // on the site instead of an invisible building (Muse's v2 pack, 2026-12-31).
+        if(name.StartsWith("fg_v12"))
+            return "fg_v11/forge-v11_LOD0";
         // meat store v3: the v1.9 harbor model stays as the fallback
         if(name.StartsWith("ms_v3"))
             return "meat_store_red";
@@ -995,7 +999,11 @@ public static class Models
             // forge v11 (2026-12-29, Muse, Kesho approved): the v10 shape, with all 41 textures
             // shipped in the package under the material names. Per-LOD files, so the name carries
             // the _LOD0 suffix.
-            case "forge": return "fg_v11/forge-v11_LOD0";
+            // dark forge v2 (Muse, 2026-12-31, Kesho approved): the black-stone and bone rebuild,
+            // authored in metres at 10.35 x 13.42 x 9.00 with the base on y=0 in all three LODs,
+            // 17 objects each (12 merged Static_<material> + 5 Anim_), 15 materials named after
+            // their sheets. The dark side gets it; the light side keeps fg_v11.
+            case "forge": return team==1 ? "fg_v12/red/forge-dark_LOD0" : "fg_v11/forge-v11_LOD0";
             case "hospital2": return "hp_v3/"+(team==0?"blue":"red")+"/hospital-v3-atlas_LOD0";
             // farm v5 (2026-12-28, Muse, Kesho approved): one model for both sides, authored in
             // metres (4.49 x 5.08 x 7.52), with the team cloth on a banner material the player's

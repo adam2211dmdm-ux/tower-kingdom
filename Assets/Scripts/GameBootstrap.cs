@@ -7644,6 +7644,13 @@ public class GameBootstrap : MonoBehaviour
             // (12.60 x 18.09, main 2026-12-31 02:22 EET). The v3 constant 3.9509 stays for the
             // light model it was measured off.
             if(kind=="hospital") return 9.000f;
+            // dark forge v2 is authored in metres: 10.35 x 13.42 x 9.00 measured from every LOD's
+            // own vertices, base on y=0, node scale 1 with UnitScaleFactor 100. Target height for
+            // the forge is 9.00, so raw = target = 9.000 and the scale is 1.000. The 9.02 above is
+            // the light v11 model's own height; leaving it here would have scaled the dark model by
+            // 9.00/9.02 and, worse, left a fact in the code about a model the dark side no longer
+            // loads (main, 2026-12-31 03:00 EET: the dark forge constant must be 9.000).
+            if(kind=="forge") return 9.000f;
         }
         switch(kind){
             case "king": return 28.300f;

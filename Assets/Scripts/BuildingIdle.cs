@@ -309,6 +309,11 @@ public class BuildingIdle : MonoBehaviour
             case "pulse": return Glow;
             case "rise": return Rise;
             case "jump": return Jump;
+            // Muse's forge names its bellows Anim_Pump_Bellows, and "pump" was not a verb this
+            // driver knew, so the bellows would have stood dead while the check reported it as a
+            // part that exists. It is the hinge pump the spec already describes: Bob, corrected to
+            // Sway for a bellows below (dark forge v2, 2026-12-31).
+            case "pump": return Bob;
             case "scroll": scroll = true; return Glow;
             default: return -1;
         }
