@@ -3988,6 +3988,12 @@ public class TestDriver : MonoBehaviour
             Debug.Log("[TKEM2] dispatch light="+emLight+" dark="+emDark);
             Check("dark kingdom gets its own elixir mine ("+emDark+" | light "+emLight+")",
                   emDark!=null&&emDark.StartsWith("em_v3/")&&emLight!=null&&emLight.StartsWith("gm_v7/"));
+            // The count the pack promises, tied to the pack in the tree: v2 ships 23 Anim_ parts,
+            // and Muse's v3 merge (cart + 4 wheels as one part, both doors and three glows folded
+            // into the static merge) ships 14. Keyed on the dispatch so the day the new folder
+            // lands the check follows it instead of passing on the old number
+            // (main, 2026-12-31 03:26 EET).
+            int emExpect = (emDark!=null && emDark.StartsWith("em_v4/")) ? 14 : 23;
             Vector3 emAt=ClearFxSpot("dark elixir mine v2");
             var emEnt=game.PlaceBuilding(1,"elixirmine",emAt);
             if(emEnt==null) CheckAbsent("dark elixir mine v2 install","the building could not be placed");
@@ -4054,7 +4060,7 @@ public class TestDriver : MonoBehaviour
                 Debug.Log("[TKEM2] loaded="+(emEnt.model!=null?emEnt.model.name:"none")+" asked="+emDark+
                           " height="+eheight.ToString("F2")+"m footprint="+eb.size.x.ToString("F2")+"x"+eb.size.z.ToString("F2")+
                           " base="+ebase.ToString("F2")+"m above ground"+
-                          " parts="+eparts.Count+" driverParts="+(emIdle!=null?emIdle.PartCount:-1)+
+                          " expect="+emExpect+" parts="+eparts.Count+" driverParts="+(emIdle!=null?emIdle.PartCount:-1)+
                           " moved="+emMoved+" materials textured="+etex+" flat="+eflat+(eflat>0?" ["+eflatNames.Trim()+"]":"")+
                           " perPart=["+emList.Trim()+"]");
                 if(emIdle!=null) Debug.Log("[TKEM2] driver="+emIdle.Describe());
@@ -4066,11 +4072,12 @@ public class TestDriver : MonoBehaviour
                 Check("dark elixir mine v2 stands 9.19 x 7.36 ("+eb.size.x.ToString("F2")+" x "+eb.size.z.ToString("F2")+")",
                       Mathf.Abs(eb.size.x-9.19f)<=0.6f&&Mathf.Abs(eb.size.z-7.36f)<=0.6f);
                 Check("dark elixir mine v2 base sits on the ground ("+ebase.ToString("0.00")+"m)", Mathf.Abs(ebase)<=0.25f);
-                Check("dark elixir mine v2 carries 23 Anim_ parts ("+eparts.Count+")", eparts.Count==23);
-                Check("dark elixir mine v2 drives all 23 parts ("+(emIdle!=null?emIdle.PartCount:-1)+")",
-                      emIdle!=null&&emIdle.PartCount==23);
-                Check("dark elixir mine v2 every one of the 23 parts MOVED ("+emMoved+" of "+eparts.Count+")",
-                      emMoved==eparts.Count);
+                Check("dark elixir mine v2 carries its "+emExpect+" Anim_ parts ("+eparts.Count+")",
+                      eparts.Count==emExpect);
+                Check("dark elixir mine v2 drives all "+emExpect+" parts ("+(emIdle!=null?emIdle.PartCount:-1)+")",
+                      emIdle!=null&&emIdle.PartCount==emExpect);
+                Check("dark elixir mine v2 every one of the "+emExpect+" parts MOVED ("+emMoved+" of "+eparts.Count+")",
+                      emMoved==eparts.Count&&eparts.Count==emExpect);
                 Check("dark elixir mine v2 every material found its sheet (textured="+etex+" flat="+eflat+")", eflat==0);
                 game.battle.RemoveEntityForTest(emEnt);
                 yield return new WaitForSeconds(0.2f);
