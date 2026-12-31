@@ -20,6 +20,10 @@ public class UnitDef {
     // Light is physical - more health, more damage on one target, better at breaking stone, slower,
     // shorter reach. Dark is magic - less health, less single-target damage, worse against walls,
     // faster, longer reach, and its damage is magic: it ignores most of a target's damage reduction.
+    // Both catapults carry area damage: a cannon is a cannon in either kingdom, and the light kingdom
+    // was losing every open-field fight because dark was the only side with more than one area
+    // weapon (Kesho via main, 2026-12-31 07:52 EET). The magic archer stays single-target: it is the
+    // slow, not the area, and dark does not get three area units.
     // dr is damage reduction (0..1); magic bypasses 40% of it (AttackDamage). splashRadius is the
     // radius of the area damage a shot leaves where it lands.
     public static readonly UnitDef[] All = {
@@ -37,6 +41,7 @@ public class UnitDef {
             roleAr="unit.cavalry.role",strongAr="unit.cavalry.strong",weakAr="unit.cavalry.weak"},
         new UnitDef{kind="catapult",nameAr="unit.catapult.name",buildingKind="forge",buildingAr="unit.catapult.bldg",
             cost=420,trainTime=8f,hp=320,dmg=58,rate=4.2f,speed=0.864f,range=11.0f,ranged=true,count=1,dr=0.05f,
+            splashRadius=3.0f,
             roleAr="unit.catapult.role",strongAr="unit.catapult.strong",weakAr="unit.catapult.weak"},
     };
     public static readonly UnitDef[] AllMagic = {
