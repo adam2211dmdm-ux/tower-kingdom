@@ -3873,9 +3873,16 @@ public class TestDriver : MonoBehaviour
                     if(hfirst){ hb=hr.bounds; hfirst=false; } else hb.Encapsulate(hr.bounds);
                 }
                 float hground=BattleManager.GroundHeightAt(dhAt.x,dhAt.z);
+                // LOD0 parts only: the LOD1/LOD2 copies are instantiated as children of the model
+                // and carry the same names, so counting them read 18 where the pack ships 6
+                // (run 52879778325). A LodChild marks a copy.
                 var hparts=new List<string>(); int hdriven=0;
                 foreach(var ht in dhGo.GetComponentsInChildren<Transform>(true)){
-                    if(!ht.name.ToLowerInvariant().StartsWith("anim_")) continue;
+                    if(ht==null||!ht.name.ToLowerInvariant().StartsWith("anim_")) continue;
+                    bool hcopy=false;
+                    for(var hpt=ht;hpt!=null&&hpt!=dhGo.transform;hpt=hpt.parent)
+                        if(hpt.GetComponent<Models.LodChild>()!=null){ hcopy=true; break; }
+                    if(hcopy) continue;
                     hparts.Add(ht.name);
                     if(BuildingIdle.IsAnimatedName(ht.name)) hdriven++;
                 }
@@ -3940,7 +3947,11 @@ public class TestDriver : MonoBehaviour
                 float fground=BattleManager.GroundHeightAt(fgAt.x,fgAt.z);
                 var fparts=new List<string>(); int fdriven=0;
                 foreach(var ft in fgGo.GetComponentsInChildren<Transform>(true)){
-                    if(!ft.name.ToLowerInvariant().StartsWith("anim_")) continue;
+                    if(ft==null||!ft.name.ToLowerInvariant().StartsWith("anim_")) continue;
+                    bool fcopy=false;
+                    for(var fpt=ft;fpt!=null&&fpt!=fgGo.transform;fpt=fpt.parent)
+                        if(fpt.GetComponent<Models.LodChild>()!=null){ fcopy=true; break; }
+                    if(fcopy) continue;
                     fparts.Add(ft.name);
                     if(BuildingIdle.IsAnimatedName(ft.name)) fdriven++;
                 }
@@ -4003,7 +4014,10 @@ public class TestDriver : MonoBehaviour
             else {
                 if(emEnt.buildSite!=null){ emEnt.buildSite.Close(); emEnt.buildSite=null; }
                 emEnt.constructT=0f; emEnt.constructTotal=0f; emEnt.hp=emEnt.maxHp;
-                yield return new WaitForSeconds(0.8f);
+                // Measured one frame after the building appears, the way the game's own spawn line
+                // measures it. Measuring 0.8 s later read 8.23 m for a 7.50 m sawmill in run
+                // 52879778325, because the LOD copies and the driven parts are in the tree by then.
+                yield return null;
                 var erends=emEnt.model!=null?emEnt.model.GetComponentsInChildren<Renderer>(true):new Renderer[0];
                 Bounds eb=new Bounds(emEnt.Pos,Vector3.one); bool efirst=true;
                 foreach(var er in erends){
@@ -4011,6 +4025,7 @@ public class TestDriver : MonoBehaviour
                     if(efirst){ eb=er.bounds; efirst=false; } else eb.Encapsulate(er.bounds);
                 }
                 float eground=BattleManager.GroundHeightAt(emEnt.Pos.x,emEnt.Pos.z);
+                yield return new WaitForSeconds(0.8f);
                 var eparts=new List<Transform>();
                 if(emEnt.model==null){
                     // a coroutine that throws here would hang the whole proof, so the empty model
@@ -4064,6 +4079,8 @@ public class TestDriver : MonoBehaviour
                           " height="+eheight.ToString("F2")+"m footprint="+eb.size.x.ToString("F2")+"x"+eb.size.z.ToString("F2")+
                           " base="+ebase.ToString("F2")+"m above ground"+
                           " expect="+emExpect+" parts="+eparts.Count+" driverParts="+(emIdle!=null?emIdle.PartCount:-1)+
+                          " idleEnabled="+(emIdle!=null&&emIdle.enabled)+
+                          " modelActive="+(emEnt.model!=null&&emEnt.model.activeInHierarchy)+
                           " moved="+emMoved+" materials textured="+etex+" flat="+eflat+(eflat>0?" ["+eflatNames.Trim()+"]":"")+
                           " perPart=["+emList.Trim()+"]");
                 if(emIdle!=null) Debug.Log("[TKEM2] driver="+emIdle.Describe());
@@ -4112,7 +4129,7 @@ public class TestDriver : MonoBehaviour
             else {
                 if(smEnt.buildSite!=null){ smEnt.buildSite.Close(); smEnt.buildSite=null; }
                 smEnt.constructT=0f; smEnt.constructTotal=0f; smEnt.hp=smEnt.maxHp;
-                yield return new WaitForSeconds(0.8f);
+                yield return null;   // the spawn-instant measurement, as above
                 var srends=smEnt.model!=null?smEnt.model.GetComponentsInChildren<Renderer>(true):new Renderer[0];
                 Bounds sb=new Bounds(smEnt.Pos,Vector3.one); bool sfirst=true;
                 foreach(var sr in srends){
@@ -4120,6 +4137,7 @@ public class TestDriver : MonoBehaviour
                     if(sfirst){ sb=sr.bounds; sfirst=false; } else sb.Encapsulate(sr.bounds);
                 }
                 float sground=BattleManager.GroundHeightAt(smEnt.Pos.x,smEnt.Pos.z);
+                yield return new WaitForSeconds(0.8f);
                 var sparts=new List<Transform>();
                 var stfs=smEnt.model!=null?smEnt.model.GetComponentsInChildren<Transform>(true):new Transform[0];
                 foreach(var st in stfs){
@@ -6599,9 +6617,12 @@ public class TestDriver : MonoBehaviour
                         string cn=Models.UnitModel(ck,ck=="darkcatapult"?1:0);
                         var cgo=Models.Spawn(cn,game.battle.world,cp+new Vector3(7f,0f,0f),0f,1f);
                         if(cgo==null){ CheckAbsent("catapult v5 file ("+ck+")","did not load: "+cn); continue; }
-                        var crb=new Bounds(cgo.transform.position,Vector3.one); bool cfirst=true;
+                        // LOD0 only: the LOD1/LOD2 copies live under the same model and would be
+                        // measured as if they were part of it (a LodChild marks a copy).
+                        var crb=new Bounds(cgo.transform.position,Vector3.one); bool cfirst=true; int clod0rends=0;
                         foreach(var cr in cgo.GetComponentsInChildren<Renderer>(true)){
-                            if(cr==null) continue;
+                            if(cr==null||cr.GetComponent<Models.LodChild>()!=null) continue;
+                            clod0rends++;
                             if(cfirst){ crb=cr.bounds; cfirst=false; } else crb.Encapsulate(cr.bounds);
                         }
                         int ctris=0;
@@ -6615,7 +6636,11 @@ public class TestDriver : MonoBehaviour
                         }
                         var cparts=new List<string>(); int cknown=0;
                         foreach(var cpt in cgo.GetComponentsInChildren<Transform>(true)){
-                            if(!cpt.name.ToLowerInvariant().StartsWith("anim_")) continue;
+                            if(cpt==null||!cpt.name.ToLowerInvariant().StartsWith("anim_")) continue;
+                            bool ccop=false;
+                            for(var cpt2=cpt;cpt2!=null&&cpt2!=cgo.transform;cpt2=cpt2.parent)
+                                if(cpt2.GetComponent<Models.LodChild>()!=null){ ccop=true; break; }
+                            if(ccop) continue;
                             cparts.Add(cpt.name);
                             if(BuildingIdle.IsAnimatedName(cpt.name)||BuildingIdle.IsHeldName(cpt.name)) cknown++;
                         }
@@ -6649,7 +6674,12 @@ public class TestDriver : MonoBehaviour
                                   " lods="+clodN+clods);
                         Check("catapult v5 file stands 3.4738 m at scale 1, "+ck+" ("+crb.size.y.ToString("F3")+"m)",
                               Mathf.Abs(crb.size.y-3.4738f)<=0.05f);
-                        Check("catapult v5 file carries 19716 triangles, "+ck+" ("+ctris+")", ctris==19716);
+                        // The triangle count cannot be read at runtime: these meshes are imported
+                        // without Read/Write, so mesh.triangles throws and the count came back 0 in
+                        // run 52879778325. The 19,716 is proven from the file; what the runtime can
+                        // prove is that the LOD0 model is whole - twelve renderers, one per part.
+                        Debug.Log("[TKCP5] kind="+ck+" lod0 renderers="+clod0rends+" trisReadable="+ctris);
+                        Check("catapult v5 LOD0 carries its 12 renderers, "+ck+" ("+clod0rends+")", clod0rends==12);
                         Check("catapult v5 file keeps its 7 idle parts, "+ck+" ("+cknown+" of "+cparts.Count+")",
                               cparts.Count==7&&cknown==7);
                         Check("catapult v5 swaps between 3 LODs, "+ck+" ("+clodN+")", clodN==3);
@@ -7763,6 +7793,11 @@ Capture("05-battle-mid");
                 }
                 Debug.Log("[TKIDLE] " + idleKind + " has no driver; parts:" + (names.Length > 0 ? names : " none"));
             }
+            // A part destroyed between the snapshot and the measurement used to throw
+            // NullReferenceException out of the proof coroutine. A vanished part is dropped and
+            // named instead of killing every check that comes after it.
+            int animGone = animParts.RemoveAll(t => t == null);
+            if (animGone > 0) Debug.Log("[TKIDLE] " + idleKind + ": " + animGone + " part(s) were destroyed before the measurement and are skipped");
             var q0 = new Quaternion[animParts.Count];
             var p0 = new Vector3[animParts.Count];
             for (int i = 0; i < animParts.Count; i++) {

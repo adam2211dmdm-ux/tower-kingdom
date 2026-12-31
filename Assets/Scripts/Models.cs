@@ -456,6 +456,11 @@ public static class Models
             inst.transform.localPosition=Vector3.zero;
             inst.transform.localRotation=Quaternion.identity;
             inst.transform.localScale=Vector3.one;
+            // The LOD copies get the texture binder too. Without this, only the LOD0 model was
+            // bound, and every material the package does NOT embed in the FBX stayed flat on the
+            // two lower levels: run 52879778325 measured iron_dark untextured on all four dark
+            // packs at distance, while LOD0 was bound (2026-12-31 04:39 EET).
+            TemporaryTextureBinding(inst,stem+"_LOD"+(li+1));
             foreach(var t in inst.GetComponentsInChildren<Transform>(true)) t.gameObject.AddComponent<LodChild>().level=li+1;
             levels.Add(inst.GetComponentsInChildren<Renderer>(true));
         }
