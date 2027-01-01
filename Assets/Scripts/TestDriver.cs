@@ -1243,26 +1243,34 @@ public class TestDriver : MonoBehaviour
         bool hudWas=hud!=null&&hud.activeSelf;
         if(hud!=null) hud.SetActive(false);
         yield return UnitSheetRow(0,"lt",new[]{"swordsman","archer","knight","catapult","cavalry",
-                                               "worker","spy","medic","hero"},40f,true);
+                                               "worker","spy","medic","hero"},true);
         yield return UnitSheetRow(1,"dk",new[]{"firemage","magicarcher","shadowknight","darkcavalry",
-                                               "darkcatapult","worker","spy","medic","hero"},46f,true);
+                                               "darkcatapult","worker","spy","medic","hero"},true);
         game.camOverride=false;
         if(hud!=null) hud.SetActive(hudWas);
         Debug.Log("[TKUNIT] unit sheets done");
     }
 
-    IEnumerator UnitSheetRow(int team,string prefix,string[] kinds,float z,bool withCreatures)
+    Vector3 sheetRowTaken; bool sheetRowSet;
+    IEnumerator UnitSheetRow(int team,string prefix,string[] kinds,bool withCreatures)
     {
         var made=new System.Collections.Generic.List<Entity>();
         int i=0;
         // On the open field, not on whatever happens to be at z=40: a row of units spawned inside
         // a base is photographed through its walls (main, 2026-12-30 10:48 EET).
-        Vector3 rowAt=ClearFxSpot("unit sheet "+prefix);
+        // Each row takes its own ground: the row is 7 slots of 8 m, so a row inside another row's
+        // 30 m is a picture of a neighbour's kit, not of the unit (main, 2027-01-01 23:17 EET).
+        Vector3 rowAt=ClearFxSpot("unit sheet "+prefix, sheetRowTaken, sheetRowSet?30f:0f);
+        sheetRowTaken=rowAt; sheetRowSet=true;
         Debug.Log("[TKUNIT] sheet "+prefix+" stands at "+rowAt.x.ToString("F0")+","+rowAt.z.ToString("F0"));
         foreach(var k in kinds){
             var d=UnitDef.Get(k);
             if(d==null){ Debug.Log("[TKUNIT] no UnitDef for "+k); continue; }
-            var e=game.battle.SpawnUnit(team,d,new Vector3(rowAt.x-24f+(i%7)*8f,0f,rowAt.z));
+            // Nine kinds into seven slots put the medic inside the firemage and the hero inside the
+            // magic archer, and two bodies in one spot are pushed apart by collision, so neither
+            // stands where the log says it does. Five to a line, the rest on a second line.
+            int slot=i%5, line=i/5;   // i is still the pre-increment index here: i++ runs after the spawn
+            var e=game.battle.SpawnUnit(team,d,new Vector3(rowAt.x-16f+slot*8f,0f,rowAt.z+line*10f));
             i++;
             if(e==null){ Debug.Log("[TKUNIT] "+k+" NOT SPAWNED on team "+team); continue; }
             e.hp=e.maxHp=100000f;
@@ -1656,7 +1664,13 @@ public class TestDriver : MonoBehaviour
     }
     // The most open ground on the map: the spot whose nearest building is furthest away, kept out
     // of the river and inside the jump clamp, so the impact is not photographed through a wall.
-    Vector3 ClearFxSpot(string why="impact")
+    // avoid: ground this caller must not take, because another row of subjects already stands there.
+    // Two unit rows asked for a clear spot in the same scene and got the same answer twice - both
+    // sheets stood at 36,18 - so the dark row was photographed inside the light row's kit and every
+    // dark frame was a picture of a neighbour (run 53196183044, main 2027-01-01 23:17 EET). The
+    // taken spot is penalised rather than banned, so a scene with no room left still returns the best
+    // available ground instead of the initial guess.
+    Vector3 ClearFxSpot(string why="impact", Vector3 avoid=default(Vector3), float avoidRadius=0f)
     {
         Vector3 best=new Vector3(0f,0f,14f); float bestD=-1f;
         for(int ix=-4;ix<=4;ix++) for(int iz=-4;iz<=4;iz++){
@@ -1668,10 +1682,16 @@ public class TestDriver : MonoBehaviour
                 if(e==null||e.isUnit||!e.Alive) continue;
                 Vector3 q=e.Pos-c; q.y=0f; d=Mathf.Min(d,q.magnitude);
             }
+            if(avoidRadius>0f){
+                Vector3 a=c-avoid; a.y=0f;
+                if(a.magnitude<avoidRadius) d-=1000f;
+            }
             if(d>bestD){ bestD=d; best=c; }
         }
         Debug.Log("[TKFXP] "+why+" spot="+best.x.ToString("F0")+","+best.z.ToString("F0")+
-                  " nearestBuilding="+bestD.ToString("F1")+" m");
+                  " nearestBuilding="+bestD.ToString("F1")+" m"+
+                  (avoidRadius>0f?" avoided="+avoid.x.ToString("F0")+","+avoid.z.ToString("F0")+
+                   " within="+avoidRadius.ToString("F0")+"m":""));
         return best;
     }
 
