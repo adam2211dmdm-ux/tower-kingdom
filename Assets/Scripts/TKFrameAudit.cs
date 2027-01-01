@@ -142,7 +142,13 @@ public class TKFrameProbe : MonoBehaviour
                     sb.Append(l[i].screenRelativeTransitionHeight.ToString("F3"));
                     if(main!=null) sb.Append("@").Append(LodDistance(lg,l[i].screenRelativeTransitionHeight,main).ToString("F0")).Append("m");
                 }
-                levels=sb.ToString()+" size="+lg.size.ToString("F1");
+                // The size beside the transitions is the group's LOCAL size, and printing it as a bare
+                // "size=" cost us a wrong conclusion once: the wall read size=0.1 next to transitions
+                // at 19/57/171 m and looked broken when it was the number that was mislabelled
+                // (main, 2026-01-01 11:56 EET). Local and world are both printed now.
+                float sc=lg.transform.lossyScale;
+                float worldSize=lg.size*Mathf.Max(Mathf.Abs(sc.y),Mathf.Max(Mathf.Abs(sc.x),Mathf.Abs(sc.z)));
+                levels=sb.ToString()+" localSize="+lg.size.ToString("F2")+" worldSize="+worldSize.ToString("F1");
             }
             Debug.Log("[TKPFRAME] lodkind "+k+" renderers="+byModel[k][0]+" withLODGroup="+byModel[k][1]
                 +" transitions="+levels);

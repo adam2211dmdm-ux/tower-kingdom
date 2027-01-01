@@ -8190,6 +8190,7 @@ public class GameBootstrap : MonoBehaviour
     static readonly System.Collections.Generic.HashSet<GameObject> s_unitBridgeFixed=
         new System.Collections.Generic.HashSet<GameObject>();
     static string s_unitBridgeLastShape="";
+    static float s_unitBridgeStart=-1f; static bool s_unitBridgeGaveUp;
     public static float UnitModelSize(GameObject go)
     {
         if(go==null) return 0f;
@@ -8218,6 +8219,7 @@ public class GameBootstrap : MonoBehaviour
         // and corrects each model at most once, which is what stops the feedback loop the first
         // version died of: a model already corrected is never measured into a later decision.
         if(bm==null||bm.entities==null) return;
+        if(s_unitBridgeStart<0f) s_unitBridgeStart=Time.realtimeSinceStartup;
         // One vote per KIND, so a crowd of one kind cannot drag the median. Only team-owned units:
         // the deer and golden deer are decor entities that carry team -1, and one of them measures
         // 0.02 m, which is enough to poison a per-instance median on its own.
@@ -8247,12 +8249,21 @@ public class GameBootstrap : MonoBehaviour
         }
         if(kindMedians.Count<3){
             // Not enough to have a reference yet. Say it once per shape of the scene rather than every
-            // 30 frames, and try again on the next pass: the units that matter spawn later.
+            // 30 frames, and try again on the next pass: the units that matter spawn later. The wait
+            // is bounded and says so - a pass that waits for a scene that never arrives would leave
+            // the dark horse standing while the log looked calm (main, 2026-01-01 11:56 EET).
             string shape=kindMedians.Count+"|"+byKind.Count;
             if(shape!=s_unitBridgeLastShape){
                 s_unitBridgeLastShape=shape;
                 Debug.Log("[TKUNITBRIDGE] waiting: only "+kindMedians.Count+
                           " kind(s) have three or more units - nothing corrected yet; medians:"+votes);
+            }
+            float waited=Time.realtimeSinceStartup-s_unitBridgeStart;
+            if(waited>120f&&!s_unitBridgeGaveUp){
+                s_unitBridgeGaveUp=true;
+                Debug.Log("[TKUNITBRIDGE] FAIL no reference after "+waited.ToString("F0")+
+                          "s: still only "+kindMedians.Count+" kind(s) with three or more units, so"+
+                          " nothing was corrected and a unit that arrived at the wrong size stays wrong this run");
             }
             return;
         }
