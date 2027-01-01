@@ -93,6 +93,7 @@ public class CavalryHorse : MonoBehaviour
         FindClips();
         BuildLodMeshes(e);
         MountRider(e);
+        FixBodyScale();
         // One measurement that separates the two faults behind a horse arriving at the wrong size:
         // the root or armature scaled up, or a child - the rider - scaled up. The body mesh's own
         // height against the assembled height answers it, and the authored body is 2.08 m in both
@@ -119,6 +120,28 @@ public class CavalryHorse : MonoBehaviour
                       " chest=" + (chest != null ? chest.name : "NONE") +
                       " rider=" + (rider != null) + " armR=" + (armR != null));
         }
+    }
+
+    // A package whose mesh nodes inherit the armature's Lcl Scaling draws a 2.08 m body at 214.87 m:
+    // measured on run 53207493065, the dark body reads bodyHeight=214.87 m against the light horse's
+    // 1.98 m, with rootScale=1.000 on both and 434 identical Lcl Scaling entries in each FBX. So the
+    // scale is not in the file and not in the spawn - it arrives through the rig - and the correction
+    // is the ratio between what the mesh says it is (its authored box) and what the bones make it.
+    // Applied once per instance, printed with both numbers, and skipped when the two already agree
+    // within a factor of two, so a package that is right is never touched.
+    void FixBodyScale()
+    {
+        if (lodBody == null || lodBody.sharedMesh == null) return;
+        float authored = lodBody.localBounds.size.y;
+        float drawn = lodBody.bounds.size.y;
+        if (authored <= 0.01f || drawn <= 0.01f) return;
+        float f = authored / drawn;
+        if (f > 0.5f && f < 2f) return;
+        transform.localScale = transform.localScale * f;
+        Debug.Log("[TKHORSE] BODYSCALE " + Models.SourceOf(gameObject) +
+                  " authored=" + authored.ToString("F2") + "m drawn=" + drawn.ToString("F2") + "m" +
+                  " factor=" + f.ToString("F4") + " rootScaleNow=" + transform.localScale.x.ToString("F4") +
+                  " - the rig carried a scale the mesh nodes did not, corrected once on this instance");
     }
 
     // The one line the harness quotes as proof that the pack's clips are actually driving the
