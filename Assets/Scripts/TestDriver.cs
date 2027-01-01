@@ -1390,7 +1390,16 @@ public class TestDriver : MonoBehaviour
             float cRad=have?bb.extents.magnitude:22f;
             float cFov=game.Cam!=null?game.Cam.fieldOfView:52f;
             float cDist=cRad/Mathf.Tan(cFov*0.5f*Mathf.Deg2Rad)*1.15f;
-            Vector3 cDir=new Vector3(0.55f,0.40f,t==0?-0.74f:0.74f).normalized;
+            // Stand between the castle and the middle of the map, looking back at it. The first
+            // version used a fixed per-team direction that pointed OUTWARD, so the camera was put
+            // outside the map (z 117.6 on a 112 m map), something pulled it back inside, and both
+            // frames came back showing the base's archery and knighthall instead of the castle -
+            // proof-ar-44-castle-red in run 53054881413 is the dark archery, not the castle.
+            // Deriving the direction from where the castle is cannot point the wrong way, and the
+            // rise keeps the camera above the wall line (Instinct, 2026-01-01 03:18 EET).
+            Vector3 toCentre=new Vector3(-look.x,0f,-look.z);
+            if(toCentre.sqrMagnitude<0.01f) toCentre=Vector3.forward;
+            Vector3 cDir=(toCentre.normalized+Vector3.up*0.55f).normalized;
             bool cOvWas=game.camOverride;
             game.camOverride=true;
             game.camOverridePos=look+cDir*cDist;
