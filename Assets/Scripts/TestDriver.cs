@@ -1405,6 +1405,15 @@ public class TestDriver : MonoBehaviour
             game.camOverridePos=look+cDir*cDist;
             game.camOverrideLook=look;
             yield return new WaitForSeconds(0.5f);
+            // Re-assert it in the frame that takes the picture (Instinct, 2026-01-01 05:20 EET).
+            // Run 53077438335 logged the dark castle shot with camAt exactly at camDist (62.9) and the
+            // blue one with camAt 120.3 m away - the default gameplay camera - because something else
+            // that drives the camera had taken it back during the half second. The override is set
+            // again here, so the camera in the picture is the one the line describes.
+            game.camOverride=true;
+            game.camOverridePos=look+cDir*cDist;
+            game.camOverrideLook=look;
+            yield return new WaitForEndOfFrame();
             Debug.Log("[TKGAME] castle team="+t+" at "+king.Pos.x.ToString("F1")+","+king.Pos.z.ToString("F1")+
                       " model="+(king.model!=null?king.model.name:"-")+
                       " bounds="+(have?bb.size.x.ToString("F1")+"x"+bb.size.y.ToString("F1")+"x"+bb.size.z.ToString("F1"):"none")+

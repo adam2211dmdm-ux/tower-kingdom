@@ -3041,7 +3041,16 @@ public class GameBootstrap : MonoBehaviour
             // The log line names which of the three decided the size, so a Muse model that lands
             // at the wrong size can be read off the run instead of argued about (main, 20:18 EET):
             // decided=constant-band, decided=constant-nobounds, decided=measured-bridge.
-            if(model!=null && kind!="king" && kind!="centralcastle"){
+            // The castle is measured like every other building now (Instinct, 2026-01-01 05:20 EET).
+            // Run 53077438335 read the blue castle at 0.34 x 0.28 x 0.30 m in game with
+            // modelScale=1.0000 and parentScale=1.0000, so nothing in the transform was shrinking it:
+            // the model arrives 100x small from the pack, while the dark one from the same folder
+            // arrives at 33.90 x 28.30 x 29.94. The measured bridge takes the target height and
+            // divides by what actually loaded, so the blue castle lands at 28.3 m and the dark one,
+            // already 28.30, stays exactly where it is (its ratio is 1.00, inside the 15% band).
+            // centralcastle stays out: it has no target height of its own and would be pulled to the
+            // 9 m default.
+            if(model!=null && kind!="centralcastle"){
                 float raw=MeasuredRawHeight(model,modelScale);
                 string coreNote=" core="+s_lastCorePieces+"p unionH="+s_lastUnionHeight.ToString("F2")+
                                 " coreReliable="+s_lastCoreReliable;
