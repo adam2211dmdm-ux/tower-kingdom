@@ -8913,6 +8913,11 @@ public class GameBootstrap : MonoBehaviour
         }
         foreach(var e in battle.entities){
             if(e.isUnit||!e.Alive) continue;
+            // A gate lands ON the wall it absorbs, so the wall pieces under it are not an obstacle to
+            // it - they are the thing it replaces. Without this line a gate fell through to the
+            // general passage test and was refused with "too close to wall (gap 0.00m, needs 1.7m)",
+            // which is the one placement the gate exists for (run 53196183044, main 2027-01-01 23:16).
+            if(ignoreWalls&&e.kind=="wall") continue;
             Vector2 eh=e.footprintHalfX>0f?new Vector2(e.footprintHalfX,e.footprintHalfZ)
                                            :BuildingHalfExtents(e.kind,e.civ);
             if(kind=="wall"&&e.kind=="wall"&&!ignoreWalls){
