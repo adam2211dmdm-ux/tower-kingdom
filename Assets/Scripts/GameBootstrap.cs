@@ -8187,7 +8187,9 @@ public class GameBootstrap : MonoBehaviour
     // same 20x band, because that median is then a real reference. When they do not - the dark
     // cavalry is one horse in the run, so its own median would be 307.21 and would bless the
     // defect - the reference falls back to the median across every unit in the run.
-    static bool s_unitBridgeRan;
+    static readonly System.Collections.Generic.HashSet<GameObject> s_unitBridgeFixed=
+        new System.Collections.Generic.HashSet<GameObject>();
+    static string s_unitBridgeLastShape="";
     public static float UnitModelSize(GameObject go)
     {
         if(go==null) return 0f;
@@ -8208,11 +8210,13 @@ public class GameBootstrap : MonoBehaviour
     }
     public static void UnitSizeBridge(BattleManager bm)
     {
-        // One pass, ever (Instinct, 2026-01-01 10:31 EET). The first version ran every 30 frames over
-        // a scene it was also changing, so the median moved between passes - 0.02 m on one line and
-        // 1.62 m on the next in run 53109793622 - and it shrank a 1.63 m builder to 2 cm. A reference
-        // that the correction itself moves is not a reference.
-        if(s_unitBridgeRan) return;
+        // One correction per model, ever, and no correction until the run has enough kinds to have a
+        // reference (Instinct, 2026-01-01 11:18 EET). Run 53113627081 showed why a single early pass
+        // cannot work: it fired at the first Update, when the only units alive were three builders and
+        // a swordsman, so it had one voting kind, refused to act - correctly - and then never ran
+        // again, leaving the 281 m dark horse standing. The pass now repeats until it has a reference
+        // and corrects each model at most once, which is what stops the feedback loop the first
+        // version died of: a model already corrected is never measured into a later decision.
         if(bm==null||bm.entities==null) return;
         // One vote per KIND, so a crowd of one kind cannot drag the median. Only team-owned units:
         // the deer and golden deer are decor entities that carry team -1, and one of them measures
@@ -8242,12 +8246,17 @@ public class GameBootstrap : MonoBehaviour
             else votes.Append(" "+kv.Key+"="+md.ToString("F2")+"m("+sizes.Count+",noVote)");
         }
         if(kindMedians.Count<3){
-            s_unitBridgeRan=true;
-            Debug.Log("[TKUNITBRIDGE] only "+kindMedians.Count+" kind(s) have three or more units - nothing corrected this run; medians:"+votes);
+            // Not enough to have a reference yet. Say it once per shape of the scene rather than every
+            // 30 frames, and try again on the next pass: the units that matter spawn later.
+            string shape=kindMedians.Count+"|"+byKind.Count;
+            if(shape!=s_unitBridgeLastShape){
+                s_unitBridgeLastShape=shape;
+                Debug.Log("[TKUNITBRIDGE] waiting: only "+kindMedians.Count+
+                          " kind(s) have three or more units - nothing corrected yet; medians:"+votes);
+            }
             return;
         }
         float reference=MedianOf(kindMedians);
-        s_unitBridgeRan=true;
         // The reference has to be a plausible unit size before anything is corrected with it. If it
         // is not, the pass says so and touches nothing rather than acting on a number it cannot
         // stand behind (main, 2026-01-01 08:57 EET: correct only what is outside a sane band).
@@ -8257,14 +8266,16 @@ public class GameBootstrap : MonoBehaviour
             return;
         }
         Debug.Log("[TKUNITBRIDGE] reference="+reference.ToString("F2")+"m from "+kindMedians.Count+
-                  " kind median(s), band=20x, one pass, medians:"+votes);
+                  " kind median(s), band=20x, medians:"+votes);
         foreach(var kv in byKind){
             foreach(var e in kv.Value){
                 float sz=UnitModelSize(e.model);
                 if(sz<=0.0001f) continue;
                 float factor=reference/sz;
                 if(factor<=20f&&factor>=0.05f) continue;
+                if(s_unitBridgeFixed.Contains(e.model)) continue;   // corrected once, never again
                 e.model.transform.localScale*=factor;
+                s_unitBridgeFixed.Add(e.model);
                 Debug.Log("[TKUNITBRIDGE] kind="+kv.Key+" model="+Models.SourceOf(e.model)+
                           " team="+e.team+" measured="+sz.ToString("F2")+"m ref="+reference.ToString("F2")+"m"+
                           " kindMedian="+kindOf[kv.Key].ToString("F2")+"m factor="+factor.ToString("F4")+

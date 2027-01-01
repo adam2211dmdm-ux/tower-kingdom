@@ -1927,7 +1927,11 @@ public class BattleManager : MonoBehaviour
                 string nm; bareNames.TryGetValue(kv.Key.Split(' ')[0],out nm);
                 Debug.Log("[TKTEXAUDIT] "+kv.Key+" materials="+kv.Value[0]+" untextured="+kv.Value[1]
                     +" uv="+kv.Value[3]+"/"+kv.Value[2]+(noUv?" NO-UV-CHANNEL":"")+" ->"+(nm==null?"":nm));
-                if(offenders.Length<400) offenders+=kv.Key.Split(' ')[0]+"("+kv.Value[1]+"/"+kv.Value[0]+(noUv?",NOUV":"")+") ";
+                // A kind that is only here because it always prints - the castle - is not an offender
+                // and must not appear in the summary list beside the ones that are (Instinct,
+                // 2026-01-01 11:19 EET: run 53113627081 printed offenders=king(0/19) twice).
+                if((kv.Value[1]>0||noUv)&&offenders.Length<400)
+                    offenders+=kv.Key.Split(' ')[0]+"("+kv.Value[1]+"/"+kv.Value[0]+(noUv?",NOUV":"")+") ";
             }
         }
         Debug.Log("[TKTEXAUDIT] SUMMARY models="+perKind.Count+" materials="+totalMat+" untextured="+totalBare
