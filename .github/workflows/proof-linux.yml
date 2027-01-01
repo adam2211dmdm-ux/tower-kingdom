@@ -309,6 +309,11 @@ jobs:
           # main, 2026-01-01 14:08 EET: every building kind, both kingdoms, one line each - parts
           # carried, parts the idle moves, and the names of the ones that stand still with the reason.
           run_pass "idle" 900 "[TKIDLE] RESULT" -tkIdleTable -lang en
+          # Kesho via main, 2026-01-01 16:05 EET: one review pass, review only. Economy against the
+          # approved table, camera smoothness in per-frame numbers, foot sliding as ground distance
+          # per animation cycle, attack timing as frames from clip to damage, and the models named
+          # with their on-screen height at the gameplay camera.
+          run_pass "review" 900 "[TKRV] RESULT" -tkReview -lang en
           if [ "$PASS_FAILED" -ne 0 ]; then
             echo "::error::at least one proof pass produced nothing - see the pass messages above"
             exit 1
