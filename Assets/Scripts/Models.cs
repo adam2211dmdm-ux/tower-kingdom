@@ -904,6 +904,15 @@ public static class Models
             {"gold","Models/shared_sheets/gold"},
             {"Standard","Models/shared_sheets/standard"},
             {"Foam","Models/shared_sheets/foam"},
+            // Muse's round three (Kesho via main, 2026-01-01 13:08 EET): the seven names the
+            // dark rider got in the rename. They bind before TintTeam and only on that model.
+            {"dark_armor","Models/shared_sheets/dark_armor"},
+            {"dark_cloth_d","Models/shared_sheets/dark_cloth_d"},
+            {"dark_cloth_l","Models/shared_sheets/dark_cloth_l"},
+            {"dark_eye","Models/shared_sheets/dark_eye"},
+            {"dark_gem","Models/shared_sheets/dark_gem"},
+            {"dark_steel","Models/shared_sheets/dark_steel"},
+            {"dark_team_cloth","Models/shared_sheets/dark_team_cloth"},
             // Kesho via main, 2026-01-01 13:05 EET: Muse's round-two unit sheets. One key per
             // runtime material name, file lowercased; a key that does not match the audit line
             // leaves the slot bare with the sheet sitting in the folder looking done.

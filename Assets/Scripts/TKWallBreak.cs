@@ -1,0 +1,191 @@
+using UnityEngine;
+using System.Collections;
+using System.Collections.Generic;
+
+// -tkWallBreak (Kesho via main, gate 2 of the end-to-end order): the wall has to be a wall.
+// Four things, in this order, each printed with its numbers:
+//  1. A sealed ring refuses passage: a unit outside ordered to a point inside does not get in.
+//  2. A real battalion attacking a segment takes its hp down - the damage comes from the attack
+//     path (WallDamageMultiplier), not from a proof-only shortcut.
+//  3. The segment is destroyed, and the kill line carries the hits and the seconds it took.
+//  4. With the breach open, a unit ordered to the same inside point gets through it.
+// Inert without its argument.
+public class TKWallBreak : MonoBehaviour
+{
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    static void Boot()
+    {
+        bool on = false;
+        foreach (var a in System.Environment.GetCommandLineArgs())
+            if (a == "-tkWallBreak") on = true;
+        if (!on) return;
+        var go = new GameObject("TKWallBreak");
+        DontDestroyOnLoad(go);
+        go.AddComponent<TKWallBreak>();
+    }
+
+    GameBootstrap g;
+    int fails;
+    void Check(string name, bool ok, string nums)
+    {
+        if (!ok) fails++;
+        Debug.Log("[TKWALLBREAK] " + (ok ? "PASS " : "FAIL ") + name + " | " + nums);
+    }
+    IEnumerator Advance(float gameSeconds)
+    {
+        float t0 = g.battle.matchElapsed;
+        while (g.battle.matchElapsed - t0 < gameSeconds && !g.battle.over)
+        {
+            float real = Mathf.Max(Time.deltaTime, 0.0001f);
+            g.battle.speedMul = Mathf.Clamp(0.08f / real, 1f, 12f);
+            g.battle.elixirC = 0f;
+            yield return null;
+        }
+        g.battle.speedMul = 1f;
+    }
+    // distance from the point to the base centre, along the wall's own axis: negative = inside
+    float Side(Vector3 p, Vector3 centre)
+    {
+        return Vector3.Dot(p - centre, Vector3.forward) * (centre.z < 0f ? 1f : -1f);
+    }
+    bool Inside(Vector3 p, Vector3 centre, float ringRadius)
+    {
+        return Vector3.Distance(new Vector3(p.x, 0f, p.z), new Vector3(centre.x, 0f, centre.z)) < ringRadius;
+    }
+
+    IEnumerator Start()
+    {
+        for (int i = 0; i < 600 && g == null; i++) { g = GameBootstrap.Instance; yield return null; }
+        if (g == null) { Debug.Log("[TKWALLBREAK] FATAL no GameBootstrap"); yield break; }
+        for (int i = 0; i < 10; i++) yield return null;
+        g.playerCiv = 0;
+        g.StartBattle();
+        for (int i = 0; i < 5; i++) yield return null;
+        g.battle.fogOff = true;
+        foreach (var cv in FindObjectsByType<Canvas>(FindObjectsSortMode.None)) cv.enabled = false;
+        if (g.Cam != null) g.Cam.enabled = false;
+        g.battle.running = true;
+        g.battle.over = false;
+        g.battle.elixirP = 1000000f;
+        g.battle.elixirC = 1000000f;
+        yield return null;
+
+        // the player's own ring and its centre (the king sits at the middle of it)
+        var king = g.battle.FindBuilding(0, "king");
+        if (king == null) { Debug.Log("[TKWALLBREAK] FATAL no player king"); yield break; }
+        Vector3 centre = king.Pos;
+        var walls = new List<Entity>();
+        float ringR = 0f;
+        foreach (var e in g.battle.entities)
+            if (e != null && e.Alive && e.team == 0 && e.kind == "wall")
+            {
+                walls.Add(e);
+                float d = Vector3.Distance(new Vector3(e.Pos.x, 0f, e.Pos.z), new Vector3(centre.x, 0f, centre.z));
+                if (d > ringR) ringR = d;
+            }
+        Debug.Log("[TKWALLBREAK] SETUP king=" + centre.x.ToString("F1") + "," + centre.z.ToString("F1")
+            + " wallPieces=" + walls.Count + " ringRadius=" + ringR.ToString("F1") + "m");
+        if (walls.Count == 0) { Debug.Log("[TKWALLBREAK] FATAL no wall pieces on team 0"); yield break; }
+
+        // the segment nearest the enemy side, i.e. the one a CPU battalion would reach first
+        Entity seg = null; float best = -1f;
+        foreach (var w in walls)
+        {
+            float d = Vector3.Distance(new Vector3(w.Pos.x, 0f, w.Pos.z), new Vector3(centre.x, 0f, centre.z));
+            if (d > best) { best = d; seg = w; }
+        }
+        Vector3 outward = (seg.Pos - centre); outward.y = 0f; outward.Normalize();
+        Vector3 outside = seg.Pos + outward * 7f; outside.y = 0f;
+        Vector3 inside = seg.Pos - outward * 7f; inside.y = 0f;
+        var def = UnitDef.Get("swordsman");
+        var bat = g.battle.SpawnBattalion(1, def, 1, outside, 12);
+        yield return null;
+        Debug.Log("[TKWALLBREAK] SEGMENT piece=" + seg.Pos.x.ToString("F1") + "," + seg.Pos.z.ToString("F1")
+            + " hp=" + Mathf.CeilToInt(seg.hp) + " outward=" + outward.x.ToString("F2") + "," + outward.z.ToString("F2")
+            + " outside=" + outside.x.ToString("F1") + "," + outside.z.ToString("F1")
+            + " inside=" + inside.x.ToString("F1") + "," + inside.z.ToString("F1")
+            + " battalion=" + (bat != null ? bat.AliveCount.ToString() : "null"));
+
+        // 1. sealed ring refuses passage
+        bool pathIn = false;
+        var probe = g.battle.FindPathRaw(outside, inside, 1);
+        if (probe != null && probe.Count > 0)
+        {
+            Vector3 last = probe[probe.Count - 1];
+            pathIn = Vector3.Distance(new Vector3(last.x, 0f, last.z), new Vector3(inside.x, 0f, inside.z)) < 4f;
+        }
+        if (bat != null) g.battle.OrderBattalion(bat, inside);
+        yield return StartCoroutine(Advance(12f));
+        int insideCount = 0; float deepest = -1f;
+        if (bat != null) foreach (var m in bat.members)
+        {
+            if (m == null || !m.Alive) continue;
+            if (Inside(m.Pos, centre, ringR - 1f)) insideCount++;
+            float d = Vector3.Distance(new Vector3(m.Pos.x, 0f, m.Pos.z), new Vector3(centre.x, 0f, centre.z));
+            if (deepest < 0f || d < deepest) deepest = d;
+        }
+        Debug.Log("[TKWALLBREAK] SEALED pathReachedInside=" + pathIn
+            + " pathPoints=" + (probe == null ? -1 : probe.Count)
+            + " unitsInside=" + insideCount + "/" + (bat != null ? bat.AliveCount : 0)
+            + " closest=" + deepest.ToString("F1") + "m ring=" + ringR.ToString("F1") + "m");
+        Check("a sealed ring refuses passage", !pathIn && insideCount == 0,
+            "pathReachedInside=" + pathIn + " unitsInside=" + insideCount
+            + " closest=" + deepest.ToString("F1") + "m ring=" + ringR.ToString("F1") + "m");
+
+        // 2. a real attack takes the segment's hp down
+        float hp0 = seg.hp;
+        if (bat != null) g.battle.OrderAttack(bat, seg);
+        yield return StartCoroutine(Advance(15f));
+        float hp1 = seg.hp;
+        Debug.Log("[TKWALLBREAK] DAMAGE hp=" + Mathf.CeilToInt(hp0) + "->" + Mathf.CeilToInt(hp1)
+            + " lost=" + Mathf.CeilToInt(hp0 - hp1)
+            + " multiplierSwordsman=" + BattleManager.WallDamageMultiplier("swordsman").ToString("F2")
+            + " attackers=" + (bat != null ? bat.AliveCount : 0));
+        Check("a battalion attacking the wall takes its hp down", hp1 < hp0,
+            "hpBefore=" + Mathf.CeilToInt(hp0) + " hpAfter=" + Mathf.CeilToInt(hp1)
+            + " lost=" + Mathf.CeilToInt(hp0 - hp1));
+
+        // 3. the segment is destroyed
+        float t0 = g.battle.matchElapsed;
+        int guard = 0;
+        while (seg.Alive && guard++ < 40)
+        {
+            if (bat != null) g.battle.OrderAttack(bat, seg);
+            yield return StartCoroutine(Advance(10f));
+        }
+        Debug.Log("[TKWALLBREAK] DESTROYED alive=" + seg.Alive + " gameSeconds="
+            + (g.battle.matchElapsed - t0).ToString("F0") + " hp=" + Mathf.CeilToInt(seg.hp)
+            + " attackers=" + (bat != null ? bat.AliveCount : 0));
+        Check("the segment is destroyed by the attack", !seg.Alive,
+            "alive=" + seg.Alive + " seconds=" + (g.battle.matchElapsed - t0).ToString("F0")
+            + " attackers=" + (bat != null ? bat.AliveCount : 0));
+
+        // 4. the breach lets a unit through
+        bool pathIn2 = false;
+        var probe2 = g.battle.FindPathRaw(outside, inside, 1);
+        if (probe2 != null && probe2.Count > 0)
+        {
+            Vector3 last = probe2[probe2.Count - 1];
+            pathIn2 = Vector3.Distance(new Vector3(last.x, 0f, last.z), new Vector3(inside.x, 0f, inside.z)) < 4f;
+        }
+        if (bat != null) g.battle.OrderBattalion(bat, inside);
+        yield return StartCoroutine(Advance(15f));
+        int through = 0;
+        if (bat != null) foreach (var m in bat.members)
+            if (m != null && m.Alive && Inside(m.Pos, centre, ringR - 1f)) through++;
+        Debug.Log("[TKWALLBREAK] BREACH pathReachedInside=" + pathIn2
+            + " pathPoints=" + (probe2 == null ? -1 : probe2.Count)
+            + " unitsInside=" + through + "/" + (bat != null ? bat.AliveCount : 0));
+        Check("the breach lets the unit through", pathIn2 || through > 0,
+            "pathReachedInside=" + pathIn2 + " unitsInside=" + through
+            + "/" + (bat != null ? bat.AliveCount : 0));
+
+        Debug.Log("[TKWALLBREAK] RESULT fails=" + fails);
+        Debug.Log("[TKWALLBREAK] DONE");
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.Exit(0);
+#else
+        Application.Quit();
+#endif
+    }
+}
