@@ -769,6 +769,56 @@ public static class Models
         return bound;
     }
 
+    // Sheets that already sit in the tree, in a sibling pack, for materials whose own pack does not
+    // ship them (main, 2026-01-01 07:34 EET: bind the slots that can be closed from sheets we hold).
+    // Every path below was checked in the tree before it was written here; nothing is invented and a
+    // name that is not in this table is left flat exactly as before. Bush, BushDark, BushLight and
+    // Steel live in fg_v11; iron, recess, smoke, smoke_fade and smoke_mid in dr_v2; GoldFinial in
+    // gt_v1; Rope in cp_v4; bone in kh_v7; FireGlow and EmberGlow in fy_v5.
+    static readonly System.Collections.Generic.Dictionary<string,string> SharedSheet=
+        new System.Collections.Generic.Dictionary<string,string>{
+            {"Bush","Models/fg_v11/textures/Bush"},
+            {"BushDark","Models/fg_v11/textures/BushDark"},
+            {"BushLight","Models/fg_v11/textures/BushLight"},
+            {"steel","Models/fg_v11/textures/Steel"},
+            {"iron","Models/dr_v2/textures/iron"},
+            {"Recess","Models/dr_v2/textures/recess"},
+            {"smoke","Models/dr_v2/textures/smoke"},
+            {"SmokeFade","Models/dr_v2/textures/smoke_fade"},
+            {"SmokeMid","Models/dr_v2/textures/smoke_mid"},
+            {"GoldFinial","Models/gt_v1/textures/GoldFinial"},
+            {"rope","Models/cp_v4/textures/Rope"},
+            {"bone","Models/kh_v7/textures/bone"},
+            {"FireGlow","Models/fy_v5/textures/FireGlow"},
+            {"EmberGlow","Models/fy_v5/textures/EmberGlow"},
+        };
+    static int BindSharedSheets(Renderer[] rends)
+    {
+        int bound=0;
+        foreach(var r in rends){
+            if(r==null) continue;
+            var mats=r.sharedMaterials; bool ch=false;
+            for(int i=0;i<mats.Length;i++){
+                var m=mats[i];
+                if(m==null||m.mainTexture!=null) continue;
+                string path; if(!SharedSheet.TryGetValue(m.name,out path)) continue;
+                var tex=Resources.Load<Texture2D>(path);
+                if(tex==null) continue;
+                string key="shared/"+m.name+"|"+tex.name;
+                Material nm;
+                if(!tmpTexMats.TryGetValue(key,out nm)||nm==null){
+                    nm=new Material(m);
+                    nm.mainTexture=tex;
+                    tmpTexMats[key]=nm;
+                }
+                mats[i]=nm; ch=true; bound++;
+            }
+            if(ch) r.sharedMaterials=mats;
+        }
+        if(bound>0) Debug.Log("[TKTEX] shared sheets bound to "+bound+" material slot(s)");
+        return bound;
+    }
+
     public static int TemporaryTextureBinding(GameObject go,string modelName)
     {
         if(go==null||string.IsNullOrEmpty(modelName)) return 0;
@@ -791,6 +841,9 @@ public static class Models
                   (missing.Count==0?"every material already carries a texture":
                    "materials with NO texture: "+string.Join(", ",missing.ToArray())));
         int bound=0;
+        // Shared sheets first: a material whose sheet lives in a sibling pack is bound here, and the
+        // per-folder pass below then leaves it alone because it already carries a texture.
+        bound+=BindSharedSheets(rends);
         foreach(var r in rends){
             if(r==null) continue;
             var mats=r.sharedMaterials; bool ch=false;
