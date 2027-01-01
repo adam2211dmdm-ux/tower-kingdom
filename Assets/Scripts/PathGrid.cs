@@ -141,6 +141,23 @@ public class PathGrid
 
     public void SetBlocked(int x, int z, bool v) { if (InBounds(x, z)) blocked[z * W + x] = v; }
 
+    // The point the pathfinder can actually deliver a unit to (Instinct, 2026-01-01 02:05 EET).
+    // Find() already snaps a blocked destination to the nearest free cell, but callers then tested
+    // arrival against the UNSNAPPED point: the builder's hammer spot sat in a cell the grid refused,
+    // so he walked to the snap and stayed 4.3 m from the spot the test wanted, every lap, while the
+    // log showed him hammering at 5.67 m from the wall. A free cell is returned unchanged, so this
+    // only moves a point that could never be stood on.
+    public bool NearestWalkable(Vector3 p, int team, out Vector3 snapped)
+    {
+        snapped = p;
+        int x, z;
+        WorldToCell(p, out x, out z);
+        if (!BlockedFor(x, z, team)) return true;
+        if (!NearestFree(x, z, team, out x, out z)) return false;
+        snapped = CellToWorld(x, z);
+        return true;
+    }
+
     // Instinct 186626: the battalion grid gets the bridge-lane closure
     // NavGrid got in the wall round. South/north of the river the bridge
     // lane is a raised structure (deck > 0.4 m) and the rail guard in

@@ -1668,7 +1668,7 @@ public class BattleManager : MonoBehaviour
         if(b==null) return Vector3.zero;
         Vector2 h=BuildingHalfExtents(b);
         Vector3 corner=new Vector3(b.Pos.x-(h.x+1.0f),0f,b.Pos.z-(h.y+1.0f));
-        if(!BuilderSpotBlocked(corner,b)) return corner;
+        if(!BuilderSpotBlocked(corner,b)) return SnapBuildSpot(corner,b);
         // Run 52910453295: the bow upgrade sat at constructT 45.00 with pending=True for a full minute,
         // and the timer check reported hammering=False while the builder walked. The corner he is told
         // to stand on is one metre off his own wall - and the starter village's buildings now reserve
@@ -1680,10 +1680,20 @@ public class BattleManager : MonoBehaviour
             for(int a=0;a<=12;a++){
                 float ang=Mathf.PI*(0.55f+0.9f*a/12f); // south-west round to south-east
                 Vector3 q=new Vector3(b.Pos.x+Mathf.Cos(ang)*(h.x+r),0f,b.Pos.z-Mathf.Sin(ang)*(h.y+r));
-                if(!BuilderSpotBlocked(q,b)) return q;
+                if(!BuilderSpotBlocked(q,b)) return SnapBuildSpot(q,b);
             }
         }
-        return corner;
+        return SnapBuildSpot(corner,b);
+    }
+    // The grid refuses more than the other buildings do: water, a wall, a tree, a neighbour's stamped
+    // box. A spot the pathfinder cannot deliver him to is a spot he can never be at, and the arrival
+    // test below would then fail for ever while he hammered in range (run 53047107657: hammering=True
+    // at distSpot 4.30, surface 5.67, atSpot=False on every sample, 38 hard steps in one pass).
+    // Snap to the point the grid will actually deliver him to; a free point is returned unchanged.
+    Vector3 SnapBuildSpot(Vector3 p,Entity b){
+        Vector3 snapped;
+        if(Grid.NearestWalkable(p,b.team,out snapped)) return snapped;
+        return p;
     }
     bool BuilderSpotBlocked(Vector3 p,Entity self){
         foreach(var o in entities){
