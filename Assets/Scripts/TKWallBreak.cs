@@ -83,6 +83,7 @@ public class TKWallBreak : MonoBehaviour
         // wallPieces=0 ringRadius=0.0m and gave up before doing anything. Wait for the ring instead
         // of assuming it is already standing, and say how long it took.
         var walls = new List<Entity>();
+        Vector3 ringCentre = centre;   // the ring stands on open ground, so it has its own centre
         float ringR = 0f;
         float wallWait = 0f; int lastCount = -1;
         while (wallWait < 25f)
@@ -92,7 +93,7 @@ public class TKWallBreak : MonoBehaviour
                 if (e != null && e.Alive && e.team == 0 && e.kind == "wall")
                 {
                     walls.Add(e);
-                    float d = Vector3.Distance(new Vector3(e.Pos.x, 0f, e.Pos.z), new Vector3(centre.x, 0f, centre.z));
+                    float d = Vector3.Distance(new Vector3(e.Pos.x, 0f, e.Pos.z), new Vector3(ringCentre.x, 0f, ringCentre.z));
                     if (d > ringR) ringR = d;
                 }
             // A sealed ring, not the first piece: wait until the count stops growing, so the test
@@ -112,12 +113,37 @@ public class TKWallBreak : MonoBehaviour
                 // that was never a ring (run 53182913755, main 2027-01-01 22:28 EET). Nothing here is
                 // geometry a player could not build, so a hole in the ring is the player's hole and
                 // the sealing probe below names it by angle and width.
-                Vector2 kh0 = BattleManager.BuildingHalfExtents(king);
+                // The ring stands on OPEN GROUND, not around the castle. A ring 8 m outside a 34x30
+                // castle runs through the base: the north leg at z=-38 was refused by the base's own
+                // buildings, the leg stopped, and the next leg's corner snap inherited the shift - 18
+                // pieces went up out of 24 and the sealing probe found a 1.6 m opening at 261 degrees
+                // (run 53196183044, main 2027-01-02 00:07 EET). What gate 2 has to prove is that a
+                // sealed wall stops a battalion and a destroyed segment lets it through, and that is
+                // cleaner with nothing inside the ring to confuse it.
                 const float S = 10.025f;      // one wall piece
                 const float Perp = 5.8125f;   // the tool's L-corner offset: depth half + length half
-                int perLeg = 6;               // 50.1 m of wall per side, room around the 34x30 castle
-                float xW = Mathf.Round((centre.x - kh0.x - 8f) / S) * S;   // on the drag's piece grid
-                float zS = Mathf.Round(centre.z - kh0.y - 8f);             // on the drag's 1 m grid
+                int perLeg = 5;               // 40.1 m of wall per side
+                // the flattest, emptiest ground on the field, at least 30 m from every building and
+                // away from the river band and the map edge
+                Vector3 rc = centre; float rcBest = -1f;
+                for (int ix = -4; ix <= 4; ix++)
+                    for (int iz = -6; iz <= 6; iz++)
+                    {
+                        Vector3 c = new Vector3(ix * 9f, 0f, iz * 9f);
+                        if (Mathf.Abs(c.x) > 42f || Mathf.Abs(c.z) > 68f) continue;
+                        if (Mathf.Abs(c.z) < BattleManager.RiverHalf + 12f) continue;
+                        float d = 999f;
+                        foreach (var e in g.battle.entities)
+                        {
+                            if (e == null || e.isUnit || !e.Alive) continue;
+                            Vector3 q = e.Pos - c; q.y = 0f; d = Mathf.Min(d, q.magnitude);
+                        }
+                        if (d > rcBest) { rcBest = d; rc = c; }
+                    }
+                float xW = Mathf.Round((rc.x - 2f * S) / S) * S;   // on the drag's piece grid
+                float zS = Mathf.Round(rc.z - 2f * S);             // on the drag's 1 m grid
+                rc = new Vector3(xW + 2f * S, 0f, zS + 2f * S);     // the ring's own centre
+                ringCentre = rc;
                 float endA = xW + (perLeg - 1) * S;
                 float endB = zS + Perp + (perLeg - 1) * S;
                 Vector3[] legAt = {
@@ -145,7 +171,8 @@ public class TKWallBreak : MonoBehaviour
                     if (e != null && e.team == 0 && e.kind == "wall") { e.constructT = 0f; e.hp = e.maxHp; }
                 Debug.Log("[TKWALLBREAK] ring built pieces=" + built + " legs=4x" + perLeg
                     + " piece=" + S.ToString("F3") + "m corner=" + Perp.ToString("F3") + "m"
-                    + " southZ=" + zS.ToString("F1") + " westX=" + xW.ToString("F1"));
+                    + " centre=" + rc.x.ToString("F1") + "," + rc.z.ToString("F1")
+                    + " nearestBuilding=" + rcBest.ToString("F1") + "m");
             }
             if (walls.Count >= 8 && walls.Count == lastCount) break;
             lastCount = walls.Count;
@@ -163,12 +190,10 @@ public class TKWallBreak : MonoBehaviour
         // against a ring that had no ring in it (main, 2027-01-01 22:28 EET).
         g.battle.InvalidatePaths();
         var pg = g.battle.Grid;
-        // March each ray from outside the ring inward and stop at the castle's own blocked box: a ray
-        // that reaches the castle without meeting a blocked cell crossed an opening. Marching from
-        // outside is what makes this shape-independent - the ring is a rectangle, so a fixed inner
-        // start radius either sits inside a wall band or inside the castle, depending on the angle.
-        Vector2 kingHalf = BattleManager.BuildingHalfExtents(king);
-        float castleX = kingHalf.x + 1f, castleZ = kingHalf.y + 1f;  // the castle's box, plus the grid's inflation
+        // March each ray OUT from the ring's own centre: the first blocked cell it meets is the wall,
+        // and a ray that reaches the open field without meeting one crossed an opening. Marching out
+        // works for any ring shape and needs no assumption about what is inside, because the ring now
+        // stands on open ground with nothing inside it but the ground itself.
         float rayOuter = ringR + 6f;
         bool[] open = new bool[360];
         for (int a = 0; a < 360; a++)
@@ -176,11 +201,9 @@ public class TKWallBreak : MonoBehaviour
             float th = a * Mathf.Deg2Rad;
             Vector3 dir = new Vector3(Mathf.Sin(th), 0f, Mathf.Cos(th));
             bool hit = false;
-            for (float d = rayOuter; d > 2f; d -= 0.3f)
+            for (float d = 2f; d <= rayOuter; d += 0.3f)
             {
-                Vector3 p = centre + dir * d;
-                if (Mathf.Abs(p.x - centre.x) <= castleX && Mathf.Abs(p.z - centre.z) <= castleZ) break;
-                int cx, cz; pg.WorldToCell(p, out cx, out cz);
+                int cx, cz; pg.WorldToCell(ringCentre + dir * d, out cx, out cz);
                 if (pg.Blocked(cx, cz)) { hit = true; break; }
             }
             open[a] = !hit;
@@ -198,7 +221,7 @@ public class TKWallBreak : MonoBehaviour
         float widestMetres = ringR * widestRun * Mathf.Deg2Rad;
         Debug.Log("[TKWALLBREAK] SEALING rays=360 open=" + unblockedRays + " widestOpeningDeg=" + widestRun
             + " widestOpeningMetres=" + widestMetres.ToString("F1") + " atAngle=" + widestAt.ToString("F0")
-            + " ring=" + ringR.ToString("F1") + "m");
+            + " ring=" + ringR.ToString("F1") + "m centre=" + ringCentre.x.ToString("F1") + "," + ringCentre.z.ToString("F1"));
         float inMinX = 1e9f, inMaxX = -1e9f, inMinZ = 1e9f, inMaxZ = -1e9f;
         foreach (var w in walls)
         {
@@ -214,10 +237,10 @@ public class TKWallBreak : MonoBehaviour
         Entity seg = null; float best = -1f;
         foreach (var w in walls)
         {
-            float d = Vector3.Distance(new Vector3(w.Pos.x, 0f, w.Pos.z), new Vector3(centre.x, 0f, centre.z));
+            float d = Vector3.Distance(new Vector3(w.Pos.x, 0f, w.Pos.z), new Vector3(ringCentre.x, 0f, ringCentre.z));
             if (d > best) { best = d; seg = w; }
         }
-        Vector3 outward = (seg.Pos - centre); outward.y = 0f; outward.Normalize();
+        Vector3 outward = (seg.Pos - ringCentre); outward.y = 0f; outward.Normalize();
         Vector3 outside = seg.Pos + outward * 7f; outside.y = 0f;
         // 5 m in from the wall, not 7: the probe has to land between the wall and the castle, and at
         // a ring radius of half-extent+8 that leaves 3 m of clear ground for it to stand on.
