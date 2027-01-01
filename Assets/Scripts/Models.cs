@@ -391,7 +391,26 @@ public static class Models
         }
         Debug.Log("[TKTEX] stone_wall light sheets: "+bound+" of "+seen+" material(s) textured, uv on "
             +uvVerts+" of "+meshVerts+" vertices");
+        // Which sheet each wall mesh actually wears, once per run (main, 2026-01-01 09:58 EET). In the
+        // 05g frame the merlons read as plain boxes while the wall body under them shows courses, and
+        // the answer is the material and sheet behind each mesh, not another look at the picture.
+        if(s_wallSheetLogged) return;
+        s_wallSheetLogged=true;
+        var named=new HashSet<string>();
+        foreach(var r in go.GetComponentsInChildren<MeshRenderer>(true)){
+            if(r==null) continue;
+            var mf=r.GetComponent<MeshFilter>();
+            string mn=(mf!=null&&mf.sharedMesh!=null)?mf.sharedMesh.name:"-";
+            foreach(var m in r.sharedMaterials){
+                if(m==null) continue;
+                string line=mn+"|"+BaseMatName(m.name)+"|"+(m.mainTexture!=null?m.mainTexture.name:"NONE");
+                if(!named.Add(line)) continue;
+                Debug.Log("[TKTEXWALL] mesh="+mn+" mat='"+BaseMatName(m.name)+"' tex="+
+                          (m.mainTexture!=null?m.mainTexture.name:"NONE"));
+            }
+        }
     }
+    static bool s_wallSheetLogged;
     public static GameObject Spawn(string name, Transform parent, Vector3 pos, float rotY, float scale)
     {
         var prefab = Load(name);
@@ -831,7 +850,8 @@ public static class Models
             for(int i=0;i<mats.Length;i++){
                 var m=mats[i];
                 if(m==null||m.mainTexture!=null) continue;
-                string path; if(!SharedSheet.TryGetValue(m.name,out path)) continue;
+                string look=BaseMatName(m.name);
+                string path; if(!SharedSheet.TryGetValue(look,out path)) continue;
                 var tex=Resources.Load<Texture2D>(path);
                 if(tex==null) continue;
                 string key="shared/"+m.name+"|"+tex.name;
@@ -1013,6 +1033,19 @@ public static class Models
         }
         if(normals>0){ bound+=normals;
             Debug.Log("[TKTEX] "+modelName+": "+normals+" normal map(s) bound"); }
+        // Every material still bare after both passes names the exact string it looked up, so the next
+        // miss is a line in the log and not a run of deduction (main, 2026-01-01 09:57 EET). The raw
+        // name is what Unity holds, the looked-up name is what the binder searched for.
+        var misses=new HashSet<string>();
+        foreach(var r in rends){
+            if(r==null) continue;
+            foreach(var m in r.sharedMaterials){
+                if(m==null||m.mainTexture!=null) continue;
+                if(!misses.Add(m.name)) continue;
+                Debug.Log("[TKTEXMISS] "+modelName+" mat='"+m.name+"' lookedUp='"+BaseMatName(m.name)+
+                          "' folder="+folder+" inShared="+SharedSheet.ContainsKey(BaseMatName(m.name)));
+            }
+        }
         return bound;
     }
     static readonly Dictionary<string,Texture2D[]> tmpTexSets=new Dictionary<string,Texture2D[]>();
@@ -1039,6 +1072,17 @@ public static class Models
         tmpTexSets[folder]=set;
         return set;
     }
+    // Unity names a duplicated material "gold (Instance)" and the binder used to search for that whole
+    // string, so every material that had been copied before the bind stayed bare while the audit -
+    // which strips the suffix - printed a clean "gold" beside it (Instinct, 2026-01-01 09:57 EET, on
+    // main's order: the lookup and the report have to read the same string). Run 53097975439 lost
+    // gold on the cavalry, darkcavalry and spy buckles and Standard on the waterworks wheel to this.
+    public static string BaseMatName(string n)
+    {
+        if(string.IsNullOrEmpty(n)) return "";
+        int i=n.LastIndexOf(" (Instance)");
+        return i>0?n.Substring(0,i):n;
+    }
     static string NormName(string s)
     {
         // Digits are kept. Dropping them collapsed two different character atlases onto one name:
@@ -1059,7 +1103,7 @@ public static class Models
         // castle_stone.png. Without this the dark castle's stone and roof could not reach their own
         // sheets while the blue castle's could - the difference between the two models is a suffix
         // (main, 2026-12-31 19:39 EET, dark castle render).
-        string baseName=matName??"";
+        string baseName=BaseMatName(matName??"");
         int dot=baseName.LastIndexOf('.');
         if(dot>0&&dot<baseName.Length-1){
             bool digits=true;
