@@ -790,8 +790,7 @@ public static class Models
             {"iron","Models/dr_v2/textures/iron"},
             {"Recess","Models/dr_v2/textures/recess"},
             {"smoke","Models/dr_v2/textures/smoke"},
-            {"SmokeFade","Models/dr_v2/textures/smoke_fade"},
-            {"SmokeMid","Models/dr_v2/textures/smoke_mid"},
+            // SmokeFade and SmokeMid moved to Muse's dedicated sheets below.
             {"GoldFinial","Models/gt_v1/textures/GoldFinial"},
             {"rope","Models/cp_v4/textures/Rope"},
             {"bone","Models/kh_v7/textures/bone"},
@@ -807,6 +806,21 @@ public static class Models
             {"castle34_blue_stone","Models/ca2/textures/castle34_blue_stone"},
             {"castle34_blue_stone_d","Models/ca2/textures/castle34_blue_stone_d"},
             {"castle34_blue_stone_l","Models/ca2/textures/castle34_blue_stone_l"},
+            // Muse's eleven missing sheets (main, 2026-01-01 08:02 EET). Each file name is lowercase
+            // and each key below is the material name exactly as the audit prints it - a sheet whose
+            // name does not match a material sits in the folder looking done while the slot stays
+            // bare, which is the failure main named. All eleven are 512x512 with real content.
+            {"Flame","Models/shared_sheets/flame"},
+            {"straw","Models/shared_sheets/straw"},
+            {"TargetCream","Models/shared_sheets/targetcream"},
+            {"CrystalHeart","Models/shared_sheets/crystalheart"},
+            {"SmokeMid","Models/shared_sheets/smokemid"},
+            {"SmokeFade","Models/shared_sheets/smokefade"},
+            {"CaveShadow","Models/shared_sheets/caveshadow"},
+            {"crystal","Models/shared_sheets/crystal"},
+            {"gold","Models/shared_sheets/gold"},
+            {"Standard","Models/shared_sheets/standard"},
+            {"Foam","Models/shared_sheets/foam"},
         };
     static int BindSharedSheets(Renderer[] rends)
     {
