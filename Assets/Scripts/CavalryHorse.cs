@@ -93,6 +93,23 @@ public class CavalryHorse : MonoBehaviour
         FindClips();
         BuildLodMeshes(e);
         MountRider(e);
+        // One measurement that separates the two faults behind a horse arriving at the wrong size:
+        // the root or armature scaled up, or a child - the rider - scaled up. The body mesh's own
+        // height against the assembled height answers it, and the authored body is 2.08 m in both
+        // packages (hr_v2/dark and hr_v2/light are the same 20,824 vertices and the same world
+        // bounds, measured out of the FBX). Run 53196183044: darkcavalry assembled 295.67 m against
+        // the light horse's 2.73 m from identical geometry (main, 2027-01-01 23:17 EET).
+        {
+            float bodyH = 0f, allH = 0f;
+            if (lodBody != null && lodBody.sharedMesh != null) bodyH = lodBody.bounds.size.y;
+            var rrs = GetComponentsInChildren<Renderer>(true);
+            foreach (var r in rrs) if (r != null) allH = Mathf.Max(allH, r.bounds.size.y);
+            Debug.Log("[TKHORSE] SCALE " + Models.SourceOf(gameObject) +
+                      " bodyHeight=" + bodyH.ToString("F2") + "m assembledHeight=" + allH.ToString("F2") + "m" +
+                      " rootScale=" + transform.localScale.x.ToString("F3") +
+                      " riderScale=" + (rider != null ? rider.transform.localScale.x.ToString("F4") : "-") +
+                      " renderers=" + rrs.Length);
+        }
         if (!reported)
         {
             reported = true;
