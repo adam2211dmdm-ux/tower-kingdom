@@ -223,8 +223,15 @@ jobs:
             while kill -0 "$pid" 2>/dev/null; do
               sleep 5; waited=$((waited+5))
               if grep -qF "$marker" "$log" 2>/dev/null; then seen=1; break; fi
-              if [ "$waited" -ge 120 ]; then
-                echo "::error::pass '$tag' printed no '$marker' line in 120 s - it is doing nothing; killing it"
+              # 300 s, not 120 (Instinct, 2026-01-01 18:41 EET). The 120 s window is measured from the
+              # pass START, not from the last line, so a pass that does real work before its marker is
+              # killed while it is working. Run 53156603801 killed 'wallbreak' at exactly 120 s while it
+              # was walking a battalion at the ring, and killed 'review' at 120 s into a ten-minute
+              # economy sample that was printing every 10 s the whole time. The stall watchdog after
+              # the marker is the one that catches a pass doing nothing; this window only has to cover
+              # the startup.
+              if [ "$waited" -ge 300 ]; then
+                echo "::error::pass '$tag' printed no '$marker' line in 300 s - it is doing nothing; killing it"
                 # -9, and the wrapper too: TERM is not enough to stop a player that ignores it,
                 # and the orphaned xvfb-run keeps the tee pipe open so the step never returns
                 pkill -9 -f TowerKingdom.x86_64 || true
@@ -313,7 +320,10 @@ jobs:
           # approved table, camera smoothness in per-frame numbers, foot sliding as ground distance
           # per animation cycle, attack timing as frames from clip to damage, and the models named
           # with their on-screen height at the gameplay camera.
-          run_pass "review" 900 "[TKRV] RESULT" -tkReview -lang en
+          # The marker is the FIRST line the harness prints, not the last: the review runs a ten
+          # minute economy sample before its summary, and a marker at the end would sit outside any
+          # startup window. The 900 s cap and the stall watchdog are what guard it.
+          run_pass "review" 900 "[TKRV] econ plan" -tkReview -lang en
           if [ "$PASS_FAILED" -ne 0 ]; then
             echo "::error::at least one proof pass produced nothing - see the pass messages above"
             exit 1

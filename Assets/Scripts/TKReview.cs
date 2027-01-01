@@ -75,11 +75,11 @@ public class TKReview : MonoBehaviour
         Debug.Log("[TKRV] econ plan setCost=" + setCost + " (" + setDetail + ") oneBattalion=" + batCost
             + " fiveBattalions=" + fiveBats + " buildingsPlusFive=" + (setCost + fiveBats));
 
-        float[] marks = { 120f, 300f, 480f, 600f };
+        float[] marks = { 120f, 300f, 480f };
         int mi = 0;
         float t = 0f;
         float lastSample = 0f;
-        while (t < 600f && !g.battle.over)
+        while (t < 480f && !g.battle.over)
         {
             yield return null;
             t += Time.deltaTime;

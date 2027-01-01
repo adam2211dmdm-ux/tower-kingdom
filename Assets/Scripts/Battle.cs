@@ -6070,7 +6070,12 @@ public class BattleManager : MonoBehaviour
                 // (2.4) and for every player-placed building (1.7). The grid now believes
                 // the same number the collision does. Placement clearance stays where it
                 // is: it is deliberately larger and Adam has not ruled on it.
-                foreach(var e in entities) if(!e.isUnit){
+                // A DEAD building must not block: run 53156603801 destroyed a wall segment and the
+                // path still refused to cross the gap (pathReachedInside=False unitsInside=0/13), and
+                // this loop was the reason - it stamped every non-unit Entity in the list without
+                // asking whether it was still standing, so the breach was never open to the grid even
+                // though InvalidatePaths had been called on its death.
+                foreach(var e in entities) if(!e.isUnit && e.Alive){
                     Vector2 h=BuildingHalfExtents(e);
                     if(e.isGate) pathGrid.AddGate(e.Pos,Mathf.Max(0.4f,h.x),Mathf.Max(0.4f,h.y),e.team); // 188306
                     else pathGrid.AddBox(e.Pos,Mathf.Max(0.4f,h.x),Mathf.Max(0.4f,h.y));
