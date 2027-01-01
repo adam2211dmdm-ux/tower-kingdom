@@ -48,9 +48,13 @@ public class TKWallBreak : MonoBehaviour
     {
         return Vector3.Dot(p - centre, Vector3.forward) * (centre.z < 0f ? 1f : -1f);
     }
-    bool Inside(Vector3 p, Vector3 centre, float ringRadius)
+    // The ring is a rectangle, so "inside" is its own outer bounding box, not a radius: a radius test
+    // at the corner distance calls a soldier pressed against the outside of a side wall "inside",
+    // which is a green on the wrong subject. The box can only under-count (a soldier inside the ring
+    // is always inside the box), so it never invents a pass.
+    static bool InRing(Vector3 p, float minX, float maxX, float minZ, float maxZ)
     {
-        return Vector3.Distance(new Vector3(p.x, 0f, p.z), new Vector3(centre.x, 0f, centre.z)) < ringRadius;
+        return p.x > minX && p.x < maxX && p.z > minZ && p.z < maxZ;
     }
 
     IEnumerator Start()
@@ -100,24 +104,48 @@ public class TKWallBreak : MonoBehaviour
             // at the size the game uses (10.025 m long), and then the same wait applies.
             if (wallWait == 0f && walls.Count == 0)
             {
-                // The ring has to stand OUTSIDE the castle, not around a number I picked. The castle
-                // footprint is 34x30 m, so a ring at 16 m runs through it: run 53167680057 built one
-                // and every piece that overlapped was refused, which is why the sealed check passed on
-                // a ring that was not there and the breach check could never reach "inside" - the
-                // probe point 7 m in from the wall sat inside the castle itself.
-                Vector2 kh = BattleManager.BuildingHalfExtents(king);
-                float R = Mathf.Max(kh.x, kh.y) + 8f;
-                int n = Mathf.CeilToInt(2f * Mathf.PI * R / 10.025f);
-                if (n > 40) n = 40;                        // the game's own wall cap
-                if (n < 8) n = 8;
-                for (int i = 0; i < n; i++)
+                // Built the way a player builds one: four drags through the game's own wall tool
+                // (WallDragBegin/Update/Release), each leg starting a touch behind the corner so the
+                // tool's own magnetic corner snap closes the L at its zero-gap offsets. The previous
+                // version placed pieces directly at th+90 and produced 16 radial spokes with 9.7 m of
+                // open ground between them, so the sealed check read 13 of 13 soldiers inside a ring
+                // that was never a ring (run 53182913755, main 2027-01-01 22:28 EET). Nothing here is
+                // geometry a player could not build, so a hole in the ring is the player's hole and
+                // the sealing probe below names it by angle and width.
+                Vector2 kh0 = BattleManager.BuildingHalfExtents(king);
+                const float S = 10.025f;      // one wall piece
+                const float Perp = 5.8125f;   // the tool's L-corner offset: depth half + length half
+                int perLeg = 6;               // 50.1 m of wall per side, room around the 34x30 castle
+                float xW = Mathf.Round((centre.x - kh0.x - 8f) / S) * S;   // on the drag's piece grid
+                float zS = Mathf.Round(centre.z - kh0.y - 8f);             // on the drag's 1 m grid
+                float endA = xW + (perLeg - 1) * S;
+                float endB = zS + Perp + (perLeg - 1) * S;
+                Vector3[] legAt = {
+                    new Vector3(xW, 0f, zS),              // south, +X
+                    new Vector3(endA, 0f, zS + Perp),     // east, +Z
+                    new Vector3(endA - Perp, 0f, endB),   // north, -X
+                    new Vector3(endA - Perp, 0f, endB - Perp) // west, -Z, closing on the south leg
+                };
+                Vector3[] legDir = {
+                    new Vector3(1f, 0f, 0f), new Vector3(0f, 0f, 1f),
+                    new Vector3(-1f, 0f, 0f), new Vector3(0f, 0f, -1f)
+                };
+                int built = 0;
+                for (int li = 0; li < 4; li++)
                 {
-                    float th = i * 2f * Mathf.PI / n;
-                    Vector3 p = new Vector3(centre.x + Mathf.Sin(th) * R, 0f, centre.z + Mathf.Cos(th) * R);
-                    var w = g.PlaceBuilding(0, "wall", p, th * Mathf.Rad2Deg + 90f, false);
-                    if (w != null) { w.constructT = 0f; w.hp = w.maxHp; }
+                    // StartPlacing refuses without all three pools, so the leg is funded first: a leg
+                    // that silently built nothing would read as a hole in the ring, not as a dry pool.
+                    g.battle.FundMaterialsForTest();
+                    g.BeginPlacingForTest("wall");
+                    g.WallDragBegin(legAt[li] - legDir[li] * 0.4f);
+                    g.WallDragUpdate(legAt[li] + legDir[li] * ((perLeg - 1) * S));
+                    built += g.WallDragRelease();
                 }
-                Debug.Log("[TKWALLBREAK] ring built pieces=" + n + " radius=" + R.ToString("F1") + "m");
+                foreach (var e in g.battle.entities)
+                    if (e != null && e.team == 0 && e.kind == "wall") { e.constructT = 0f; e.hp = e.maxHp; }
+                Debug.Log("[TKWALLBREAK] ring built pieces=" + built + " legs=4x" + perLeg
+                    + " piece=" + S.ToString("F3") + "m corner=" + Perp.ToString("F3") + "m"
+                    + " southZ=" + zS.ToString("F1") + " westX=" + xW.ToString("F1"));
             }
             if (walls.Count >= 8 && walls.Count == lastCount) break;
             lastCount = walls.Count;
@@ -127,6 +155,60 @@ public class TKWallBreak : MonoBehaviour
         Debug.Log("[TKWALLBREAK] SETUP king=" + centre.x.ToString("F1") + "," + centre.z.ToString("F1")
             + " wallPieces=" + walls.Count + " ringRadius=" + ringR.ToString("F1") + "m");
         if (walls.Count == 0) { Debug.Log("[TKWALLBREAK] FATAL no wall pieces on team 0"); yield break; }
+
+        // A sealed ring is a claim about the grid the soldiers walk, so prove it on that grid before
+        // the check reads it. Cast a ray out from the king at every degree and count the ones that
+        // reach the open field without crossing a blocked cell: a ring with a hole then fails with the
+        // hole's angle and width, instead of the bare "units got in" that run 53182913755 printed
+        // against a ring that had no ring in it (main, 2027-01-01 22:28 EET).
+        g.battle.InvalidatePaths();
+        var pg = g.battle.Grid;
+        // March each ray from outside the ring inward and stop at the castle's own blocked box: a ray
+        // that reaches the castle without meeting a blocked cell crossed an opening. Marching from
+        // outside is what makes this shape-independent - the ring is a rectangle, so a fixed inner
+        // start radius either sits inside a wall band or inside the castle, depending on the angle.
+        Vector2 kingHalf = BattleManager.BuildingHalfExtents(king);
+        float castleX = kingHalf.x + 1f, castleZ = kingHalf.y + 1f;  // the castle's box, plus the grid's inflation
+        float rayOuter = ringR + 6f;
+        bool[] open = new bool[360];
+        for (int a = 0; a < 360; a++)
+        {
+            float th = a * Mathf.Deg2Rad;
+            Vector3 dir = new Vector3(Mathf.Sin(th), 0f, Mathf.Cos(th));
+            bool hit = false;
+            for (float d = rayOuter; d > 2f; d -= 0.3f)
+            {
+                Vector3 p = centre + dir * d;
+                if (Mathf.Abs(p.x - centre.x) <= castleX && Mathf.Abs(p.z - centre.z) <= castleZ) break;
+                int cx, cz; pg.WorldToCell(p, out cx, out cz);
+                if (pg.Blocked(cx, cz)) { hit = true; break; }
+            }
+            open[a] = !hit;
+        }
+        int unblockedRays = 0;
+        for (int a = 0; a < 360; a++) if (open[a]) unblockedRays++;
+        int widestRun = 0; float widestAt = 0f;
+        for (int a = 0; a < 360; a++)
+        {
+            if (!open[a] || open[(a + 359) % 360]) continue;   // only start at the first degree of a run
+            int len = 0, b = a;
+            while (open[b % 360] && len < 360) { len++; b++; }
+            if (len > widestRun) { widestRun = len; widestAt = a + len * 0.5f; }
+        }
+        float widestMetres = ringR * widestRun * Mathf.Deg2Rad;
+        Debug.Log("[TKWALLBREAK] SEALING rays=360 open=" + unblockedRays + " widestOpeningDeg=" + widestRun
+            + " widestOpeningMetres=" + widestMetres.ToString("F1") + " atAngle=" + widestAt.ToString("F0")
+            + " ring=" + ringR.ToString("F1") + "m");
+        float inMinX = 1e9f, inMaxX = -1e9f, inMinZ = 1e9f, inMaxZ = -1e9f;
+        foreach (var w in walls)
+        {
+            Vector2 wh = BattleManager.BuildingHalfExtents(w);
+            inMinX = Mathf.Min(inMinX, w.Pos.x - wh.x); inMaxX = Mathf.Max(inMaxX, w.Pos.x + wh.x);
+            inMinZ = Mathf.Min(inMinZ, w.Pos.z - wh.y); inMaxZ = Mathf.Max(inMaxZ, w.Pos.z + wh.y);
+        }
+        Debug.Log("[TKWALLBREAK] RINGBOX x=" + inMinX.ToString("F1") + ".." + inMaxX.ToString("F1")
+            + " z=" + inMinZ.ToString("F1") + ".." + inMaxZ.ToString("F1")
+            + " pieces=" + walls.Count);
 
         // the segment nearest the enemy side, i.e. the one a CPU battalion would reach first
         Entity seg = null; float best = -1f;
@@ -163,7 +245,7 @@ public class TKWallBreak : MonoBehaviour
         if (bat != null) foreach (var m in bat.members)
         {
             if (m == null || !m.Alive) continue;
-            if (Inside(m.Pos, centre, ringR - 1f)) insideCount++;
+            if (InRing(m.Pos, inMinX, inMaxX, inMinZ, inMaxZ)) insideCount++;
             float d = Vector3.Distance(new Vector3(m.Pos.x, 0f, m.Pos.z), new Vector3(centre.x, 0f, centre.z));
             if (deepest < 0f || d < deepest) deepest = d;
         }
@@ -171,8 +253,10 @@ public class TKWallBreak : MonoBehaviour
             + " pathPoints=" + (probe == null ? -1 : probe.Count)
             + " unitsInside=" + insideCount + "/" + (bat != null ? bat.AliveCount : 0)
             + " closest=" + deepest.ToString("F1") + "m ring=" + ringR.ToString("F1") + "m");
-        Check("a sealed ring refuses passage", !pathIn && insideCount == 0,
-            "pathReachedInside=" + pathIn + " unitsInside=" + insideCount
+        int sealedInside = insideCount;
+        Check("a sealed ring refuses passage", unblockedRays == 0 && !pathIn && insideCount == 0,
+            "unblockedRays=" + unblockedRays + "/360 widestOpening=" + widestMetres.ToString("F1") + "m at"
+            + widestAt.ToString("F0") + "deg pathReachedInside=" + pathIn + " unitsInside=" + insideCount
             + " closest=" + deepest.ToString("F1") + "m ring=" + ringR.ToString("F1") + "m");
 
         // 2. a real attack takes the segment's hp down
@@ -215,12 +299,14 @@ public class TKWallBreak : MonoBehaviour
         yield return StartCoroutine(Advance(15f));
         int through = 0;
         if (bat != null) foreach (var m in bat.members)
-            if (m != null && m.Alive && Inside(m.Pos, centre, ringR - 1f)) through++;
+            if (m != null && m.Alive && InRing(m.Pos, inMinX, inMaxX, inMinZ, inMaxZ)) through++;
         Debug.Log("[TKWALLBREAK] BREACH pathReachedInside=" + pathIn2
             + " pathPoints=" + (probe2 == null ? -1 : probe2.Count)
             + " unitsInside=" + through + "/" + (bat != null ? bat.AliveCount : 0));
-        Check("the breach lets the unit through", pathIn2 || through > 0,
-            "pathReachedInside=" + pathIn2 + " unitsInside=" + through
+        // The breach only means something against a ring that held: a leak in the sealed state makes
+        // this check read green on soldiers who were already inside, which is what run 53182913755 did.
+        Check("the breach lets the unit through", sealedInside == 0 && pathIn2 && through > 0,
+            "sealedInside=" + sealedInside + " pathReachedInside=" + pathIn2 + " unitsInside=" + through
             + "/" + (bat != null ? bat.AliveCount : 0));
 
         Debug.Log("[TKWALLBREAK] RESULT fails=" + fails);
