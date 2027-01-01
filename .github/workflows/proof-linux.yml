@@ -299,6 +299,9 @@ jobs:
           # main, 2026-01-01 14:07 EET: one gameplay frame of the impacts at their real size, plus one
           # line per unit kind naming the effect it plays on a hit and on death, with its height.
           run_pass "impact" 600 "[TKIMPACT] RESULT" -tkImpactFrame -lang en
+          # main, 2026-01-01 14:08 EET: every building kind, both kingdoms, one line each - parts
+          # carried, parts the idle moves, and the names of the ones that stand still with the reason.
+          run_pass "idle" 900 "[TKIDLE] RESULT" -tkIdleTable -lang en
           if [ "$PASS_FAILED" -ne 0 ]; then
             echo "::error::at least one proof pass produced nothing - see the pass messages above"
             exit 1
