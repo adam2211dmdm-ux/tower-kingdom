@@ -233,6 +233,30 @@ jobs:
                 break
               fi
             done
+            # A pass that stops printing is not finishing (Instinct, 2026-01-01 05:31 EET). Run
+            # 53077438335 went silent at 03:28:44 and was still sitting in this step at 05:29 with
+            # every cap and watchdog passed - the caps had already fired and the player had not gone
+            # away. After the marker, the log is watched: ten minutes without a single new byte and
+            # the pass is killed and named, instead of holding the queue until GitHub's own limit.
+            if [ "$seen" -eq 1 ]; then
+              stalled=0; last=0
+              while kill -0 "$pid" 2>/dev/null; do
+                sleep 10
+                now=$(stat -c %s "$log" 2>/dev/null || echo 0)
+                if [ "${now:-0}" -le "$last" ]; then
+                  stalled=$((stalled+10))
+                  if [ "$stalled" -ge 600 ]; then
+                    echo "::error::pass '$tag' printed nothing for 10 minutes after its marker - killing it"
+                    pkill -9 -f TowerKingdom.x86_64 || true
+                    pkill -9 -f xvfb-run || true
+                    sleep 2
+                    break
+                  fi
+                else
+                  stalled=0; last=$now
+                fi
+              done
+            fi
             wait "$pid" 2>/dev/null; rc=$?
             echo "player exit for $tag: $rc (marker $marker seen=$seen)"
             # Every pass writes the SAME capture filenames into one folder, and the collector used to
