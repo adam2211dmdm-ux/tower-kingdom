@@ -9890,6 +9890,17 @@ public class GameBootstrap : MonoBehaviour
                 int reserved=battle.SupplyCommitted(0)-used;
                 cell.text=used+"/"+cap+(reserved>0?" <size=24>+"+reserved+"</size>":"");
                 full=cap>0 && battle.SupplyCommitted(0)>=cap;
+            } else if(topCells[i].kind=="gold"){
+                // The income readout (Kesho via main, 2026-01-01 22:00 EET, "ابعت ياعم"): what the
+                // player is actually gaining per second right now, beside the elixir number and in
+                // the same rich-text style the supply cell already uses for its +N, so the cell's
+                // own width never changes and the row cannot shift when the number grows a digit.
+                // Re-read every HUD tick from ElixirIncomeRate, which walks the live mines, so a
+                // mine finishing, upgrading, dying or the store reaching its cap is followed rather
+                // than sampled once at match start.
+                float rate=battle.ElixirIncomeRate(0);
+                cell.text=Mathf.FloorToInt(v).ToString()
+                    + (rate>0.05f ? " <size=22>+"+rate.ToString("0.0")+"/s</size>" : " <size=22>+0/s</size>");
             } else {
                 cell.text=Mathf.FloorToInt(v).ToString();
             }

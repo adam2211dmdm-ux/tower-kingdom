@@ -113,6 +113,30 @@ public class TKReview : MonoBehaviour
                 + " passivePerSecP=" + (span > 0.01f ? (gpP / span).ToString("F2") : "-")
                 + " spendPerSecP=" + (span > 0.01f ? (((gmP + gpP) - (g.battle.elixirP - lastWalletP)) / span).ToString("F2") : "-"));
             lastWalletP = g.battle.elixirP;
+            // The HUD readout against the code that feeds it, in the same frame (Kesho via main,
+            // 2026-01-01 22:00 EET: the number on screen has to be checkable against the wallet, and
+            // a disagreement is a red run). The label is read as the player sees it, so a readout
+            // that stops updating, is overwritten, or never gets the rate shows up here.
+            var hudCell = GameObject.Find("ResValue_gold");
+            if (hudCell != null)
+            {
+                var txt = hudCell.GetComponent<UnityEngine.UI.Text>();
+                string shown = txt != null ? txt.text : "";
+                float codeRate = g.battle.ElixirIncomeRate(0);
+                float hudRate = -1f;
+                int plus = shown.IndexOf('+');
+                if (plus >= 0)
+                {
+                    string tail = shown.Substring(plus + 1);
+                    int slash = tail.IndexOf('/');
+                    if (slash > 0) float.TryParse(tail.Substring(0, slash), System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out hudRate);
+                }
+                bool agree = Mathf.Abs(hudRate - codeRate) < 0.15f;
+                Debug.Log("[TKRV] hud income t=" + t.ToString("F0") + " shown=\"" + shown + "\" hudRate=" +
+                    hudRate.ToString("F2") + " codeRate=" + codeRate.ToString("F2") +
+                    (agree ? " AGREE" : " DISAGREE"));
+            }
             Debug.Log("[TKRV] econ t=" + t.ToString("F0")
                 + " elixirP=" + Mathf.RoundToInt(g.battle.elixirP) + " elixirC=" + Mathf.RoundToInt(g.battle.elixirC)
                 + " woodP=" + g.battle.wood[0] + " ironP=" + g.battle.iron[0]

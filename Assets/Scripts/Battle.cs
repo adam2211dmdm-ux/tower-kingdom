@@ -879,6 +879,21 @@ public class BattleManager : MonoBehaviour
     public int SupplyCap(int team){ int cap=70+castleTier[team]*30; // room for full 30+1 battalions
         foreach(var e in entities) if(e.team==team&&e.kind=="farm"&&e.Alive&&e.constructT<=0) cap+=40*Mathf.Clamp(e.buildingLevel,1,3);
         return cap; }
+    // What elixir this side is ACTUALLY gaining per second right now, from every source that is
+    // producing at this moment (Kesho via main, 2026-01-01 22:00 EET: an income readout on the HUD
+    // beside the elixir cell). It is not the table: a mine under construction, a dead mine or a
+    // store already at its cap contributes nothing, because nothing is being added. The same
+    // function feeds the HUD and the proof, so the number on screen and the number in the log are
+    // the same number and a disagreement is a defect rather than a rounding difference.
+    public float ElixirIncomeRate(int team){
+        float cap=GoldCap(team), cur=team==0?elixirP:elixirC;
+        if(cur>=cap-0.01f) return 0f;                 // at the cap nothing is being added
+        float r=PassiveElixirRate;
+        foreach(var e in entities)
+            if(e!=null&&e.kind=="elixirmine"&&e.Alive&&e.constructT<=0&&e.team==team)
+                r+=MineRate(Mathf.Clamp(e.buildingLevel,1,3));
+        return r;
+    }
     public int SupplyUsed(int team){ int n=0;
         foreach(var e in entities) if(e.team==team&&e.isUnit&&e.Alive&&e.kind!="deer") n++; return n; }
     // Instinct 186788#1 supply-cap exploit: the train gate compared the cap
