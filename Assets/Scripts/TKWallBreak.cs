@@ -74,15 +74,30 @@ public class TKWallBreak : MonoBehaviour
         var king = g.battle.FindBuilding(0, "king");
         if (king == null) { Debug.Log("[TKWALLBREAK] FATAL no player king"); yield break; }
         Vector3 centre = king.Pos;
+        // The ring is built by the arena coroutine that StartBattle kicks off, not inside it, so at
+        // the fifth frame after the call there can be no wall pieces yet - run 53140423527 read
+        // wallPieces=0 ringRadius=0.0m and gave up before doing anything. Wait for the ring instead
+        // of assuming it is already standing, and say how long it took.
         var walls = new List<Entity>();
         float ringR = 0f;
-        foreach (var e in g.battle.entities)
-            if (e != null && e.Alive && e.team == 0 && e.kind == "wall")
-            {
-                walls.Add(e);
-                float d = Vector3.Distance(new Vector3(e.Pos.x, 0f, e.Pos.z), new Vector3(centre.x, 0f, centre.z));
-                if (d > ringR) ringR = d;
-            }
+        float wallWait = 0f; int lastCount = -1;
+        while (wallWait < 25f)
+        {
+            walls.Clear(); ringR = 0f;
+            foreach (var e in g.battle.entities)
+                if (e != null && e.Alive && e.team == 0 && e.kind == "wall")
+                {
+                    walls.Add(e);
+                    float d = Vector3.Distance(new Vector3(e.Pos.x, 0f, e.Pos.z), new Vector3(centre.x, 0f, centre.z));
+                    if (d > ringR) ringR = d;
+                }
+            // A sealed ring, not the first piece: wait until the count stops growing, so the test
+            // runs against a ring the arena finished building rather than one still going up.
+            if (walls.Count >= 20 && walls.Count == lastCount) break;
+            lastCount = walls.Count;
+            yield return new WaitForSeconds(0.5f); wallWait += 0.5f;
+        }
+        Debug.Log("[TKWALLBREAK] ring waited=" + wallWait.ToString("F1") + "s");
         Debug.Log("[TKWALLBREAK] SETUP king=" + centre.x.ToString("F1") + "," + centre.z.ToString("F1")
             + " wallPieces=" + walls.Count + " ringRadius=" + ringR.ToString("F1") + "m");
         if (walls.Count == 0) { Debug.Log("[TKWALLBREAK] FATAL no wall pieces on team 0"); yield break; }
