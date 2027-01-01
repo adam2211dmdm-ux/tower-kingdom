@@ -376,6 +376,30 @@ public class TestDriver : MonoBehaviour
                   " frameHeight=" + cover.ToString("F1") + "% at=" +
                   best.Pos.x.ToString("F1") + "," + best.Pos.z.ToString("F1"));
     }
+    // A harness builds at a legal spot or not at all (main, 2027-01-02 01:47 EET). The placement
+    // rules run at the creation path now, so a fixed coordinate beside the base is inside the base
+    // and the subject never appears - which is how "big hospital placed" and "build building works"
+    // became red without anything being wrong with hospitals or buildings. The wanted point is only
+    // the first guess: the subject stands at the first position the rules accept, nearest first, and
+    // the spot it got is logged so a check that depends on it can read it back.
+    Entity PlaceLegal(int team, string kind, Vector3 want)
+    {
+        for (float rr = 0f; rr <= 80f; rr += 4f)
+            for (int a = 0; a < 24; a++)
+            {
+                float th = a * 15f * Mathf.Deg2Rad;
+                Vector3 c = want + new Vector3(Mathf.Sin(th) * rr, 0f, Mathf.Cos(th) * rr);
+                if (Mathf.Abs(c.x) > 68f || Mathf.Abs(c.z) > 104f) continue;
+                if (!game.CanBuildAt(team, kind, c)) continue;
+                var e = game.PlaceBuilding(team, kind, c);
+                if (e == null) continue;
+                Debug.Log("[TKPLACELEGAL] " + kind + " wanted=" + want.x.ToString("F0") + "," + want.z.ToString("F0") +
+                          " placed=" + c.x.ToString("F1") + "," + c.z.ToString("F1") + " moved=" + rr.ToString("F0") + "m");
+                return e;
+            }
+        Debug.Log("[TKPLACELEGAL] " + kind + " found nowhere within 80 m of " + want.x.ToString("F0") + "," + want.z.ToString("F0"));
+        return null;
+    }
     void Capture(string name)
     {
         var cam = game.Cam;
@@ -6319,10 +6343,11 @@ public class TestDriver : MonoBehaviour
         try {
             game.battle.elixirP=6000f; game.battle.FundMaterialsForTest(); // a build costs wood and iron now
             // enough for both pairs; nothing else about the wallet changes
-            hospA=game.PlaceBuilding(0,"hospital",new Vector3(-22f,0,-22f));
-            hospB=game.PlaceBuilding(0,"hospital",new Vector3(22f,0,-22f));
-            sawA=game.PlaceBuilding(0,"sawmill",new Vector3(-32f,0,-32f));
-            sawB=game.PlaceBuilding(0,"sawmill",new Vector3(32f,0,-32f));
+            // each of the four stands where the rules allow it, or the pair cannot be compared at all
+            hospA=PlaceLegal(0,"hospital",new Vector3(-22f,0,-22f));
+            hospB=PlaceLegal(0,"hospital",new Vector3(22f,0,-22f));
+            sawA=PlaceLegal(0,"sawmill",new Vector3(-32f,0,-32f));
+            sawB=PlaceLegal(0,"sawmill",new Vector3(32f,0,-32f));
             foreach(var b in new[]{hospA,hospB,sawA,sawB}) if(b!=null){ b.constructT=0f; b.pendingLevel=0; b.buildingLevel=1; }
             game.SnapCamForTest(0.8f,0f,-26f);
             Debug.Log("[TKPROOF31] INFO twokind placed hospitals="+(hospA!=null)+"/"+(hospB!=null)+
@@ -8754,18 +8779,18 @@ public class TestDriver : MonoBehaviour
             Check("building footprint measured from model (radius="+
                 (bld!=null?bld.radius.ToString("F2"):"null")+")", bld!=null&&bld.radius>=1.7f);
         }
-        var built = game.PlaceBuilding(0,"hospital",new Vector3(6f,0,-14f));
+        var built = PlaceLegal(0,"hospital",new Vector3(6f,0,-14f));
         Check("build building works", built!=null);
         // Adam 188684-188687 / Instinct 188686: a worker dies with his
         // building; barracks soldiers are the named exception.
         {
-            var saw=game.PlaceBuilding(0,"sawmill",new Vector3(-14f,0,-14f));
+            var saw=PlaceLegal(0,"sawmill",new Vector3(-14f,0,-14f));
             var lj=saw!=null?game.battle.SpawnWorker(0,"lumberjack",saw):null;
             bool boundOk=lj!=null&&lj.workBind==saw&&lj.Alive;
             if(saw!=null) game.battle.ForceKill(saw);
             Check("worker dies with his building (bound="+boundOk+")",
                 boundOk&&lj.dead&&lj.boundDead&&!lj.Alive);
-            var bar=game.PlaceBuilding(0,"barracks",new Vector3(14f,0,-20f));
+            var bar=PlaceLegal(0,"barracks",new Vector3(14f,0,-20f));
             var sol=game.battle.SpawnUnit(0,UnitDef.DefsFor(game.playerCiv)[0],new Vector3(14f,0,-16f));
             if(bar!=null) game.battle.ForceKill(bar);
             Check("barracks falls, its soldier lives (Adam exception)",
@@ -9118,10 +9143,10 @@ Capture("05-battle-mid");
         Check("wells and chest on land", game.battle.wells.TrueForAll(w=>Mathf.Abs(w.pos.z)>BattleManager.RiverHalf));
 
         // v2.0: cavalry, hospital interior + medic rescue, waterworks channel
-        var hosp=game.PlaceBuilding(0,"hospital",new Vector3(-6f,0,-15f));
+        var hosp=PlaceLegal(0,"hospital",new Vector3(-6f,0,-15f));
         if(hosp!=null) hosp.constructT=0f;
         Check("big hospital placed", hosp!=null && game.battle.HospitalBeds(hosp)==4);
-        var ww=game.PlaceBuilding(0,"waterworks",new Vector3(8f,0,-9f));
+        var ww=PlaceLegal(0,"waterworks",new Vector3(8f,0,-9f));
         if(ww!=null) ww.constructT=0f;
         Check("waterworks near river only", ww!=null && !game.CanBuildAt(0,"waterworks",new Vector3(8f,0,-20f)));
         game.battle.elixirP=5000f; game.battle.FundMaterialsForTest();
