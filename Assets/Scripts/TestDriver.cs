@@ -10767,6 +10767,11 @@ Capture("05-battle-mid");
         // Kesho 2026-12-29: the match ends when a king falls, and only then - no clock, no overtime.
         // The check drives that rule instead of waiting for a timer that does not exist: it takes
         // the enemy king down and expects the match to end and the result screen to follow.
+        // The rewards gate starts here (Instinct, 2026-01-01 10:55 EET, main's first gate): what the
+        // wallets and the chest queue are before the match ends, so every claim after it is a delta.
+        int rwCups0=game.TrophiesForTest, rwCoins0=game.CoinsForTest, rwGems0=game.GemsForTest;
+        int rwChest0=TKChest.Count;
+        float rwLen0=game.battle.matchElapsed;
         Entity endKing=null;
         foreach(var e in game.battle.entities) if(e.kind=="king"&&e.team==1&&e.Alive) endKing=e;
         if(endKing!=null) game.battle.ForceKill(endKing);
@@ -10787,13 +10792,25 @@ Capture("05-battle-mid");
         yield return new WaitForSeconds(2.2f);
         Check("result screen", game.CurrentScreen=="result");
         Capture("08-result");
+        // The result screen says which chest is waiting and credits NOTHING (Kesho, 2026-12-30 12:30):
+        // the reveal on the home screen is the only place a chest pays. Both halves are checked here,
+        // with the wallet read from the class that owns it.
+        Check("rewards: the result screen credits nothing (cups "+rwCups0+"->"+game.TrophiesForTest+
+              " coins "+rwCoins0+"->"+game.CoinsForTest+" gems "+rwGems0+"->"+game.GemsForTest+")",
+            game.TrophiesForTest==rwCups0&&game.CoinsForTest==rwCoins0&&game.GemsForTest==rwGems0);
+        Check("rewards: the match queued exactly one chest ("+rwChest0+"->"+TKChest.Count+
+              " tier="+TKChest.Tier+" len="+rwLen0.ToString("F0")+"s)",
+            TKChest.Count==rwChest0+1);
         // the chest the match earned (Kesho, 2026-12-29): back to the main screen, where the
         // approved opening plays once. The capture is taken at the burst peak and again as the
         // coins fall, and the [TKCHEST] lines in this log are what prove the clip and the payment.
         {
             bool chestPend=TKChest.Pending;
-            Debug.Log("[TKCHEST] proof pending="+chestPend+" tier="+TKChest.Tier+" cups="+TKChest.Cups+
-                      " coins="+TKChest.Coins+" gems="+TKChest.Gems+" pieces="+TKChest.Pieces);
+            // read before the reveal runs, so the payment below is checked against the chest that was
+            // actually stored rather than against whatever is left after it is taken
+            int chCups=TKChest.Cups, chCoins=TKChest.Coins, chGems=TKChest.Gems, chPieces=TKChest.Pieces;
+            Debug.Log("[TKCHEST] proof pending="+chestPend+" tier="+TKChest.Tier+" cups="+chCups+
+                      " coins="+chCoins+" gems="+chGems+" pieces="+chPieces);
             var homeBtn=GameObject.Find("ResultHomeButton");
             if(homeBtn!=null){
                 homeBtn.GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
@@ -10806,6 +10823,20 @@ Capture("05-battle-mid");
                 Capture("30-chest-open-coins");
                 yield return new WaitForSeconds(1.6f);
                 Check("chest paid into the account (pending now="+TKChest.Pending+")", !TKChest.Pending);
+                // Paid exactly what was stored, once. The numbers are the chest's own, read above
+                // before the reveal ran, against the wallet deltas from the class that owns them.
+                Check("rewards: the reveal paid exactly the stored chest (cups +"+(game.TrophiesForTest-rwCups0)+
+                      " of "+chCups+", coins +"+(game.CoinsForTest-rwCoins0)+" of "+chCoins+
+                      ", gems +"+(game.GemsForTest-rwGems0)+" of "+chGems+")",
+                    game.TrophiesForTest-rwCups0==chCups&&game.CoinsForTest-rwCoins0==chCoins&&
+                    game.GemsForTest-rwGems0==chGems);
+                Check("rewards: the queue is back to where it started ("+TKChest.Count+" of "+rwChest0+")",
+                    TKChest.Count==rwChest0);
+                int rwCups1=game.TrophiesForTest, rwCoins1=game.CoinsForTest, rwGems1=game.GemsForTest;
+                yield return new WaitForSecondsRealtime(2.0f);
+                Check("rewards: nothing pays twice (cups "+rwCups1+"->"+game.TrophiesForTest+
+                      " coins "+rwCoins1+"->"+game.CoinsForTest+" gems "+rwGems1+"->"+game.GemsForTest+")",
+                    game.TrophiesForTest==rwCups1&&game.CoinsForTest==rwCoins1&&game.GemsForTest==rwGems1);
             } else Debug.LogError("[TKCHEST] proof: no ResultHomeButton on the result screen, the reveal was not driven");
         }
         // 7) clear progress: it asks first, then it really wipes

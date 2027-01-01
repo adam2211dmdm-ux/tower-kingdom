@@ -8015,6 +8015,12 @@ public class GameBootstrap : MonoBehaviour
     }
     // proof hooks (Kesho, 2026-12-29): the upgrade refusal must be readable by the run
     public int CoinsForTest { get { return coins; } set { coins=value; PlayerPrefs.SetInt("coins",coins); } }
+    // The rewards gate needs the other two wallets readable from the proof driver, from the class
+    // that owns them (Instinct, 2026-01-01 10:55 EET): the result screen must credit nothing and the
+    // reveal must pay exactly the stored chest, once, and neither claim can be checked from outside
+    // without these.
+    public int GemsForTest { get { return gems; } set { gems=value; PlayerPrefs.SetInt("gems",gems); } }
+    public int TrophiesForTest { get { return trophies; } set { trophies=value; PlayerPrefs.SetInt("trophies",trophies); } }
     public string BannerTextForTest { get { return bannerText!=null&&bannerText.gameObject.activeSelf?bannerText.text:""; } }
     public void ShowBanner(string text)
     {
