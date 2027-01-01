@@ -93,7 +93,25 @@ public class TKWallBreak : MonoBehaviour
                 }
             // A sealed ring, not the first piece: wait until the count stops growing, so the test
             // runs against a ring the arena finished building rather than one still going up.
-            if (walls.Count >= 20 && walls.Count == lastCount) break;
+            // Nothing builds a wall ring at match start: the player builds walls by dragging, and
+            // the arena's perimeter is decorative stone_wall models, not Entities. Run 53148657201
+            // waited the full 25 s and still read wallPieces=0, which is the truth about a fresh
+            // match, not a timing problem. So the ring is built here, once, out of real wall pieces
+            // at the size the game uses (10.025 m long), and then the same wait applies.
+            if (wallWait == 0f && walls.Count == 0)
+            {
+                int n = 10;
+                float R = n * 10.025f / (2f * Mathf.PI);   // pieces butt with no gap at this radius
+                for (int i = 0; i < n; i++)
+                {
+                    float th = i * 2f * Mathf.PI / n;
+                    Vector3 p = new Vector3(centre.x + Mathf.Sin(th) * R, 0f, centre.z + Mathf.Cos(th) * R);
+                    var w = g.PlaceBuilding(0, "wall", p, th * Mathf.Rad2Deg + 90f, false);
+                    if (w != null) { w.constructT = 0f; w.hp = w.maxHp; }
+                }
+                Debug.Log("[TKWALLBREAK] ring built pieces=" + n + " radius=" + R.ToString("F1") + "m");
+            }
+            if (walls.Count >= 8 && walls.Count == lastCount) break;
             lastCount = walls.Count;
             yield return new WaitForSeconds(0.5f); wallWait += 0.5f;
         }
