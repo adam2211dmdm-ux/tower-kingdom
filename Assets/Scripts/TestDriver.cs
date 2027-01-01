@@ -1412,6 +1412,12 @@ public class TestDriver : MonoBehaviour
                       // The scale the model is actually drawn at, and its parent's, so a castle that arrives
                       // 100x small names its own transform instead of sending the next run back to the files
                       // (main, 2026-01-01 02:53 EET: the blue and dark FBX are the same size on disk).
+                      // The camera that actually took the picture, and how far it really is from what it was
+                      // aimed at (main, 2026-01-01 03:18 EET). The line used to print only what the code
+                      // intended: it said 62.9 m while the renderer measured 39.9 m, and the frame was the
+                      // base instead of the castle. The instrument and the picture now measure the same thing.
+                      " camAt="+(game.Cam!=null?game.Cam.transform.position.x.ToString("F1")+","+game.Cam.transform.position.y.ToString("F1")+","+game.Cam.transform.position.z.ToString("F1"):"-")+
+                      " camToLook="+(game.Cam!=null?Vector3.Distance(game.Cam.transform.position,look).ToString("F1"):"-")+
                       " modelScale="+(king.model!=null?king.model.transform.lossyScale.x.ToString("F4"):"-")+
                       " parentScale="+(king.model!=null&&king.model.transform.parent!=null?king.model.transform.parent.lossyScale.x.ToString("F4"):"-")+
                       " framed="+FramedLine(king,king.Pos));
