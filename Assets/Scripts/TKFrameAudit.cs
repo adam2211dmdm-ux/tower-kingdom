@@ -146,7 +146,7 @@ public class TKFrameProbe : MonoBehaviour
                 // "size=" cost us a wrong conclusion once: the wall read size=0.1 next to transitions
                 // at 19/57/171 m and looked broken when it was the number that was mislabelled
                 // (main, 2026-01-01 11:56 EET). Local and world are both printed now.
-                float sc=lg.transform.lossyScale;
+                Vector3 sc=lg.transform.lossyScale;   // lossyScale is a Vector3; reading it into a float lost two runs' builds
                 float worldSize=lg.size*Mathf.Max(Mathf.Abs(sc.y),Mathf.Max(Mathf.Abs(sc.x),Mathf.Abs(sc.z)));
                 levels=sb.ToString()+" localSize="+lg.size.ToString("F2")+" worldSize="+worldSize.ToString("F1");
             }
