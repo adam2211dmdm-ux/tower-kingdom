@@ -8994,7 +8994,11 @@ Capture("05-battle-mid");
             && GameObject.Find("ResIcon_heart")!=null && GameObject.Find("ResIcon_water")!=null
             && GameObject.Find("ResIcon_meat")!=null && GameObject.Find("ResIcon_fish")!=null
             && GameObject.Find("ResIcon_meals")!=null);
-        Check("ship blender model", ship.model!=null && ship.model.name=="ShipModel");
+        // The second place a missing ship ended the walk (Instinct, 2026-01-01 06:18 EET): the guard
+        // covered the sailing block and this line, forty checks later, still dereferenced it. Run
+        // 53081881505 died here for exactly that reason, after the port refused every shore probe
+        // because a 0.53 m rock sits on it, so SpawnShip answered null and nothing was captured.
+        Check("ship blender model", ship!=null && ship.model!=null && ship.model.name=="ShipModel");
         Check("big map 5 base zones ready", BattleManager.MapHalfX>=48f && BattleManager.BaseZones.Length==5 && GameObject.Find("BaseZone_4")!=null);
         Check("bridges far from cities", BattleManager.BridgeX>=25f);
         Check("training time scales with quantity", BattleManager.PerSoldierTime(UnitDef.DefsFor(0)[0])*12f > BattleManager.PerSoldierTime(UnitDef.DefsFor(0)[0])*2f);
