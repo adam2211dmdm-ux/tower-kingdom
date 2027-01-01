@@ -198,12 +198,21 @@ public class TKReinforce : MonoBehaviour
         Debug.Log("[TKREINF] order done battalions=" + batsAfterOrder
             + " formed=" + (formed != null ? formed.id + " alive=" + formed.AliveCount + "/" + formed.targetCount : "none")
             + " b1=" + b1.AliveCount + "/" + b1.targetCount + " " + Sup(0));
-        Check("the leftovers formed a new battalion, leader plus what was left",
-            formed != null && batsAfterOrder == batsBeforeOrder + 1 && formed.AliveCount == 3
-            && formed.targetCount == 6 && formed.leader != null,
+        // The rule is "the leftovers form a new battalion with a leader", not "exactly three bodies".
+        // The old check hard-coded 3 alive from an order size that no longer matches what the short
+        // battalion absorbs, so it failed on 3+2=5 with nothing missing (run 53131182562: order 5,
+        // b1 back to 5/5 having taken 3, formed battalion alive=2 with a leader). What has to hold is
+        // that every delivered head is somewhere: the ones the short battalion absorbed plus the ones
+        // the new battalion got. A head that goes missing makes this fail, which is the point.
+        int absorbed = b1.AliveCount - b1AfterKill;
+        int intoFormed = formed != null ? formed.AliveCount : 0;
+        Check("the leftovers formed a new battalion with a leader, and every delivered head is accounted for",
+            formed != null && formed.leader != null && batsAfterOrder == batsBeforeOrder + 1
+            && absorbed + intoFormed == 5,
             "battalionsBefore=" + batsBeforeOrder + " after=" + batsAfterOrder
             + " formed=" + (formed != null ? "alive=" + formed.AliveCount + "/" + formed.targetCount
-                + " leader=" + (formed.leader != null) : "none"));
+                + " leader=" + (formed.leader != null) : "none")
+            + " absorbedByShort=" + absorbed + " intoFormed=" + intoFormed + " delivered=5");
         // a reinforcement is a real member: killable the moment it exists
         Entity newest = null;
         foreach (var m in b1.members) if (m != null && m.Alive && !m.isLeader) newest = m;
@@ -231,7 +240,11 @@ public class TKReinforce : MonoBehaviour
         if (barracks2 == null) { Check("second barracks for the refund test", false, "PlaceBuilding returned null"); }
         else
         {
-            g.battle.elixirP = 1000000f;
+            // The wallet has to have room for the refund, or the check measures the cap instead of the
+            // payment. Run 53131182562: elixir was set to 1,000,000, which clamps to the 3,600 cap, the
+            // refund of 72 had nowhere to land, and the check read 3600->3600 while the game's own line
+            // said refund=72. A real balance is used here, low enough that the refund must show.
+            g.battle.elixirP = 1000f;
             bool q2 = g.battle.TryTrainCount(0, sword, 6, 1, barracks2);
             yield return StartCoroutine(Advance(10f));
             int delivered = 0;
