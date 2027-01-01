@@ -50,9 +50,16 @@ OUT=$(cd "$WORK" && DOTNET_CLI_TELEMETRY_OPTOUT=1 "$DOTNET" build -v q --nologo 
 #   CS1503                  - MaterialPropertyBlock.SetColor keeps only the int overload there, so a
 #                            correct SetColor("_Color", c) reads as "cannot convert string to int".
 # Everything else fails the gate, including every family not thought of yet.
-NOISE='CS0234|CS0117|CS7069|CS1503'
-HITS=$(echo "$OUT" | grep -E "error CS[0-9]+:" \
+# CS0117 is not dropped blindly any more (Instinct, 2026-01-01 14:44 EET): run 53138831245 failed
+# in CI on a real CS0117 this gate had dropped - UnitImpactFx.MissingTexture, a member that exists
+# on the instance class and not on the static factory. cs0117_real.py keeps the ones where the
+# member really is not inside the named type and drops the reference-set artefacts.
+NOISE='CS0234|CS7069|CS1503'
+CS0117_REAL=$(echo "$OUT" | python3 tools/cs0117_real.py Assets/Scripts)
+HITS=$( { echo "$OUT" | grep -E "error CS[0-9]+:" \
        | grep -vE "error ($NOISE):" \
+       | grep -vE "error CS0117:" ; echo "$CS0117_REAL"; } \
+       | grep -vE '^$' \
        | grep -vE "error CS(1061|0122|0246): [^']*'(UnityEngine|UnityEditor|TMPro|System\.)" \
        | sed -E 's/ \[[^]]*\]$//' | sort -u)
 if [ -n "$HITS" ]; then

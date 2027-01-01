@@ -125,13 +125,15 @@ public class TKImpactFrame : MonoBehaviour
             yield return null;
             if (u == null) { Debug.Log("[TKIMPACT] kind=" + kind + " NO UNIT"); continue; }
 
-            int missBefore = UnitImpactFx.MissingTexture;
             var hit = UnitImpactFx.Spawn(kind, spot + new Vector3(0f, 1.0f, 0.6f), Quaternion.identity, null);
             yield return null;
             yield return null;
             float h = 0f, pct = 0f;
             bool measured = hit != null && Measure(hit.gameObject, out h, out pct);
-            int missDelta = UnitImpactFx.MissingTexture - missBefore;
+            // MissingTexture is a counter on the spawned INSTANCE, not on the static factory - the
+            // build caught that as CS0117 and the compile gate had that family excluded, so a real
+            // one got through (run 53138831245). Read from the instance that was actually spawned.
+            int missDelta = hit != null ? hit.MissingTexture : -1;
             string hitName = hit == null ? "NONE" : kind + "_impact_LOD0";
 
             int deathBefore = UnitDeathFx.Spawned;
