@@ -8228,6 +8228,11 @@ public class GameBootstrap : MonoBehaviour
         v.Sort();
         return v.Count%2==1 ? v[v.Count/2] : 0.5f*(v[v.Count/2-1]+v[v.Count/2]);
     }
+    // Wider than any unit in the game, narrower than any model that is not a unit.
+    public const float MinPlausibleUnitSize = 0.5f;
+    public const float MaxPlausibleUnitSize = 50f;
+    static readonly System.Collections.Generic.HashSet<string> s_unitBridgeSkipped =
+        new System.Collections.Generic.HashSet<string>();
     public static void UnitSizeBridge(BattleManager bm)
     {
         // One correction per model, ever, and no correction until the run has enough kinds to have a
@@ -8308,6 +8313,22 @@ public class GameBootstrap : MonoBehaviour
             foreach(var e in kv.Value){
                 float sz=UnitModelSize(e.model);
                 if(sz<=0.0001f) continue;
+                // A measurement that is not a body is not a correction. The bridge multiplies an
+                // instance by reference/sz and remembers the factor in Models.SourceScale, so one
+                // bad reading poisons every later spawn of that model: the dark horse's skinned
+                // bounds read 0.018 m before its first frame, the bridge applied factor 115, and a
+                // 2.08 m horse was drawn 295 m tall and persisted at that size for the rest of the
+                // run (run 53196183044, main 2027-01-02 00:31 EET). Half a metre to fifty metres is
+                // wider than any unit in the game and narrower than any model that is not a unit.
+                if(sz<MinPlausibleUnitSize||sz>MaxPlausibleUnitSize){
+                    if(!s_unitBridgeSkipped.Contains(e.kind))
+                    {
+                        s_unitBridgeSkipped.Add(e.kind);
+                        Debug.Log("[TKUNITBRIDGE] SKIP kind="+e.kind+" model="+Models.SourceOf(e.model)+
+                                  " measured="+sz.ToString("F3")+"m is not a body size - nothing corrected for this kind");
+                    }
+                    continue;
+                }
                 float factor=reference/sz;
                 if(factor<=20f&&factor>=0.05f) continue;
                 string src=Models.SourceOf(e.model); if(string.IsNullOrEmpty(src)) src=e.model.name;
