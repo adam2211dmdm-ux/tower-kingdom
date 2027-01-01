@@ -67,8 +67,30 @@ public class TKIdleTable : MonoBehaviour
                 }
                 else
                 {
-                    // a clear row well behind the player's base, one slot per kind
-                    Vector3 pos = new Vector3(-46f + (ki % 12) * 7.6f, 0f, -74f - civ * 14f - (ki / 12) * 9f);
+                    // A legal spot, not a slot in a fixed row. The row at z=-74 ran straight through
+                    // the player's own castle, it sat on the wrong side of the map for civ 1, and
+                    // 7.6 m apart is closer than the passage the rules require - so 11 of 14 subjects
+                    // were refused and the table fell from 35 kinds to 3 (run 53196183044, main
+                    // 2027-01-02 00:07 EET). The wanted slot is only the first guess: the subject
+                    // stands at the first position the placement rules accept, nearest first, and a
+                    // kind that finds nowhere says PLACE-FAILED with the reason the rules printed.
+                    float zSide = civ == 0 ? -1f : 1f;
+                    Vector3 want = new Vector3(-46f + (ki % 12) * 7.6f, 0f,
+                                               zSide * (74f + (ki / 12) * 9f));
+                    // the two kinds whose rules name a band of their own: the fishery lives on the
+                    // river, the waterworks behind the castle on the sea side
+                    if (kind == "fishery") want = new Vector3(want.x, 0f, zSide * (BattleManager.RiverHalf + 5f));
+                    if (kind == "waterworks") want = new Vector3(want.x, 0f, zSide * (46f + BattleManager.BaseShift + 12f));
+                    Vector3 pos = want; bool found = false;
+                    for (float rr = 0f; rr <= 100f && !found; rr += 5f)
+                        for (int a = 0; a < 24 && !found; a++)
+                        {
+                            float th = a * 15f * Mathf.Deg2Rad;
+                            Vector3 c = want + new Vector3(Mathf.Sin(th) * rr, 0f, Mathf.Cos(th) * rr);
+                            if (Mathf.Abs(c.x) > 68f || Mathf.Abs(c.z) > 104f) continue;
+                            if (!g.CanBuildAt(civ, kind, c)) continue;
+                            pos = c; found = true;
+                        }
                     e = g.PlaceBuilding(civ, kind, pos);
                 }
                 if (e == null) { Debug.Log("[TKIDLE] table civ=" + civ + " kind=" + kind + " PLACE-FAILED"); continue; }
