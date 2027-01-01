@@ -8817,11 +8817,20 @@ Capture("05-battle-mid");
         // started 4.5 m inside the river and 2.5 s was not enough to cross, so the check failed a
         // ship that sails (run 52523000776). It now starts 12 m inside the mouth and waits for the
         // crossing, reporting where it got to.
-        ship.transform.position=new Vector3(BattleManager.MapHalfX-12f,0,0);
-        float seaWait=0f;
-        while(!ship.atSea&&seaWait<15f){ yield return new WaitForSeconds(0.5f); seaWait+=0.5f; }
-        Check("ship sails out to sea (x="+ship.Pos.x.ToString("F1")+" after "+seaWait.ToString("F1")+
-              "s, atSea="+ship.atSea+")", ship.atSea);
+        // A null ship used to end the whole walk (Instinct, 2026-01-01 04:42 EET). SpawnShip answers
+        // null while the port is still a building site, the next line dereferenced it, and the
+        // exception killed the coroutine: run 53070744356 produced no octopus and no castle captures
+        // at all and 333 checks fewer than the run before it, with nothing in the gate saying why.
+        // A missing ship is a FAIL line, not the end of the proof.
+        if(ship==null){
+            Check("ship sails out to sea (no ship: the port was still a site when the ship was asked for)", false);
+        } else {
+            ship.transform.position=new Vector3(BattleManager.MapHalfX-12f,0,0);
+            float seaWait=0f;
+            while(!ship.atSea&&seaWait<15f){ yield return new WaitForSeconds(0.5f); seaWait+=0.5f; }
+            Check("ship sails out to sea (x="+ship.Pos.x.ToString("F1")+" after "+seaWait.ToString("F1")+
+                  "s, atSea="+ship.atSea+")", ship.atSea);
+        }
         Check("cannot build in enemy land", !game.CanBuildAt(0,"hospital",new Vector3(0,0,16f)));
         // scale-fix: probe point moved - (3,-21) is now inside the measured
         // footprint of the hospital placed at (6,-14) earlier in this test

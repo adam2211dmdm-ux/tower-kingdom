@@ -448,7 +448,12 @@ public static class Models
     static void LodThresholds(string stem, out float t0, out float t1)
     {
         string s = (stem ?? "").ToLowerInvariant();
-        bool scenery = s.Contains("rock") || s.Contains("cliff") || s.Contains("boulder") || s.Contains("bush");
+        // crops belong to the scenery set too (Instinct, 2026-01-01 04:44 EET): a 0.45 m tuft at the
+        // play camera is a few percent of screen height, so the building thresholds (55% / 18%) kept
+        // every crop at LOD0 for ever and the group this fix built would have done nothing. Run
+        // 53070744356 read farm_crop 1080 renderers withLODGroup=1080 transitions=0.550@0m,0.180@0m.
+        bool scenery = s.Contains("rock") || s.Contains("cliff") || s.Contains("boulder") || s.Contains("bush")
+                       || s.Contains("crop");
         t0 = scenery ? 0.22f : 0.55f;
         t1 = scenery ? 0.07f : 0.18f;
     }
