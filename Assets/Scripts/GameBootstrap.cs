@@ -2996,6 +2996,73 @@ public class GameBootstrap : MonoBehaviour
             // Ten-base passes TenBaseCastleScale (0.47) so it fits the 30x30 plot (#1);
             // every 1v1/menu call passes 1f, unchanged.
             model=Models.Spawn(Models.Building("king",team,kciv),go.transform,Vector3.zero,rot,scale);
+            // The castle is measured like every other building (Instinct, 2026-01-01 08:58 EET).
+            // Run 53087475591 (d90d05a) read the blue castle at 0.34 x 0.28 x 0.30 m in game with
+            // modelScale=1.0000 parentScale=1.0000, while the dark castle from the same folder read
+            // 33.90 x 28.30 x 29.94 at the same scale. Both files measure 0.34 x 0.28 x 0.30 units in
+            // their own vertices with the same UnitScaleFactor and the same world bounds, so the 100x
+            // is neither in the file nor in the transform the log can see. The measurement decides the
+            // size whatever the cause: target height x the scale the caller asked for, divided by what
+            // actually loaded. The dark castle is already 28.588 m tall, so its ratio is 0.99 and it
+            // does not move; the blue one is corrected up to the same 28.3 m body.
+            if(model!=null){
+                float kRaw=MeasuredRawHeight(model,scale);
+                float kTarget=BuildingTargetHeight("king",kciv);
+                string kCore=" core="+s_lastCorePieces+"p unionH="+s_lastUnionHeight.ToString("F2")+
+                              " coreReliable="+s_lastCoreReliable;
+                string kName=Models.Building("king",team,kciv);
+                if(kRaw>0.001f&&kTarget>0.001f){
+                    // measuredScale brings a scale-1 model to the target; the caller's scale is kept on
+                    // top of it, so the ten-base castle (0.47) lands at 0.47 of the same body instead of
+                    // being pulled to full size on a 30x30 plot.
+                    float measuredScale=kTarget/kRaw;
+                    float wanted=scale*measuredScale;
+                    if(measuredScale>1.15f||measuredScale<0.87f){
+                        model.transform.localScale=Vector3.one*wanted;
+                        var lgK=model.GetComponent<LODGroup>();
+                        if(lgK!=null){
+                            float sizeBefore=lgK.size;
+                            lgK.size=sizeBefore*measuredScale;
+                            Debug.Log("[TKLODSIZE] kind=king civ="+kciv+" groupSize "+
+                                      sizeBefore.ToString("F2")+" -> "+lgK.size.ToString("F2")+
+                                      " x"+measuredScale.ToString("F3"));
+                        }
+                        // sizeFix stays 1 for the castle on purpose: its footprint half (15 m) and its
+                        // place radius are the ones the dark castle already stands on at this size, and
+                        // multiplying them by 101 would reserve a kilometre of land for one building.
+                        Debug.Log("[TKINSTALL] WRONG-SIZE kind=king civ="+kciv+" model="+kName+
+                                  " raw="+kRaw.ToString("F3")+" target="+kTarget.ToString("F3")+
+                                  " ratio="+measuredScale.ToString("F3")+" spawnedAt="+scale.ToString("F4")+
+                                  " correctedTo="+wanted.ToString("F4"));
+                        if(measuredScale<0.02f||measuredScale>20f)
+                            Debug.Log("[TKINSTALL] SIZE-ALARM kind=king civ="+kciv+" model="+kName+
+                                      " ratio="+measuredScale.ToString("F1")+" raw="+kRaw.ToString("F3")+
+                                      " target="+kTarget.ToString("F3")+" - two orders of magnitude, the pack is in the wrong unit");
+                        Debug.Log("[TKSCALE] kind=king civ="+kciv+" constant="+BuildingRawHeight("king",kciv).ToString("F3")+
+                                  " measured="+kRaw.ToString("F3")+" scale "+scale.ToString("F3")+" -> "+
+                                  wanted.ToString("F3")+" decided=measured-bridge rect=unchanged x"+measuredScale.ToString("F3")+kCore);
+                    } else {
+                        Debug.Log("[TKSCALE] kind=king civ="+kciv+" constant="+BuildingRawHeight("king",kciv).ToString("F3")+
+                                  " measured="+kRaw.ToString("F3")+" scale kept="+scale.ToString("F3")+" decided=constant-band rect=unchanged"+kCore);
+                    }
+                } else {
+                    Debug.Log("[TKSCALE] kind=king civ="+kciv+" constant="+BuildingRawHeight("king",kciv).ToString("F3")+
+                              " measured=0 scale kept="+scale.ToString("F3")+" decided=constant-nobounds rect=unchanged"+kCore);
+                }
+                // Where the 100x actually lives, printed once per castle so the next run answers it from
+                // the object itself: every ancestor's local scale from the model up, and the mesh the
+                // first renderer draws.
+                if(castleChainLogged.Add(kind+"|"+team+"|"+kciv)){
+                    string chain="";
+                    for(var pt=model.transform; pt!=null && chain.Length<300; pt=pt.parent)
+                        chain+="/"+pt.name+"@"+pt.localScale.x.ToString("F4");
+                    var kr=model.GetComponentsInChildren<Renderer>(true);
+                    string kmesh=kr!=null&&kr.Length>0&&kr[0]!=null&&kr[0].GetComponent<MeshFilter>()!=null&&kr[0].GetComponent<MeshFilter>().sharedMesh!=null
+                        ?kr[0].GetComponent<MeshFilter>().sharedMesh.name:"none";
+                    Debug.Log("[TKCASTLE] kind=king civ="+kciv+" model="+kName+" renderers="+(kr==null?0:kr.Length)+
+                              " mesh0="+kmesh+" chain="+chain);
+                }
+            }
         } else {
             int bciv=team==0?playerCiv:1-playerCiv;
             // camtwr root cause (Instinct 186149): this spawn used to shrink
@@ -3073,6 +3140,20 @@ public class GameBootstrap : MonoBehaviour
                     if(ratio>1.15f || ratio<0.87f){
                         model.transform.localScale=Vector3.one*measuredScale;
                         sizeFix=ratio;
+                        // The LODGroup was built from the model at its spawned size, so a correction
+                        // made here leaves the group's own size on the old number and every copy drops
+                        // to LOD2 a couple of metres from the camera - the wall read size=0.1 with
+                        // transitions at 0/1/2 m after its bridge correction in run 53097975439
+                        // (main, 2026-01-01 09:44 EET). The group is scaled with the model, and the
+                        // line prints both numbers so the next frame line proves it.
+                        var lgFix=model.GetComponent<LODGroup>();
+                        if(lgFix!=null){
+                            float sizeBefore=lgFix.size;
+                            lgFix.size=sizeBefore*ratio;
+                            Debug.Log("[TKLODSIZE] kind="+kind+" civ="+bciv+" groupSize "+
+                                      sizeBefore.ToString("F2")+" -> "+lgFix.size.ToString("F2")+
+                                      " x"+ratio.ToString("F3"));
+                        }
                         // A delivery that is not the size its kind expects is named at the door, and the
                         // proof gate fails on the line (main, 2026-01-01 05:22 EET: an install-time check
                         // is worth more than any explanation of the 100x). The bridge still corrects the
@@ -4307,6 +4388,8 @@ public class GameBootstrap : MonoBehaviour
     }
 
     static readonly System.Collections.Generic.HashSet<string> buildMapLogged=new System.Collections.Generic.HashSet<string>();
+    // one [TKCASTLE] line per castle per run (Instinct, 2026-01-01 08:58 EET)
+    static readonly System.Collections.Generic.HashSet<string> castleChainLogged=new System.Collections.Generic.HashSet<string>();
     // The whole kind -> model table, resolved and checked on disk at boot, so a wrong or missing
     // mapping is a line in the log instead of a surprise on someone's phone (Kesho, 2026-12-29).
     public void LogBuildingMap()
@@ -8092,8 +8175,94 @@ public class GameBootstrap : MonoBehaviour
                                             // finial, 4.54 with the pilings 10 cm below ground
             case "farm": return 7.52f;     // farm v5, authored in metres: 7.52 full height
             case "dragonroost": return 7.3036f;
-            case "wall": return 3.4f; // rebuilt segment authored at world size, scale 1
+            // The rebuilt segment Muse sent on 2026-01-01 is authored in METRES (10.025 x 3.4 x 1.6
+            // units) where the file it replaced was authored in centimetres (1002.5 x 340 x 160), and
+            // Unity's importer divides by 100 for a UnitScaleFactor of 1. So the model that actually
+            // loads measures 0.034 m tall, and this constant is that measurement, not an opinion:
+            // run 53097975439 read [TKPFRAME] lodkind stone_wall size=0.1 with transitions at 0/1/2 m
+            // against size=10.0 and 19/57/171 m on the centimetre file. With 0.034 the segment stands
+            // at the 3.4 m target again and the LOD distances follow it, because they are derived
+            // from the group's size every run rather than stored (Instinct, 2026-01-01 09:07 EET).
+            case "wall": return 0.034f;
             default: return 0f;
+        }
+    }
+    // ---- unit size bridge -------------------------------------------------
+    // main, 2026-01-01 08:57 EET: "add the measured bridge, do not send it to Muse... measure what
+    // that kind already stands at in the run - the median across its models - and correct only the
+    // ones outside a sane band around it". So: no table, no per-kind constant, no guess. The
+    // reference is the median size of the units in this run, and a unit is corrected only when it
+    // sits more than 20x away from it - the same order of magnitude the building SIZE-ALARM uses.
+    // Run 53087475591 measured the dark cavalry horse (hr_v2/dark/arabian-horse-dark_LOD0) at
+    // 307.21 m while the light horse measured 2.73 m.
+    // A kind's own median is used when the kind has at least two units AND they agree within the
+    // same 20x band, because that median is then a real reference. When they do not - the dark
+    // cavalry is one horse in the run, so its own median would be 307.21 and would bless the
+    // defect - the reference falls back to the median across every unit in the run.
+    static readonly System.Collections.Generic.HashSet<GameObject> s_unitBridgeDone=
+        new System.Collections.Generic.HashSet<GameObject>();
+    public static float UnitModelSize(GameObject go)
+    {
+        if(go==null) return 0f;
+        var rs=go.GetComponentsInChildren<Renderer>(true);
+        bool has=false; Bounds b=new Bounds(go.transform.position,Vector3.zero);
+        foreach(var r in rs){
+            if(r==null||!r.enabled) continue;
+            if(!has){ b=r.bounds; has=true; } else b.Encapsulate(r.bounds);
+        }
+        if(!has) return 0f;
+        return Mathf.Max(b.size.x,Mathf.Max(b.size.y,b.size.z));
+    }
+    static float MedianOf(System.Collections.Generic.List<float> v)
+    {
+        if(v==null||v.Count==0) return 0f;
+        v.Sort();
+        return v.Count%2==1 ? v[v.Count/2] : 0.5f*(v[v.Count/2-1]+v[v.Count/2]);
+    }
+    public static void UnitSizeBridge(BattleManager bm)
+    {
+        if(bm==null||bm.entities==null) return;
+        var byKind=new System.Collections.Generic.Dictionary<string,System.Collections.Generic.List<Entity>>();
+        var allSizes=new System.Collections.Generic.List<float>();
+        foreach(var e in bm.entities){
+            if(e==null||e.model==null||!e.isUnit) continue;
+            float sz=UnitModelSize(e.model);
+            if(sz<=0.0001f) continue;
+            allSizes.Add(sz);
+            string k=e.kind==null?"?":e.kind;
+            System.Collections.Generic.List<Entity> l;
+            if(!byKind.TryGetValue(k,out l)){ l=new System.Collections.Generic.List<Entity>(); byKind[k]=l; }
+            l.Add(e);
+        }
+        if(allSizes.Count<2) return;
+        float global=MedianOf(allSizes);
+        foreach(var kv in byKind){
+            var list=kv.Value;
+            var sizes=new System.Collections.Generic.List<float>();
+            foreach(var e in list){
+                float sz=UnitModelSize(e.model);
+                if(sz>0.0001f) sizes.Add(sz);
+            }
+            float reference=global;
+            string why="global";
+            if(sizes.Count>=2){
+                float mn=sizes[0], mx=sizes[0];
+                foreach(float v in sizes){ if(v<mn) mn=v; if(v>mx) mx=v; }
+                if(mx/mn<=20f){ reference=MedianOf(sizes); why="kind"; }
+            }
+            if(reference<=0.0001f) continue;
+            foreach(var e in list){
+                float sz=UnitModelSize(e.model);
+                if(sz<=0.0001f) continue;
+                float factor=reference/sz;
+                if(factor<=20f&&factor>=0.05f) continue;
+                if(s_unitBridgeDone.Contains(e.model)) continue;
+                e.model.transform.localScale*=factor;
+                s_unitBridgeDone.Add(e.model);
+                Debug.Log("[TKUNITBRIDGE] kind="+kv.Key+" model="+Models.SourceOf(e.model)+
+                          " team="+e.team+" measured="+sz.ToString("F2")+"m ref="+reference.ToString("F2")+"m"+
+                          " refFrom="+why+" factor="+factor.ToString("F4")+" band=20x");
+            }
         }
     }
     public static float BuildingScale(string kind,int civ){

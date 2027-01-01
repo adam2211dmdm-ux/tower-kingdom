@@ -1917,7 +1917,13 @@ public class BattleManager : MonoBehaviour
         foreach(var kv in perKind){
             totalMat+=kv.Value[0]; totalBare+=kv.Value[1]; totalMesh+=kv.Value[2]; totalUv+=kv.Value[3];
             bool noUv=kv.Value[2]>0&&kv.Value[3]==0;
-            if(kv.Value[1]>0||noUv){
+            // The castle prints whether or not it is short (Instinct, 2026-01-01 09:01 EET). Muse's
+            // 19 dark sheets turned out to be byte-identical to files already in ca2/textures, and
+            // the only reason neither of us could say whether they were bound is that this audit
+            // lists offending kinds only - a clean castle printed no row at all, which reads the
+            // same as a castle that was never audited.
+            bool always=kv.Key.StartsWith("king");
+            if(kv.Value[1]>0||noUv||always){
                 string nm; bareNames.TryGetValue(kv.Key.Split(' ')[0],out nm);
                 Debug.Log("[TKTEXAUDIT] "+kv.Key+" materials="+kv.Value[0]+" untextured="+kv.Value[1]
                     +" uv="+kv.Value[3]+"/"+kv.Value[2]+(noUv?" NO-UV-CHANNEL":"")+" ->"+(nm==null?"":nm));
@@ -3786,6 +3792,10 @@ public class BattleManager : MonoBehaviour
     {
         if(!running || over) return;
         float dt = Time.deltaTime*speedMul;
+        // A unit that arrived at the wrong unit scale is caught from what it measures, not from
+        // which file it came from (main, 2026-01-01 08:57 EET). Twice a second is enough: the
+        // bridge is idempotent per model instance and does nothing once every unit is in band.
+        if(Time.frameCount%30==0) GameBootstrap.UnitSizeBridge(this);
         // Battle bed input: how many units are actually engaged. Sampled four times
         // a second, not every frame: a living unit within 4 m of a living enemy
         // counts. At 4 Hz this is cheap even with sixty units, and a single frame
