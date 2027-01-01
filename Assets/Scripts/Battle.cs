@@ -805,7 +805,17 @@ public class BattleManager : MonoBehaviour
     public int[] losses=new int[2];
     public int[] razed=new int[2];
     // training queues per building entity
-    public class TrainOrder{ public UnitDef def; public int lane; public int count; public Entity attackTarget; public Vector3 moveDest; public bool hasMoveDest; }
+    // Kesho via main, 2026-01-01 12:54 EET: a soldier leaves training one at a time and goes
+    // straight into the shortest same-kind battalion; only when none is short do the soldiers
+    // accumulate into a new one. `remaining` is what has not arrived yet, and supply reserves
+    // only that - a delivered head is living, so reserving it as well counted it twice.
+    // `forming` is the new battalion this order is building, and `leaderSpawned` says whether
+    // the free leader that belongs to it has been placed: an order whose soldiers all filled
+    // short battalions never needs one.
+    public class TrainOrder{ public UnitDef def; public int lane; public int count; public int remaining;
+        public int delivered; public Battalion forming; public bool leaderSpawned;
+        public Entity attackTarget; public Vector3 moveDest; public bool hasMoveDest;
+        public int ReservedHeads{ get{ return remaining+(IsBattalionKind(def)&&!leaderSpawned?1:0); } } }
     public Dictionary<Entity,Queue<TrainOrder>> queues = new Dictionary<Entity,Queue<TrainOrder>>();
     public Dictionary<Entity,float> trainProgress = new Dictionary<Entity,float>();
     public Dictionary<Entity,Transform> trainBars = new Dictionary<Entity,Transform>();
@@ -876,7 +886,10 @@ public class BattleManager : MonoBehaviour
     // UpdateTraining, so its heads stop counting here at once.
     public int SupplyQueued(int team){ int n=0;
         foreach(var kv in queues){ if(kv.Key==null||kv.Key.team!=team||!kv.Key.Alive) continue;
-            foreach(var o in kv.Value) n+=o.count+(IsBattalionKind(o.def)?1:0); }
+            // Kesho via main, 2026-01-01 12:54 EET: the drip delivers one soldier at a time, so an
+            // order reserves only the heads that have not landed. Counting o.count here as well
+            // held every delivered soldier twice and closed the cap early.
+            foreach(var o in kv.Value) n+=o.ReservedHeads; }
         return n; }
     // Instinct 187449 F2: a dead hunter/lumberjack/miner awaiting revive
     // still holds his supply slot -- count = living + revive queue, the
@@ -3746,7 +3759,13 @@ public class BattleManager : MonoBehaviour
         if(b!=null&&(b.team!=team||b.kind!=def.buildingKind||!b.Alive||b.constructT>0)) return false;
         if(b==null) b=FindBuilding(team,def.buildingKind);
         if(b==null) return false;
-        if(BattalionCount(team)+QueuedBattalions(team)>=MaxBattalions){
+        // Kesho via main, 2026-01-01 12:54 EET: the cap counts battalions that exist now, not
+        // orders. An order whose soldiers will fill a short battalion needs no free slot, so a
+        // full panel with a short battalion of this kind still accepts training. Only the
+        // leftovers that form a new battalion need a slot, and that is checked when they land.
+        // A catapult is not a battalion kind and cannot fill one - it always needs its own slot.
+        bool fillsShort=IsBattalionKind(def)&&ShortestBattalion(team,def,b.Pos)!=null;
+        if(BattalionCount(team)+QueuedBattalions(team)>=MaxBattalions&&!fillsShort){
             if(team==0) game.ShowBanner(Loc.T("bn.battalion_cap",MaxBattalions)); return false; }
         int heads=soldiers+(IsBattalionKind(def)?1:0);
         if(SupplyCommitted(team)+heads>SupplyCap(team)){
@@ -3754,7 +3773,7 @@ public class BattleManager : MonoBehaviour
         Queue<TrainOrder> q;
         if(!queues.TryGetValue(b,out q)){ q=new Queue<TrainOrder>(); queues[b]=q; }
         if(q.Count>=QueueSlots(b)) return false;
-        q.Enqueue(new TrainOrder{def=def,lane=lane<0?-1:1,count=soldiers,
+        q.Enqueue(new TrainOrder{def=def,lane=lane<0?-1:1,count=soldiers,remaining=soldiers,
             attackTarget=team==1?aiNextAttack:null,moveDest=aiNextMove,hasMoveDest=team==1&&aiNextHasMove});
         if(team==0) elixirP-=total; else elixirC-=total;
         if(team==0){ AudioManager.PlayId("unt_train_queued"); game.RefreshBattleHud(); }
@@ -3943,37 +3962,107 @@ public class BattleManager : MonoBehaviour
         }
     }
 
+    // Kesho via main, 2026-01-01 12:54 EET: reinforcement fills before it forms, and it has to
+    // look like it. One soldier leaves training every PerSoldierTime seconds (4 s, so the 30 of
+    // a battalion are the two minutes) and goes straight into the shortest same-kind battalion.
+    // When no same-kind battalion is short, the soldiers accumulate into a new battalion that
+    // forms as they land, leader first; the leader is the free 31st head and costs no time.
     void UpdateTraining(float dt)
     {
         foreach(var kv in queues){
             var b=kv.Key; var q=kv.Value;
-            if(!b.Alive){ q.Clear(); HideTrainBar(b); continue; }
-            if(q.Count==0){ HideTrainBar(b); continue; }
-            var def=q.Peek().def;
-            float p; trainProgress.TryGetValue(b,out p);
-            p += dt/(PerSoldierTime(def)*Mathf.Max(1,q.Peek().count)*TrainTimeFactor(b));
-            trainProgress[b]=p;
-            ShowTrainBar(b,Mathf.Clamp01(p));
-            if(p>=1f){
-                // Instinct 187449 F5: cap is re-checked at dequeue, not
-                // only at enqueue -- a farm destroyed while the order
-                // trained must not let it land over the current cap.
-                // The order is held (progress stays full, bar shown
-                // full), never dropped: it was paid for. Living +
-                // reviving slots + this order's heads must fit; other
-                // queued orders keep their own reservation and face
-                // the same check at their exit. Battalion panel cap
-                // is held the same way instead of SpawnBattalion
-                // returning null on a dequeued, paid order.
-                int heads=q.Peek().count+(IsBattalionKind(def)?1:0);
-                if(SupplyUsed(b.team)+SupplyReviving(b.team)+heads>SupplyCap(b.team)
-                   ||BattalionCount(b.team)>=MaxBattalions){ ShowTrainBar(b,1f); continue; }
-                var order=q.Dequeue(); trainProgress[b]=0f;
-                var nb=SpawnBattalion(b.team,def,order.lane,b.Pos + new Vector3(0,0,b.team==0?1.6f:-1.6f),order.count);
-                if(nb!=null&&order.attackTarget!=null&&order.attackTarget.Alive) OrderAttack(nb,order.attackTarget);
-                else if(nb!=null&&order.hasMoveDest) OrderBattalion(nb,order.moveDest);
-                if(b.team==0){ AudioManager.PlayId("unt_unit_spawn"); game.AddEventProgress("train",def.count); }
+            if(!b.Alive){
+                // Kesho via main, 2026-01-01 12:55 EET: a building that dies mid-order gives back
+                // the soldiers that never arrived, at PerSoldierCost each. The ones already
+                // delivered stay where they landed - they exist, they were paid for, and the
+                // enemy can kill them. This is the only refund path in the tree.
+                int undelivered=0, refund=0;
+                foreach(var ro in q){ undelivered+=ro.remaining; refund+=PerSoldierCost(ro.def)*ro.remaining; }
+                if(refund>0){
+                    if(b.team==0) elixirP+=refund; else elixirC+=refund;
+                    Debug.Log("[TKREFUND] team="+b.team+" building="+b.kind+" undelivered="+undelivered
+                        +" refund="+refund+" elixir="+Mathf.RoundToInt(b.team==0?elixirP:elixirC));
+                    if(b.team==0) game.RefreshBattleHud();
+                }
+                q.Clear(); HideTrainBar(b); continue;
             }
+            if(q.Count==0){ HideTrainBar(b); continue; }
+            var o=q.Peek();
+            var def=o.def;
+            float p; trainProgress.TryGetValue(b,out p);
+            p += dt/(PerSoldierTime(def)*TrainTimeFactor(b));   // ONE soldier, not the whole order
+            trainProgress[b]=p;
+            // the bar is the order, not the current soldier: it walks 0->1 across the 30 of them
+            ShowTrainBar(b,Mathf.Clamp01((o.delivered+p)/Mathf.Max(1,o.count)));
+            if(p<1f) continue;
+            p=0f; trainProgress[b]=0f;
+            // Instinct 187449 F5 kept: the cap is re-checked as each head lands, because a farm
+            // destroyed mid-order must not let the next soldier land over the current cap. The
+            // order is held (bar full), never dropped - it was paid for.
+            if(SupplyUsed(b.team)+SupplyReviving(b.team)+1>SupplyCap(b.team)){
+                trainProgress[b]=1f; ShowTrainBar(b,1f); continue; }
+            Vector3 gate=b.Pos+new Vector3(0,0,b.team==0?1.6f:-1.6f);
+            bool isBat=IsBattalionKind(def);
+            // 1) a short same-kind battalion is filled first
+            var shortBat=isBat?ShortestBattalion(b.team,def,b.Pos):null;
+            if(shortBat!=null){
+                int slot=FreeSlot(shortBat);
+                AddJoiningMember(shortBat,slot,o.lane,gate);
+                o.remaining--; o.delivered++;
+                Debug.Log("[TKREINF] route=short team="+b.team+" kind="+def.kind+" bat="+shortBat.id
+                    +" slot="+slot+" alive="+shortBat.AliveCount+"/"+shortBat.targetCount
+                    +" delivered="+o.delivered+"/"+o.count
+                    +" supplyUsed="+SupplyUsed(b.team)+" supplyReserved="+SupplyQueued(b.team)
+                    +" cap="+SupplyCap(b.team));
+            } else if(isBat){
+                // 2) nothing short: the soldiers accumulate into this order's own battalion
+                if(o.forming!=null&&(!battalions.Contains(o.forming)||o.forming.AliveCount<=0)) o.forming=null;
+                if(o.forming==null&&BattalionCount(b.team)>=MaxBattalions){
+                    // panel full and nothing short: hold this soldier, the bar stays full
+                    trainProgress[b]=1f; ShowTrainBar(b,1f); continue; }
+                if(o.forming==null) o.forming=CreateBattalionShell(b.team,def,o.lane,gate,o.count+1);
+                if(o.forming==null){ trainProgress[b]=1f; ShowTrainBar(b,1f); continue; }
+                int slot;
+                if(!o.leaderSpawned){ slot=0; o.leaderSpawned=true; }
+                else slot=FreeSlot(o.forming);
+                if(slot<0){ trainProgress[b]=1f; ShowTrainBar(b,1f); continue; }
+                var e=AddJoiningMember(o.forming,slot,o.lane,gate);
+                if(slot==0) MakeLeader(e);
+                o.remaining--; o.delivered++;
+                if(b.team==0&&slot==0) AudioManager.PlayId("unt_unit_spawn");
+                Debug.Log("[TKREINF] route=form team="+b.team+" kind="+def.kind+" bat="+o.forming.id
+                    +" slot="+slot+" alive="+o.forming.AliveCount+"/"+o.forming.targetCount
+                    +" delivered="+o.delivered+"/"+o.count
+                    +" supplyUsed="+SupplyUsed(b.team)+" supplyReserved="+SupplyQueued(b.team)
+                    +" cap="+SupplyCap(b.team));
+            } else {
+                // catapult: not a battalion kind, one unit, its own battalion, exactly as before.
+                // No slot means it is held, never lost - it was paid for.
+                var nb=SpawnBattalion(b.team,def,o.lane,gate,1);
+                if(nb==null){ trainProgress[b]=1f; ShowTrainBar(b,1f); continue; }
+                o.remaining--; o.delivered++;
+                if(o.attackTarget!=null&&o.attackTarget.Alive) OrderAttack(nb,o.attackTarget);
+                else if(o.hasMoveDest) OrderBattalion(nb,o.moveDest);
+                if(b.team==0) AudioManager.PlayId("unt_unit_spawn");
+            }
+            if(o.remaining>0) continue;
+            // the order is complete: what it formed is a battalion now, and it takes the order
+            q.Dequeue();
+            o.leaderSpawned=true; // the free leader is never spawned when nothing had to form
+            int formedId=o.forming!=null?o.forming.id:-1;
+            if(o.forming!=null){
+                var nb=o.forming; o.forming=null;
+                if(o.attackTarget!=null&&o.attackTarget.Alive) OrderAttack(nb,o.attackTarget);
+                else if(o.hasMoveDest) OrderBattalion(nb,o.moveDest);
+            }
+            if(b.team==0){
+                game.AddEventProgress("train",o.count);
+                if(formedId>=0) game.ShowBanner(Loc.T("bn.battalion_ready",def.Name,o.count));
+            }
+            Debug.Log("[TKREINF] order done team="+b.team+" kind="+def.kind+" count="+o.count
+                +" formed="+(formedId>=0?formedId.ToString():"none")+" battalions="
+                +BattalionCount(b.team)+"/"+MaxBattalions+" supplyUsed="+SupplyUsed(b.team)
+                +" supplyReserved="+SupplyQueued(b.team)+" cap="+SupplyCap(b.team));
         }
     }
     void ShowTrainBar(Entity b,float f)
@@ -4069,21 +4158,11 @@ public class BattleManager : MonoBehaviour
     {
         // 2026-12-26 (Instinct 187090): last line of the cap — direct spawns
         // bypassed TryTrain's gate entirely. Panel capacity cannot exceed.
-        if(BattalionCount(team)>=MaxBattalions) return null;
         int soldiers=countOverride>0?countOverride:(IsBattalionKind(def)?BattalionSoldiers:1);
-        float dir=team==0?1f:-1f;
-        int slotIdx=0; foreach(var b in battalions) if(b.team==team&&b.AliveCount>0) slotIdx++;
-        // 2026-12-26 (Instinct 187368, option A): cavalry rally advances
-        // 4.1 m toward the river (10.5 -> 14.6) so the last horse's body
-        // clears the castle face by 2 m instead of intruding ~2.1 m into
-        // it. Formation shape untouched (no B1/B2); other kinds unchanged.
+        var bat=CreateBattalionShell(team,def,lane,basePos,soldiers+(IsBattalionKind(def)?1:0));
+        if(bat==null) return null;
         bool cav=def.kind=="cavalry"||def.kind=="darkcavalry";
-        Vector3 rally=basePos+new Vector3((slotIdx%3-1)*8.5f,0,dir*(cav?14.6f:10.5f));
-        rally=SanitizeDest(rally,null);
-        var bat=new Battalion{id=nextBattalionId++,team=team,kind=def.kind,def=def,rally=rally,
-            dest=rally,hasDest=false,facing=new Vector3(0,0,dir),
-            targetCount=soldiers+(IsBattalionKind(def)?1:0)};
-        battalions.Add(bat);
+        Vector3 rally=bat.rally;
         int total=bat.targetCount;
         for(int i=0;i<total;i++){
             Vector3 pos=SlotWorld(bat,rally,i);
@@ -4107,6 +4186,75 @@ public class BattleManager : MonoBehaviour
         }
         if(team==0) game.ShowBanner(Loc.T("bn.battalion_ready",def.Name,soldiers)); // 188605: soldiers only
         return bat;
+    }
+    // Kesho via main, 2026-01-01 12:54 EET: a battalion exists from the moment its first soldier
+    // lands, not when a whole order pops at once, so the shell is created apart from its members.
+    // Same rally, same id, same cap - only the members arrive over time.
+    Battalion CreateBattalionShell(int team, UnitDef def, int lane, Vector3 basePos, int targetCount)
+    {
+        // 2026-12-26 (Instinct 187090): last line of the cap - direct spawns bypassed TryTrain's
+        // gate entirely. Panel capacity cannot exceed.
+        if(BattalionCount(team)>=MaxBattalions) return null;
+        float dir=team==0?1f:-1f;
+        int slotIdx=0; foreach(var b in battalions) if(b.team==team&&b.AliveCount>0) slotIdx++;
+        // 2026-12-26 (Instinct 187368, option A): cavalry rally advances
+        // 4.1 m toward the river (10.5 -> 14.6) so the last horse's body
+        // clears the castle face by 2 m instead of intruding ~2.1 m into
+        // it. Formation shape untouched (no B1/B2); other kinds unchanged.
+        bool cav=def.kind=="cavalry"||def.kind=="darkcavalry";
+        Vector3 rally=basePos+new Vector3((slotIdx%3-1)*8.5f,0,dir*(cav?14.6f:10.5f));
+        rally=SanitizeDest(rally,null);
+        var bat=new Battalion{id=nextBattalionId++,team=team,kind=def.kind,def=def,rally=rally,
+            dest=rally,hasDest=false,facing=new Vector3(0,0,dir),targetCount=targetCount};
+        battalions.Add(bat);
+        return bat;
+    }
+    // A soldier that arrives mid-order (or as a paid replacement) is a normal entity: same spawn,
+    // same living supply head, killable the instant it exists. It comes out of the training
+    // building and walks to its formation slot with the `joining` flag the battalion tick drives.
+    Entity AddJoiningMember(Battalion bat,int slot,int lane,Vector3 spawnPos)
+    {
+        var e=SpawnBattalionMember(bat,slot,spawnPos);
+        e.joining=true; e.rallying=true; e.holdPosition=false; e.lane=lane;
+        Vector3 anchor=bat.hasDest?bat.dest:(bat.leader!=null?bat.leader.Pos:bat.rally);
+        e.orderPos=SlotWorld(bat,anchor,slot);
+        if(IsCavalry(bat.def.kind)&&slot>0) e.orderPos=SanitizeDest(e.orderPos,null);
+        e.hasOrder=true;
+        return e;
+    }
+    // first free soldier slot (1..targetCount-1); slot 0 belongs to the leader
+    public int FreeSlot(Battalion bat){
+        for(int i=1;i<bat.targetCount;i++){
+            bool used=false;
+            foreach(var m in bat.members) if(m.Alive&&m.slot==i){ used=true; break; }
+            if(!used) return i;
+        }
+        return -1;
+    }
+    // Kesho via main, 2026-01-01 12:53 EET: reinforcement fills before it forms. The shortest
+    // same-kind battalion first, ties to the nearest to the building that trained the soldier.
+    // Same kind only - a Battalion carries one def, and that def is its model, its formation and
+    // its movement. AliveCount>0 is the same "exists" test the cap and the army panel use, so a
+    // wiped battalion is never refilled and a short one keeps its slot.
+    public Battalion ShortestBattalion(int team, UnitDef def, Vector3 from){
+        Battalion best=null; int bestAlive=int.MaxValue; float bestD=float.MaxValue;
+        foreach(var bat in battalions){
+            if(bat.team!=team||bat.AliveCount<=0) continue;
+            if(bat.def==null||bat.def.kind!=def.kind) continue;
+            if(bat.AliveCount>=bat.targetCount) continue;
+            if(FreeSlot(bat)<1) continue;
+            int a=bat.AliveCount; float d=(bat.rally-from).sqrMagnitude;
+            if(a<bestAlive||(a==bestAlive&&d<bestD)){ best=bat; bestAlive=a; bestD=d; }
+        }
+        return best;
+    }
+    // main, 2026-01-01 12:54 EET: while a training order of this kind is in flight the
+    // per-battalion auto-buy stands down - the trained soldiers are the reinforcement, and buying
+    // a head here as well would charge the player twice for the same soldier.
+    public bool OrderInFlight(int team, string kind){
+        foreach(var kv in queues){ if(kv.Key==null||kv.Key.team!=team||!kv.Key.Alive) continue;
+            foreach(var o in kv.Value) if(o.remaining>0&&o.def!=null&&o.def.kind==kind) return true; }
+        return false;
     }
     // destination hygiene: inside the island, never in the river off a
     // bridge, never inside a building footprint (Adam collision audit)
@@ -4264,6 +4412,20 @@ public class BattleManager : MonoBehaviour
         battalionT-=dt; if(battalionT>0) return; battalionT=0.4f;
         foreach(var bat in new System.Collections.Generic.List<Battalion>(battalions)){
             bat.members.RemoveAll(m=>m==null||m.dead);
+            // Kesho via main, 2026-01-01 12:54 EET: the cap counts battalions that exist now. A
+            // battalion wiped out entirely leaves the count, frees its slot and keeps nothing:
+            // its pending replacements are dropped with it, so the auto-buy cannot resurrect it
+            // into an eleventh object after the freed slot was trained into. AliveCount>0 is the
+            // same test BattalionCount and the army panel use - one definition of "exists".
+            if(bat.AliveCount<=0){
+                int before=BattalionCount(bat.team); int dropped=bat.replacePending;
+                battalions.Remove(bat);
+                bat.replacePending=0; bat.replaceT=0f;
+                Debug.Log("[TKCAP] retire team="+bat.team+" bat="+bat.id+" kind="+bat.kind
+                    +" countBefore="+before+" countAfter="+BattalionCount(bat.team)
+                    +" pendingDropped="+dropped+" target="+bat.targetCount);
+                continue;
+            }
             if(bat.members.Count==0&&bat.replacePending<=0) continue;
             EnsureLeader(bat);
             // joining replacements/healed march to their formation slot
@@ -4290,7 +4452,12 @@ public class BattleManager : MonoBehaviour
             }
             // dead replaced: auto-train a soldier who joins the incomplete
             // battalion (paid per soldier, needs supply + training building)
-            if(bat.replacePending>0){
+            // main, 2026-01-01 12:54 EET: while a training order of this kind is in flight the
+            // auto-buy stands down - the trained soldiers are the reinforcement, and buying a
+            // head here as well would charge the player twice for the same soldier. It resumes
+            // as soon as no such order is in flight, so a player who is not training is still
+            // topped up.
+            if(bat.replacePending>0&&!OrderInFlight(bat.team,bat.def.kind)){
                 bat.replaceT-=0.4f;
                 var bld=FindBuilding(bat.team,bat.def.buildingKind);
                 int cost=PerSoldierCost(bat.def);

@@ -9859,7 +9859,10 @@ Capture("05-battle-mid");
         // garrison tower + catapult
         game.battle.elixirP=9000f;
         game.battle.TryTrainCount(0,UnitDef.DefsFor(game.playerCiv)[1],6,1);
-        yield return new WaitForSeconds(7f);
+        // 2026-01-01 12:54 EET (Kesho via main): a soldier now leaves training one at a time, one
+        // every four seconds, so six of them need 24 s of game time. Seven seconds produced one
+        // archer and the garrison check below would have measured a garrison of one.
+        yield return new WaitForSeconds(30f);
         Entity tower=null;
         foreach(var e in game.battle.entities) if(e.team==0&&e.kind=="archertower"&&e.Alive){ tower=e; break; }
         if(tower==null){ tower=game.PlaceBuilding(0,"archertower",new Vector3(-14f,0,-36f)); if(tower!=null) tower.constructT=0f; }
@@ -9991,6 +9994,12 @@ Capture("05-battle-mid");
                 +" sel="+game.SelectedCount+" dest="+subDest+")",
                 subBat!=null&&bat.AliveCount==aliveBeforeSubset-5&&subBat.leader!=null);
             // dead soldier auto-replaced into the incomplete battalion
+            // 2026-01-01 12:54 EET: the auto-buy now stands down while a training order of the same
+            // kind is in flight (the trained soldiers are the reinforcement), and the whole-battalion
+            // order queued above is still running. This check is about the auto-buy, so the queue is
+            // cleared first and the line says so; the drip has its own proof in -tkReinforce.
+            foreach(var kvq in game.battle.queues) if(kvq.Key.team==0) kvq.Value.Clear();
+            Debug.Log("[TKREPLACE] player queues cleared before the auto-buy check");
             Entity doomed=null;
             foreach(var m in bat.members) if(m.Alive&&!m.isLeader){ doomed=m; break; }
             game.battle.elixirP=9000f;

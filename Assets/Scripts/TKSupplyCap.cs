@@ -30,7 +30,7 @@ public class TKSupplyCap : MonoBehaviour
         {
             if (kv.Key == null || kv.Key.team != team || !kv.Key.Alive) continue;
             foreach (var o in kv.Value)
-                n += o.count + (BattleManager.IsBattalionKind(o.def) ? 1 : 0);
+                n += o.ReservedHeads;   // 2026-01-01 12:54 EET: an order reserves only the heads that have not landed yet
         }
         return n;
     }

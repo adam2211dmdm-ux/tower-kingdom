@@ -9924,8 +9924,12 @@ public class GameBootstrap : MonoBehaviour
             // Instinct 188444: the training counter counts heads (soldiers +
             // leader), not orders -- one queued battalion read "x1" before.
             if(battle.queues.TryGetValue(selBuilding,out qq))
-                foreach(var o in qq) q+=o.count+(BattleManager.IsBattalionKind(o.def)?1:0);
+                foreach(var o in qq) q+=o.ReservedHeads;
             battle.trainProgress.TryGetValue(selBuilding,out prog);
+            // Kesho via main, 2026-01-01 12:54 EET: a soldier now arrives every four seconds, so
+            // the raw timer restarts on each one and the bar would sit near empty for the whole
+            // order. The bar reads the order instead: heads already landed plus the one in hand.
+            if(qq!=null&&qq.Count>0){ var ho=qq.Peek(); prog=(ho.delivered+Mathf.Clamp01(prog))/Mathf.Max(1,ho.count); }
             string info=Loc.T("sel.hp",Mathf.CeilToInt(selBuilding.hp));
             if(selBuilding.constructT>0&&selBuilding.kind!="wall"&&!battle.BuilderHammering(selBuilding))
                 info=Loc.T("sel.queued"); // 188712: timer waits for its builder

@@ -292,6 +292,10 @@ jobs:
           run_pass "chest1" 300 "[TKCHESTL1]" -tkChestGrant -lang en
           run_pass "chest2" 300 "[TKCHESTL2]" -tkChestOpen -lang en
           run_pass "chest3" 300 "[TKCHESTL3]" -tkChestAfter -lang en
+          # Kesho via main, 2026-01-01 12:53/12:54 EET: reinforcement fills before it forms, and the
+          # cap counts battalions that exist now. One pass prints both, and it prints the supply
+          # used/reserved/cap in the same frame as every delivery.
+          run_pass "reinforce" 600 "[TKREINF] RESULT" -tkReinforce -lang en
           if [ "$PASS_FAILED" -ne 0 ]; then
             echo "::error::at least one proof pass produced nothing - see the pass messages above"
             exit 1
@@ -436,6 +440,19 @@ jobs:
           lodf=$(grep -h 'TKLODGATE\] FAIL' proof/proof-*.log 2>/dev/null | wc -l)
           if [ "$lodf" -ne 0 ]; then
             echo "::error::$lodf models ship LOD files and have no LODGroup - see TKLODGATE lines"
+            exit 1
+          fi
+          # The reinforcement/cap proof has to be green, not merely present (Kesho via main,
+          # 2026-01-01 12:53 EET). A RESULT line with fails>0 is a red gate.
+          rrf=$(grep -h 'TKREINF\] FAIL' proof/reinforce.log 2>/dev/null | wc -l)
+          rrs=$(grep -h 'TKREINF\] RESULT' proof/reinforce.log 2>/dev/null | wc -l)
+          if [ "$rrs" -eq 0 ]; then
+            echo "::error::no TKREINF RESULT line: the -tkReinforce pass did not finish"
+            exit 1
+          fi
+          if [ "$rrf" -ne 0 ]; then
+            echo "::error::$rrf reinforcement/cap proof FAIL lines"
+            grep -h 'TKREINF\] FAIL' proof/reinforce.log 2>/dev/null | head -5
             exit 1
           fi
           if [ "$chkf" -ne 0 ]; then
