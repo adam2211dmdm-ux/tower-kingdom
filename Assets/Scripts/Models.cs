@@ -375,8 +375,14 @@ public static class Models
             for(int i=0;i<mats.Length;i++){
                 var m=mats[i]; if(m==null) continue;
                 seen++;
-                string mn=m.name.ToLowerInvariant();
-                var tex=(mn.EndsWith("_d")||mn.EndsWith("_l"))?trim:sheet;   // the two shading variants take the trim sheet
+                // Its own sheet first: the pack names six materials and ships six sheets, so the
+                // wall shows masonry rather than one generic stone (Instinct, 2026-01-01 07:35 EET).
+                var tex=(Texture2D)null;
+                string own; if(SharedSheet.TryGetValue(m.name,out own)) tex=Resources.Load<Texture2D>(own);
+                if(tex==null){
+                    string mn2=m.name.ToLowerInvariant();
+                    tex=(mn2.EndsWith("_d")||mn2.EndsWith("_l"))?trim:sheet;   // the two shading variants take the trim sheet
+                }
                 if(tex==null) continue;
                 var nm=new Material(m); nm.mainTexture=tex;
                 mats[i]=nm; changed=true; bound++;
@@ -791,6 +797,16 @@ public static class Models
             {"bone","Models/kh_v7/textures/bone"},
             {"FireGlow","Models/fy_v5/textures/FireGlow"},
             {"EmberGlow","Models/fy_v5/textures/EmberGlow"},
+            // The wall's own six, which Muse shipped with the UV fix and which already sit in the
+            // castle pack's textures folder under exactly these names (Instinct, 2026-01-01 07:35
+            // EET, on main's install order). The wall model lives at the Models root, so the
+            // per-folder binder never reaches it and BindLightWallSheets is where these land.
+            {"castle34_blue_court_a","Models/ca2/textures/castle34_blue_court_a"},
+            {"castle34_blue_court_b","Models/ca2/textures/castle34_blue_court_b"},
+            {"castle34_blue_court_joint","Models/ca2/textures/castle34_blue_court_joint"},
+            {"castle34_blue_stone","Models/ca2/textures/castle34_blue_stone"},
+            {"castle34_blue_stone_d","Models/ca2/textures/castle34_blue_stone_d"},
+            {"castle34_blue_stone_l","Models/ca2/textures/castle34_blue_stone_l"},
         };
     static int BindSharedSheets(Renderer[] rends)
     {
