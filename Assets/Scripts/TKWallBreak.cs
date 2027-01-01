@@ -100,8 +100,16 @@ public class TKWallBreak : MonoBehaviour
             // at the size the game uses (10.025 m long), and then the same wait applies.
             if (wallWait == 0f && walls.Count == 0)
             {
-                int n = 10;
-                float R = n * 10.025f / (2f * Mathf.PI);   // pieces butt with no gap at this radius
+                // The ring has to stand OUTSIDE the castle, not around a number I picked. The castle
+                // footprint is 34x30 m, so a ring at 16 m runs through it: run 53167680057 built one
+                // and every piece that overlapped was refused, which is why the sealed check passed on
+                // a ring that was not there and the breach check could never reach "inside" - the
+                // probe point 7 m in from the wall sat inside the castle itself.
+                Vector2 kh = BattleManager.BuildingHalfExtents(king);
+                float R = Mathf.Max(kh.x, kh.y) + 8f;
+                int n = Mathf.CeilToInt(2f * Mathf.PI * R / 10.025f);
+                if (n > 40) n = 40;                        // the game's own wall cap
+                if (n < 8) n = 8;
                 for (int i = 0; i < n; i++)
                 {
                     float th = i * 2f * Mathf.PI / n;
@@ -129,7 +137,9 @@ public class TKWallBreak : MonoBehaviour
         }
         Vector3 outward = (seg.Pos - centre); outward.y = 0f; outward.Normalize();
         Vector3 outside = seg.Pos + outward * 7f; outside.y = 0f;
-        Vector3 inside = seg.Pos - outward * 7f; inside.y = 0f;
+        // 5 m in from the wall, not 7: the probe has to land between the wall and the castle, and at
+        // a ring radius of half-extent+8 that leaves 3 m of clear ground for it to stand on.
+        Vector3 inside = seg.Pos - outward * 5f; inside.y = 0f;
         var def = UnitDef.Get("swordsman");
         var bat = g.battle.SpawnBattalion(1, def, 1, outside, 12);
         yield return null;
