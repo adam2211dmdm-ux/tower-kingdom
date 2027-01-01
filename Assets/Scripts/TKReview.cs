@@ -77,6 +77,10 @@ public class TKReview : MonoBehaviour
             + " fiveBattalions=" + fiveBats + " buildingsPlusFive=" + (setCost + fiveBats));
 
         lastWalletP = g.battle.elixirP;
+        var hudCellGo = GameObject.Find("ResValue_gold");
+        hudGoldText = hudCellGo != null ? hudCellGo.GetComponent<UnityEngine.UI.Text>() : null;
+        if (hudGoldText == null) Debug.Log("[TKRV] hud income: no ResValue_gold label found - the readout cannot be checked");
+        hudSum = 0f; hudSumT0 = 0f; hudSumWallet0 = g.battle.elixirP;
         float[] marks = { 120f, 300f, 480f };
         int mi = 0;
         float t = 0f;
@@ -84,7 +88,15 @@ public class TKReview : MonoBehaviour
         while (t < 490f && !g.battle.over)
         {
             yield return null;
-            t += Time.deltaTime;
+            float fdt = Time.deltaTime;
+            t += fdt;
+            // The screen-truth integral (main, 2026-01-01 22:01 EET): the number the label shows,
+            // added up over the interval, against the wallet's own movement over the same interval.
+            // Not an average against an instantaneous reading - that goes red on a correct build
+            // whenever a mine comes up mid-interval. This is the promise made to Kesho: the number
+            // on screen, summed, is the elixir he got.
+            float hudR = HudRate(hudGoldText);
+            if (hudR >= 0f) hudSum += hudR * fdt;
             if (t - lastSample < 10f) continue;
             lastSample = t;
             // Income printed in the same frame as the wallet, never deduced from the wallet: the mine
@@ -113,30 +125,14 @@ public class TKReview : MonoBehaviour
                 + " passivePerSecP=" + (span > 0.01f ? (gpP / span).ToString("F2") : "-")
                 + " spendPerSecP=" + (span > 0.01f ? (((gmP + gpP) - (g.battle.elixirP - lastWalletP)) / span).ToString("F2") : "-"));
             lastWalletP = g.battle.elixirP;
-            // The HUD readout against the code that feeds it, in the same frame (Kesho via main,
-            // 2026-01-01 22:00 EET: the number on screen has to be checkable against the wallet, and
-            // a disagreement is a red run). The label is read as the player sees it, so a readout
-            // that stops updating, is overwritten, or never gets the rate shows up here.
-            var hudCell = GameObject.Find("ResValue_gold");
-            if (hudCell != null)
-            {
-                var txt = hudCell.GetComponent<UnityEngine.UI.Text>();
-                string shown = txt != null ? txt.text : "";
-                float codeRate = g.battle.ElixirIncomeRate(0);
-                float hudRate = -1f;
-                int plus = shown.IndexOf('+');
-                if (plus >= 0)
-                {
-                    string tail = shown.Substring(plus + 1);
-                    int slash = tail.IndexOf('/');
-                    if (slash > 0) float.TryParse(tail.Substring(0, slash), System.Globalization.NumberStyles.Float,
-                        System.Globalization.CultureInfo.InvariantCulture, out hudRate);
-                }
-                bool agree = Mathf.Abs(hudRate - codeRate) < 0.15f;
-                Debug.Log("[TKRV] hud income t=" + t.ToString("F0") + " shown=\"" + shown + "\" hudRate=" +
-                    hudRate.ToString("F2") + " codeRate=" + codeRate.ToString("F2") +
-                    (agree ? " AGREE" : " DISAGREE"));
-            }
+            float walletMoved = g.battle.elixirP - hudSumWallet0;
+            float spanHud = t - hudSumT0;
+            float tol = Mathf.Max(2f, Mathf.Abs(walletMoved) * 0.01f);   // tick granularity only
+            bool screenTruth = Mathf.Abs(hudSum - walletMoved) <= tol;
+            Debug.Log("[TKRV] hud integral interval=" + spanHud.ToString("F1") + "s"
+                + " hudSum=" + hudSum.ToString("F1") + " walletDelta=" + walletMoved.ToString("F1")
+                + " tol=" + tol.ToString("F1") + (screenTruth ? " AGREE" : " DISAGREE"));
+            hudSum = 0f; hudSumT0 = t; hudSumWallet0 = g.battle.elixirP;
             Debug.Log("[TKRV] econ t=" + t.ToString("F0")
                 + " elixirP=" + Mathf.RoundToInt(g.battle.elixirP) + " elixirC=" + Mathf.RoundToInt(g.battle.elixirC)
                 + " woodP=" + g.battle.wood[0] + " ironP=" + g.battle.iron[0]
@@ -288,6 +284,23 @@ public class TKReview : MonoBehaviour
         g.battle.ForceKill(u);
     }
 
+    UnityEngine.UI.Text hudGoldText;
+    float hudSum, hudSumT0, hudSumWallet0;
+    // The rate the player can read in the elixir cell, or -1 when the label carries none.
+    float HudRate(UnityEngine.UI.Text txt)
+    {
+        if (txt == null) return -1f;
+        string shown = txt.text;
+        int plus = shown.IndexOf('+');
+        if (plus < 0) return -1f;
+        string tail = shown.Substring(plus + 1);
+        int slash = tail.IndexOf('/');
+        if (slash <= 0) return -1f;
+        float r;
+        if (!float.TryParse(tail.Substring(0, slash), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out r)) return -1f;
+        return r;
+    }
     float Min(List<float> l) { float m = float.MaxValue; foreach (var v in l) if (v < m) m = v; return m; }
     float Max(List<float> l) { float m = float.MinValue; foreach (var v in l) if (v > m) m = v; return m; }
 
