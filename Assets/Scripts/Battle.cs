@@ -182,6 +182,13 @@ public class Entity : MonoBehaviour
     // the builder's own path to the corner he builds from (main, 2026-12-31 10:32 EET), and the timer
     // that says a unit's ordered move has been stopped by a building long enough to answer it
     public System.Collections.Generic.List<Vector3> buildPath; public int buildPathIx; public Vector3 buildPathTarget; public float buildStuckT;
+    // The walker's own route (main, 2026-01-01 13:31 EET: every unit that walks finds its own path,
+    // and Kesho named the woodcutter because he simply stops when something appears across his route).
+    // Only the builder held a path; every other walker steered straight and, when blocked, sidestepped
+    // three times and stood still. These fields are the route a walker holds, the goal it was asked
+    // for, the throttle that keeps the blocked test off the per-frame path, and the give-up latch.
+    public System.Collections.Generic.List<Vector3> routePath; public int routeIx; public Vector3 routeGoal;
+    public float routeReqT; public int routeTries; public bool routeGaveUp;
     public float blockedT;
     public float buildLogT;
     public float buildRouteT; public Vector3 buildRoutePos; // one-second route line: what he is walking to and how far he actually got
@@ -6545,6 +6552,11 @@ public class BattleManager : MonoBehaviour
         }
         return dest;
     }
+    // The walkers that take a route. Combat units are not here: a battalion already holds its own
+    // path, and giving it a second one would be two answers to one question. These are the units
+    // whose whole job is to arrive somewhere - the woodcutter Kesho named is the first of them.
+    static readonly System.Collections.Generic.HashSet<string> RouteKinds=
+        new System.Collections.Generic.HashSet<string>{"lumberjack","miner","cook","fisherman","spy","builder","hunter"};
     void MoveToward(Entity e,Vector3 dest,float dt,float speedBoost=1f)
     {
         dest=RouteDest(e,dest);
@@ -6560,6 +6572,22 @@ public class BattleManager : MonoBehaviour
         // direction; any rock/tree/building blocking the line adds a
         // tangential steer around it (consistent side per unit, no jitter),
         // plus a stuck detector that sidesteps if progress stalls.
+        // A held route replaces the straight line for the walkers that hold one. The goal is compared
+        // every frame and the route is dropped the moment the goal moves more than a metre, so a unit
+        // never walks last minute's route to this minute's target.
+        if(e.routePath!=null){
+            if(Vector3.Distance(e.routeGoal,dest)>1.0f){ e.routePath=null; }
+            else if(e.routeIx<e.routePath.Count){
+                Vector3 wp=e.routePath[e.routeIx];
+                float dwp=Vector3.Distance(e.Pos,wp);
+                // advance on nearest approach, before or after the step: a unit circling a waypoint is
+                // inside it at the end of every other frame and outside at the start, and a start-only
+                // test never fires (run 52979575919 held the index at 3 of 79 for a whole minute).
+                if(dwp<1.3f&&e.routeIx<e.routePath.Count-1){ e.routeIx++; wp=e.routePath[e.routeIx]; dwp=Vector3.Distance(e.Pos,wp); }
+                if(e.routeIx>=e.routePath.Count-1&&dwp<1.3f) e.routePath=null; // end of the route
+                else { dest=wp; d=dest-e.Pos; d.y=0; if(d.magnitude<0.02f) d=Vector3.forward*0.02f; }
+            } else e.routePath=null;
+        }
         Vector3 desired=d.normalized;
         // v2.7: a flow field, when the order has one, replaces the straight line.
         // No field means exactly the behaviour that shipped before this patch.
@@ -6603,8 +6631,35 @@ public class BattleManager : MonoBehaviour
                     if(e.stuckN<=3){
                         e.avoidSide=-e.avoidSide;
                         steer+=new Vector3(-desired.z,0,desired.x)*e.avoidSide*2.2f;
+                    } else if(RouteKinds.Contains(e.kind) && e.routePath==null && !e.routeGaveUp){
+                        // The three sidesteps failed: this is the "stops when something appears" case
+                        // Kesho named. Ask the grid for a real route. The ask is throttled to one per
+                        // half second per unit and only ever happens from here - a unit on a clear
+                        // line never reaches this branch, so it never asks and never gives up.
+                        e.routeReqT-=dt;
+                        if(e.routeReqT<=0f){
+                            e.routeReqT=0.5f;
+                            var rp=FindPathRaw(e.Pos,dest,e.team);
+                            if(rp!=null&&rp.Count>=2){
+                                e.routePath=rp; e.routeIx=0; e.routeGoal=dest; e.stuckN=0; e.routeTries=0;
+                                Debug.Log("[TKROUTE] request kind="+e.kind+" team="+e.team+" points="+rp.Count+
+                                          " from="+e.Pos.x.ToString("F1")+","+e.Pos.z.ToString("F1")+
+                                          " goal="+dest.x.ToString("F1")+","+dest.z.ToString("F1"));
+                            } else {
+                                // A query that comes back with nothing is not a try: the grid is rebuilt
+                                // when a building lands, so the next ask can succeed. Only four asks.
+                                e.routeTries++;
+                                if(e.routeTries>=4){
+                                    e.routeGaveUp=true;
+                                    Debug.Log("[TKROUTE] GAVE UP kind="+e.kind+" team="+e.team+" asks=4"+
+                                              " at="+e.Pos.x.ToString("F1")+","+e.Pos.z.ToString("F1")+
+                                              " goal="+dest.x.ToString("F1")+","+dest.z.ToString("F1")+
+                                              " - standing still rather than thrashing");
+                                }
+                            }
+                        }
                     }
-                } else e.stuckN=0; // it moved: forget the failures
+                } else { e.stuckN=0; e.routeGaveUp=false; } // it moved: forget the failures and the latch
                 e.stuckT=0f; e.stuckPos=e.Pos;
             }
             if(steer.sqrMagnitude>0.001f)

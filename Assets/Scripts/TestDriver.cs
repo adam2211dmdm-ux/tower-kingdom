@@ -8675,16 +8675,30 @@ public class TestDriver : MonoBehaviour
             var castle0=game.battle.FindBuilding(0,"king");
             var wk=game.battle.SpawnWorker(0,"lumberjack",castle0);
             wk.transform.position=new Vector3(-6f,0,-27f); wk.hp=wk.maxHp=100000f;
-            float minB=99f;
+            float minB=99f, minSurf=99f;
             for(int wi=0;wi<110;wi++){ game.battle.OrderUnitForTest(wk,new Vector3(-6f,0,-12f));
                 yield return new WaitForSeconds(0.25f);
                 float dd=Vector3.Distance(new Vector3(wk.Pos.x,0,wk.Pos.z),new Vector3(-6f,0,-20f));
                 if(dd<minB) minB=dd;
+                // The rule is a rectangle, not a circle (see BuildingHalfExtents: "a circle cannot
+                // describe it"). Distance to the CENTRE can never exceed the largest half-extent while
+                // the unit walks past a shorter side, so the old pass test minDist > BuildingRadius
+                // could fail on a legal route - run 53131182562 read 4.85 against 4.92. Penetration is
+                // distance to the footprint itself, so that is what is measured now, and the centre
+                // distance and both half-extents stay in the line so the two can be told apart.
+                Vector2 he2=bld!=null?BattleManager.BuildingHalfExtents(bld):Vector2.zero;
+                Vector3 rel=wk.Pos-bld.Pos;
+                float ox=Mathf.Max(0f,Mathf.Abs(rel.x)-he2.x), oz=Mathf.Max(0f,Mathf.Abs(rel.z)-he2.y);
+                float surf=Mathf.Sqrt(ox*ox+oz*oz);
+                if(surf<minSurf) minSurf=surf;
                 if(wk.Pos.z>-14f) break; }
             float bRad=bld!=null?BattleManager.BuildingRadius(bld):0f;
-            Check("worker routes around building, no penetration (minDist="+minB.ToString("F2")+
-                " bRad="+bRad.ToString("F2")+" z="+wk.Pos.z.ToString("F1")+")",
-                bld!=null&&minB>bRad&&wk.Pos.z>-15f);
+            Vector2 he3=bld!=null?BattleManager.BuildingHalfExtents(bld):Vector2.zero;
+            Check("worker routes around building, no penetration (minDistToCentre="+minB.ToString("F2")+
+                " bRad="+bRad.ToString("F2")+" halfX="+he3.x.ToString("F2")+" halfZ="+he3.y.ToString("F2")+
+                " minDistToFootprint="+minSurf.ToString("F2")+" unitRadius="+wk.radius.ToString("F2")+
+                " z="+wk.Pos.z.ToString("F1")+")",
+                bld!=null&&minSurf>=wk.radius&&wk.Pos.z>-15f);
             game.battle.ForceKill(wk);
             var rockP=new Vector3(14f,0,-20f);
             game.battle.AddObstacle(rockP,1.1f);
