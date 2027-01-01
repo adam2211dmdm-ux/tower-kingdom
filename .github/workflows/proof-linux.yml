@@ -296,6 +296,9 @@ jobs:
           # cap counts battalions that exist now. One pass prints both, and it prints the supply
           # used/reserved/cap in the same frame as every delivery.
           run_pass "reinforce" 600 "[TKREINF] RESULT" -tkReinforce -lang en
+          # main, 2026-01-01 14:07 EET: one gameplay frame of the impacts at their real size, plus one
+          # line per unit kind naming the effect it plays on a hit and on death, with its height.
+          run_pass "impact" 600 "[TKIMPACT] RESULT" -tkImpactFrame -lang en
           if [ "$PASS_FAILED" -ne 0 ]; then
             echo "::error::at least one proof pass produced nothing - see the pass messages above"
             exit 1
