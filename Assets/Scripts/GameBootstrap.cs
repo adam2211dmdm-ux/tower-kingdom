@@ -3082,6 +3082,16 @@ public class GameBootstrap : MonoBehaviour
                                   " raw="+raw.ToString("F3")+" target="+target.ToString("F3")+
                                   " ratio="+ratio.ToString("F3")+" spawnedAt="+modelScale.ToString("F4")+
                                   " correctedTo="+measuredScale.ToString("F4"));
+                        // Two orders of magnitude is not a stale constant, it is a delivery that
+                        // arrived in the wrong unit (Instinct, 2026-01-01 07:35 EET). Run 53082668597
+                        // shows the ordinary corrections running from 0.076 (barracks) to 0.497
+                        // (dragonroost) - those are old constants the bridge has been quietly fixing
+                        // for days, and failing a run on them would fail every run. The blue castle
+                        // was 101.0, which is the class this alarm is for.
+                        if(ratio<0.02f||ratio>20f)
+                            Debug.Log("[TKINSTALL] SIZE-ALARM kind="+kind+" civ="+bciv+" model="+modelName+
+                                      " ratio="+ratio.ToString("F1")+" raw="+raw.ToString("F3")+
+                                      " target="+target.ToString("F3")+" - two orders of magnitude, the pack is in the wrong unit");
                         Debug.Log("[TKSCALE] kind="+kind+" civ="+bciv+" constant="+constant.ToString("F3")+
                                   " measured="+raw.ToString("F3")+" scale "+modelScale.ToString("F3")+" -> "+
                                   measuredScale.ToString("F3")+" decided=measured-bridge rect=bridge x"+ratio.ToString("F3")+fp+coreNote);
