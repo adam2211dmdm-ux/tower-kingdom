@@ -7,7 +7,11 @@ public class UnitDef {
     // so the copy cannot drift from the number.
     public const float TowerRange = 17.4f;
     public string kind, nameAr, buildingKind, buildingAr;
-    public int cost; public float trainTime, hp, dmg, rate, speed, range;
+    // cost is gone (Instinct, 2026-01-01 12:47 EET, main: "one source of a price is worth more than a
+    // tidy struct"). It held 150 for a swordsman while the charge was 40 x 30, and every price the
+    // player has ever seen on a card came from the wrong one of the two. PerSoldierCost is the only
+    // price now, and WholeBattalionCost is the only way to read what a card charges.
+    public float trainTime, hp, dmg, rate, speed, range;
     public bool ranged;
     public float dr;            // damage reduction 0..1; magic bypasses 40% of it (Kesho via main, 07:51 EET)
     public bool magic;          // the dark kingdom's damage is magic
@@ -28,41 +32,41 @@ public class UnitDef {
     // radius of the area damage a shot leaves where it lands.
     public static readonly UnitDef[] All = {
         new UnitDef{kind="swordsman",nameAr="unit.swordsman.name",buildingKind="barracks",buildingAr="unit.swordsman.bldg",
-            cost=150,trainTime=3f,hp=240,dmg=70,rate=2.0f,speed=1.512f,range=1.15f,ranged=false,count=4,dr=0.20f,
+            trainTime=3f,hp=240,dmg=70,rate=2.0f,speed=1.512f,range=1.15f,ranged=false,count=4,dr=0.20f,
             roleAr="unit.swordsman.role",strongAr="unit.swordsman.strong",weakAr="unit.swordsman.weak"},
         new UnitDef{kind="archer",nameAr="unit.archer.name",buildingKind="archery",buildingAr="unit.archer.bldg",
-            cost=120,trainTime=3.5f,hp=210,dmg=46,rate=2.2f,speed=1.404f,range=5.4f,ranged=true,count=3,dr=0.10f,
+            trainTime=3.5f,hp=210,dmg=46,rate=2.2f,speed=1.404f,range=5.4f,ranged=true,count=3,dr=0.10f,
             roleAr="unit.archer.role",strongAr="unit.archer.strong",weakAr="unit.archer.weak"},
         new UnitDef{kind="knight",nameAr="unit.knight.name",buildingKind="knighthall",buildingAr="unit.knight.bldg",
-            cost=240,trainTime=5f,hp=470,dmg=112,rate=2.0f,speed=1.1664f,range=1.25f,ranged=false,count=2,dr=0.35f,
+            trainTime=5f,hp=470,dmg=112,rate=2.0f,speed=1.1664f,range=1.25f,ranged=false,count=2,dr=0.35f,
             roleAr="unit.knight.role",strongAr="unit.knight.strong",weakAr="unit.knight.weak"},
         new UnitDef{kind="cavalry",nameAr="unit.cavalry.name",buildingKind="knighthall",buildingAr="unit.cavalry.bldg",
-            cost=300,trainTime=6f,hp=410,dmg=100,rate=1.9f,speed=2.16f,range=1.45f,ranged=false,count=2,dr=0.20f,
+            trainTime=6f,hp=410,dmg=100,rate=1.9f,speed=2.16f,range=1.45f,ranged=false,count=2,dr=0.20f,
             roleAr="unit.cavalry.role",strongAr="unit.cavalry.strong",weakAr="unit.cavalry.weak"},
         new UnitDef{kind="catapult",nameAr="unit.catapult.name",buildingKind="forge",buildingAr="unit.catapult.bldg",
-            cost=420,trainTime=8f,hp=320,dmg=58,rate=4.2f,speed=0.864f,range=11.0f,ranged=true,count=1,dr=0.05f,
+            trainTime=8f,hp=320,dmg=58,rate=4.2f,speed=0.864f,range=11.0f,ranged=true,count=1,dr=0.05f,
             splashRadius=3.0f,
             roleAr="unit.catapult.role",strongAr="unit.catapult.strong",weakAr="unit.catapult.weak"},
     };
     public static readonly UnitDef[] AllMagic = {
         new UnitDef{kind="firemage",nameAr="unit.firemage.name",buildingKind="barracks",buildingAr="unit.firemage.bldg",
-            cost=180,trainTime=4f,hp=175,dmg=40,rate=2.0f,speed=1.34f,range=6.4f,ranged=true,count=2,dr=0.10f,
+            trainTime=4f,hp=175,dmg=40,rate=2.0f,speed=1.34f,range=6.4f,ranged=true,count=2,dr=0.10f,
             magic=true,splashRadius=2.2f,
             roleAr="unit.firemage.role",strongAr="unit.firemage.strong",weakAr="unit.firemage.weak"},
         new UnitDef{kind="magicarcher",nameAr="unit.magicarcher.name",buildingKind="archery",buildingAr="unit.magicarcher.bldg",
-            cost=120,trainTime=3.5f,hp=185,dmg=38,rate=2.1f,speed=1.45f,range=6.2f,ranged=true,count=3,dr=0.10f,
+            trainTime=3.5f,hp=185,dmg=38,rate=2.1f,speed=1.45f,range=6.2f,ranged=true,count=3,dr=0.10f,
             magic=true,
             roleAr="unit.magicarcher.role",strongAr="unit.magicarcher.strong",weakAr="unit.magicarcher.weak"},
         new UnitDef{kind="shadowknight",nameAr="unit.shadowknight.name",buildingKind="knighthall",buildingAr="unit.shadowknight.bldg",
-            cost=260,trainTime=5f,hp=400,dmg=96,rate=2.1f,speed=1.22f,range=1.30f,ranged=false,count=2,dr=0.35f,
+            trainTime=5f,hp=400,dmg=96,rate=2.1f,speed=1.22f,range=1.30f,ranged=false,count=2,dr=0.35f,
             magic=true,
             roleAr="unit.shadowknight.role",strongAr="unit.shadowknight.strong",weakAr="unit.shadowknight.weak"},
         new UnitDef{kind="darkcavalry",nameAr="unit.darkcavalry.name",buildingKind="knighthall",buildingAr="unit.darkcavalry.bldg",
-            cost=340,trainTime=6f,hp=360,dmg=88,rate=2.0f,speed=2.15f,range=1.50f,ranged=false,count=2,dr=0.20f,
+            trainTime=6f,hp=360,dmg=88,rate=2.0f,speed=2.15f,range=1.50f,ranged=false,count=2,dr=0.20f,
             magic=true,
             roleAr="unit.darkcavalry.role",strongAr="unit.darkcavalry.strong",weakAr="unit.darkcavalry.weak"},
         new UnitDef{kind="darkcatapult",nameAr="unit.darkcatapult.name",buildingKind="forge",buildingAr="unit.darkcatapult.bldg",
-            cost=420,trainTime=8f,hp=290,dmg=50,rate=4.2f,speed=0.85f,range=11.8f,ranged=true,count=1,dr=0.05f,
+            trainTime=8f,hp=290,dmg=50,rate=4.2f,speed=0.85f,range=11.8f,ranged=true,count=1,dr=0.05f,
             magic=true,splashRadius=3.0f,
             roleAr="unit.darkcatapult.role",strongAr="unit.darkcatapult.strong",weakAr="unit.darkcatapult.weak"},
     };
@@ -2184,7 +2188,13 @@ public class BattleManager : MonoBehaviour
     // No combat value anywhere in this block: the mine makes gold, the store
     // raises the ceiling, the miners are the visible crew and nothing else.
     public bool econBusy;
-    public static int MineRate(int lvl){ return lvl<=1?2:lvl==2?4:7; }          // gold per second
+    // Kesho approved the balance table on 2026-01-01 12:46 EET via main: 4 / 7 / 11 per second by mine
+    // level. At 2/4/7 a level-1 mine paid 2/s, so a ten-minute match yielded about 3,400 elixir
+    // against 2,600 of buildings - there was no army in that budget.
+    public static int MineRate(int lvl){ return lvl<=1?4:lvl==2?7:11; }          // elixir per second
+    // One source for the passive trickle both sides get (was a literal 1.2 in the regen loop). Kesho
+    // approved 2.0 with the mine rates above.
+    public const float PassiveElixirRate = 2.0f;
     // mine: 360 and 540 on purpose - at +2/s and +3/s that is 180s of payback
     // at every level (Adam: flat three minutes, income stays 2/4/7).
     // every building has three levels. Cost x1.8 and time x1.6 per level, on a
@@ -2915,8 +2925,8 @@ public class BattleManager : MonoBehaviour
         // mine income and under the same gold cap. He named the number when he set the 1500
         // start, so it is an instruction and not a balance guess. Mana above is deliberately
         // untouched and unrelated: do not couple the two rates.
-        if(elixirP<GoldCap(0)) elixirP=Mathf.Min(GoldCap(0),elixirP+dt*1.2f);
-        if(elixirC<GoldCap(1)) elixirC=Mathf.Min(GoldCap(1),elixirC+dt*1.2f);
+        if(elixirP<GoldCap(0)) elixirP=Mathf.Min(GoldCap(0),elixirP+dt*PassiveElixirRate);
+        if(elixirC<GoldCap(1)) elixirC=Mathf.Min(GoldCap(1),elixirC+dt*PassiveElixirRate);
         foreach(var w in wells){
             int near0=0,near1=0;
             foreach(var e in entities){
@@ -3689,23 +3699,28 @@ public class BattleManager : MonoBehaviour
     public int BattalionCount(int team){ int n=0;
         foreach(var b in battalions) if(b.team==team&&b.AliveCount>0) n++; return n; }
     public static bool IsBattalionKind(UnitDef def){ return def.kind!="catapult"&&def.kind!="darkcatapult"; }
+    // Kesho approved these on 2026-01-01 12:46 EET via main. Per soldier; a battalion is 30 of them,
+    // so the card reads 540 for a swordsman, not 150 and not 1,200. The two catapults are not
+    // battalion kinds and charge their own 320.
     public static int PerSoldierCost(UnitDef def){
         switch(def.kind){
-            case "swordsman": return 40; case "archer": return 50;
-            case "knight": return 110; case "cavalry": return 95;
-            case "firemage": return 90; case "magicarcher": return 50;
-            case "shadowknight": return 110; case "darkcavalry": return 95;
-            case "catapult": return 280; case "darkcatapult": return 280;
-            default: return def.cost; } }
+            case "swordsman": return 18; case "archer": return 20;
+            case "knight": return 40; case "cavalry": return 34;
+            case "firemage": return 22; case "magicarcher": return 21;
+            case "shadowknight": return 38; case "darkcavalry": return 32;
+            case "catapult": return 320; case "darkcatapult": return 320;
+            default: return 320; } }
+    // Kesho via main, 2026-01-01 12:48 EET: every battalion trains in two minutes flat - 30 soldiers at
+    // 4 s each, for all eight battalion kinds. Training time no longer separates a swordsman from a
+    // knight; price is the only thing that does now, and that is deliberate. The catapults are not
+    // battalion kinds and keep their single unit at 30 s. A building upgrade still speeds training
+    // (TrainTimeFactor: 0.85 per level), so a level-3 barracks turns a battalion in 87 s.
+    public const float BattalionSoldierSeconds = 4f;   // 30 of them = the two minutes
+    public const float CatapultTrainSeconds = 30f;
     public static float PerSoldierTime(UnitDef def){
-        switch(def.kind){
-            case "swordsman": return 0.55f; case "archer": return 0.65f;
-            case "knight": return 0.9f; case "cavalry": return 1.1f;
-            case "firemage": return 0.8f; case "magicarcher": return 0.65f;
-            case "shadowknight": return 0.9f; case "darkcavalry": return 1.1f;
-            default: return def.trainTime; } }
+        return IsBattalionKind(def)?BattalionSoldierSeconds:CatapultTrainSeconds; }
     public static int WholeBattalionCost(UnitDef def){
-        return IsBattalionKind(def)?PerSoldierCost(def)*BattalionSoldiers:def.cost; }
+        return IsBattalionKind(def)?PerSoldierCost(def)*BattalionSoldiers:PerSoldierCost(def); }
 
     // train a WHOLE battalion at once: 30 soldiers + leader (Adam)
     public bool TryTrain(int team, UnitDef def, int lane=1, Entity atBuilding=null)

@@ -6725,7 +6725,7 @@ public class TestDriver : MonoBehaviour
                 Debug.Log("[TKFACTION] civ="+civ+" kind="+d.kind+" hp="+d.hp.ToString("F0")+
                     " dmg="+d.dmg.ToString("F0")+" rate="+d.rate.ToString("F2")+
                     " range="+d.range.ToString("F2")+" speed="+d.speed.ToString("F2")+
-                    " cost="+d.cost+" count="+d.count+" dr="+d.dr.ToString("F2")+
+                    " cost="+BattleManager.WholeBattalionCost(d)+" count="+d.count+" dr="+d.dr.ToString("F2")+
                     " magic="+d.magic+" splash="+d.splashRadius.ToString("F1"));
         {
             var b=game.battle;
@@ -6782,6 +6782,22 @@ public class TestDriver : MonoBehaviour
                       " band="+UnitDef.EffLowPct.ToString("F0")+"-"+UnitDef.EffHighPct.ToString("F0")+
                       "% base=1 elixir = "+UnitDef.BaseHpPerElixir.ToString("F0")+" hp = "+
                       UnitDef.BaseDpsPerElixir.ToString("F2")+" dps");
+            // The approved table, printed as it is in force (Kesho via main, 2026-01-01 12:46 EET): the
+            // income numbers and the price the card charges for every unit, so the next run proves the
+            // edit is live instead of assuming it landed.
+            {
+                var pr=new System.Text.StringBuilder();
+                foreach(var d in rows)
+                    pr.Append(' ').Append(d.kind).Append('=').Append(BattleManager.WholeBattalionCost(d));
+                var pt=new System.Text.StringBuilder();
+                foreach(var d in rows)
+                    pt.Append(' ').Append(d.kind).Append('=').Append(
+                        (BattleManager.PerSoldierTime(d)*(BattleManager.IsBattalionKind(d)?BattleManager.BattalionSoldiers:1)).ToString("F0")+"s");
+                Debug.Log("[TKBAL] approved mine="+BattleManager.MineRate(1)+"/"+BattleManager.MineRate(2)+
+                          "/"+BattleManager.MineRate(3)+" per second passive="+
+                          BattleManager.PassiveElixirRate.ToString("F1")+" per second cardPrices="+pr.ToString().Trim()+
+                          " trainTimes="+pt.ToString().Trim());
+            }
             Check("balance base: every unit added since ebf77a7 is priced off the base", bad==0);
         }
         // ===== wall vs building (Kesho, 2026-12-28) =====
