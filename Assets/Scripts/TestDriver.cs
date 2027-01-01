@@ -348,6 +348,34 @@ public class TestDriver : MonoBehaviour
         }
     }
 
+    // Every capture says what unit is nearest the lens, how far it is, how big it measures and how much
+    // of the frame it covers (main, 2027-01-01 23:44 EET). A unit a metre from the lens fills a frame
+    // exactly like a unit 300 m tall, and a still with no other reference cannot tell them apart - the
+    // two pale shapes in 44-castle-blue were explained to Kesho as the darkcavalry's legs at 300 m, and
+    // that explanation has to be measured rather than repeated.
+    void NearestUnit(string name)
+    {
+        var cam = game.Cam;
+        if (cam == null) return;
+        Vector3 cp = cam.transform.position;
+        Entity best = null; float bestD = 1e9f;
+        foreach (var e in game.battle.entities)
+        {
+            if (e == null || !e.isUnit || !e.Alive || e.model == null) continue;
+            float d = Vector3.Distance(cp, e.Pos);
+            if (d < bestD) { bestD = d; best = e; }
+        }
+        if (best == null) { Debug.Log("[TKNEAR] " + name + " nearestUnit=none"); return; }
+        float size = GameBootstrap.UnitModelSize(best.model);
+        float cover = 0f;
+        Vector3 v0 = cam.WorldToViewportPoint(best.Pos);
+        Vector3 v1 = cam.WorldToViewportPoint(best.Pos + Vector3.up * Mathf.Max(0.2f, size));
+        if (v0.z > 0f && v1.z > 0f) cover = Mathf.Abs(v1.y - v0.y) * 100f;   // viewport, not pixels
+        Debug.Log("[TKNEAR] " + name + " nearestUnit=" + best.kind + " team=" + best.team +
+                  " distToCamera=" + bestD.ToString("F1") + "m size=" + size.ToString("F2") + "m" +
+                  " frameHeight=" + cover.ToString("F1") + "% at=" +
+                  best.Pos.x.ToString("F1") + "," + best.Pos.z.ToString("F1"));
+    }
     void Capture(string name)
     {
         var cam = game.Cam;
@@ -367,6 +395,7 @@ public class TestDriver : MonoBehaviour
         Destroy(tex); Destroy(rt);
         log.Add("SHOT "+name);
         DumpBodies(name);   // whoever is in this frame is named in the log, not whoever was up at boot
+        NearestUnit(name);  // and what is standing in front of the lens, which no still frame can say
         // every frame says where the camera stood and what it was pointed at (2026-12-29): two
         // captures came back as a bare surface and a picture cannot say whether that was the ground,
         // a cliff or the inside of a mesh. The position makes the next one answerable from the log.
