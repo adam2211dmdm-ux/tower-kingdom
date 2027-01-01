@@ -48,7 +48,7 @@ OUT=$(cd "$WORK" && DOTNET_CLI_TELEMETRY_OPTOUT=1 "$DOTNET" build -v q --nologo 
 # Object.GetInstanceID() is obsolete-as-error in Unity 6 and this gate passed the code because the
 # stripped player assemblies do not mark it. It is never reference-set noise - the member was found
 # and it is banned - so it is counted without filtering.
-HITS=$(echo "$OUT" | grep -E 'error (CS0103|CS0106|CS0116|CS0128|CS0136|CS0161|CS0165|CS0201|CS0619|CS1002|CS1003|CS1022|CS1513|CS1519|CS1520|CS1525|CS1529|CS1597|CS8803)' | sort -u)
+HITS=$(echo "$OUT" | grep -E 'error (CS0103|CS0106|CS0116|CS0128|CS0136|CS0161|CS0165|CS0201|CS0841|CS0619|CS1002|CS1003|CS1022|CS1513|CS1519|CS1520|CS1525|CS1529|CS1597|CS8803)' | sort -u)
 # CS0122 is "inaccessible due to its protection level". Run 52932556030 lost its build to exactly
 # that: the test driver called BattleManager.AcquireTarget, which is private, and this gate passed it
 # because CS0122 was not in any family it counted. A stripped Unity assembly can report CS0122 too,

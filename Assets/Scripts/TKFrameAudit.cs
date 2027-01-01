@@ -165,7 +165,7 @@ public class TKFrameProbe : MonoBehaviour
             if(probe==null) continue;                 // no LOD files beside it: single mesh is correct
             lodFail++;
             Debug.Log("[TKLODGATE] FAIL "+k+" has "+stem+"_LOD1 beside it and withLODGroup=0, renderers="
-                +byModel[k][0]+" tris="+(perModelTris.ContainsKey(k)?perModelTris[k]:0));
+                +byModel[k][0]);
         }
         Debug.Log("[TKLODGATE] kindsProbed="+lodProbed+" missingGroup="+lodFail
             +" verdict="+(lodFail==0?"PASS":"FAIL"));
