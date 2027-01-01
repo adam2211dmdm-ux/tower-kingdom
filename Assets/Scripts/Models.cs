@@ -904,6 +904,37 @@ public static class Models
             {"gold","Models/shared_sheets/gold"},
             {"Standard","Models/shared_sheets/standard"},
             {"Foam","Models/shared_sheets/foam"},
+            // Kesho via main, 2026-01-01 13:05 EET: Muse's round-two unit sheets. One key per
+            // runtime material name, file lowercased; a key that does not match the audit line
+            // leaves the slot bare with the sheet sitting in the folder looking done.
+            {"Black","Models/shared_sheets/black"},
+            {"Leather","Models/shared_sheets/leather"},
+            {"Skin","Models/shared_sheets/skin"},
+            {"armor_blue","Models/shared_sheets/armor_blue"},
+            {"cloth_blue_d","Models/shared_sheets/cloth_blue_d"},
+            {"cloth_blue_l","Models/shared_sheets/cloth_blue_l"},
+            {"eye_blue","Models/shared_sheets/eye_blue"},
+            {"gem_blue","Models/shared_sheets/gem_blue"},
+            {"hair_brown","Models/shared_sheets/hair_brown"},
+            {"ivory","Models/shared_sheets/ivory"},
+            {"leather_l","Models/shared_sheets/leather_l"},
+            {"lips","Models/shared_sheets/lips"},
+            {"medic_red","Models/shared_sheets/medic_red"},
+            {"medic_white","Models/shared_sheets/medic_white"},
+            {"stretcher_canvas","Models/shared_sheets/stretcher_canvas"},
+            {"Antler","Models/shared_sheets/antler"},
+            {"Pink","Models/shared_sheets/pink"},
+            {"White","Models/shared_sheets/white"},
+            {"brass","Models/shared_sheets/brass"},
+            {"coin_gold","Models/shared_sheets/coin_gold"},
+            {"eye_brown","Models/shared_sheets/eye_brown"},
+            {"gem_red","Models/shared_sheets/gem_red"},
+            {"loot_sack","Models/shared_sheets/loot_sack"},
+            {"skin_l","Models/shared_sheets/skin_l"},
+            {"spy_disguise_cloth","Models/shared_sheets/spy_disguise_cloth"},
+            {"spy_leather","Models/shared_sheets/spy_leather"},
+            {"spy_vial","Models/shared_sheets/spy_vial"},
+            {"steel_l","Models/shared_sheets/steel_l"},
         };
     static int BindSharedSheets(Renderer[] rends)
     {
@@ -936,9 +967,13 @@ public static class Models
     public static int TemporaryTextureBinding(GameObject go,string modelName)
     {
         if(go==null||string.IsNullOrEmpty(modelName)) return 0;
+        // main, 2026-01-01 13:05 EET: a model installed at the Models root (spy, deer, ship_blue,
+        // ship_red, the bush) returned here and was never bound at all - which is why the spy's
+        // `gold` stayed bare with a shared sheet already in the map, and why Standard on the
+        // waterworks did. The root is a folder like any other: empty prefix, sheets in Models/
+        // and Models/textures/.
         int slash=modelName.LastIndexOf('/');
-        if(slash<=0) return 0;                        // only models installed in their own folder
-        string folder=modelName.Substring(0,slash);   // e.g. "gm_v5"
+        string folder=slash<=0?"":modelName.Substring(0,slash);   // "" = the Models root, else e.g. "gm_v5"
         // Bind only what the package actually ships, in the model's own folder or its textures/
         // subfolder. A material whose texture is not in the package is left flat and named in the
         // log; nothing is invented, so a package that ships nothing (the catapult) stays visibly
