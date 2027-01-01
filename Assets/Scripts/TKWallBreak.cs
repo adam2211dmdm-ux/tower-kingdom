@@ -138,6 +138,16 @@ public class TKWallBreak : MonoBehaviour
                             if (e == null || e.isUnit || !e.Alive) continue;
                             Vector3 q = e.Pos - c; q.y = 0f; d = Mathf.Min(d, q.magnitude);
                         }
+                        // The ring needs its own land, not just an empty centre: a centre on open
+                        // ground still put the west leg at x=-65, which is sea, and 12 of the 20
+                        // pieces were refused before the drag could place them (run 53207493065).
+                        // All four leg corners are judged by the same rules a player is judged by.
+                        float cx0 = Mathf.Round((c.x - 2f * S) / S) * S, cz0 = Mathf.Round(c.z - 2f * S);
+                        float ca = cx0 + (perLeg - 1) * S, cb = cz0 + Perp + (perLeg - 1) * S;
+                        if (!g.CanBuildAt(0, "wall", new Vector3(cx0, 0f, cz0), 0f) ||
+                            !g.CanBuildAt(0, "wall", new Vector3(ca, 0f, cz0 + Perp), 90f) ||
+                            !g.CanBuildAt(0, "wall", new Vector3(ca - Perp, 0f, cb), 0f) ||
+                            !g.CanBuildAt(0, "wall", new Vector3(ca - Perp, 0f, cb - Perp), 90f)) continue;
                         if (d > rcBest) { rcBest = d; rc = c; }
                     }
                 float xW = Mathf.Round((rc.x - 2f * S) / S) * S;   // on the drag's piece grid
@@ -165,7 +175,18 @@ public class TKWallBreak : MonoBehaviour
                     g.BeginPlacingForTest("wall");
                     g.WallDragBegin(legAt[li] - legDir[li] * 0.4f);
                     g.WallDragUpdate(legAt[li] + legDir[li] * ((perLeg - 1) * S));
-                    built += g.WallDragRelease();
+                    int n = g.WallDragRelease();
+                    built += n;
+                    // A leg that stops early says how far it got and why, from the same rule function
+                    // the drag asked, so a short leg is a named refusal rather than a smaller number.
+                    string why = "";
+                    for (int pi = n; pi < perLeg; pi++)
+                    {
+                        Vector3 pp = legAt[li] + legDir[li] * (pi * S);
+                        string r = g.PlacementRefusal(0, "wall", pp, legDir[li].x != 0f ? 0f : 90f);
+                        if (r.Length > 0) { why = " firstRefusalAt=" + pi + " reason=" + r; break; }
+                    }
+                    Debug.Log("[TKWALLBREAK] leg " + li + " placed=" + n + "/" + perLeg + why);
                 }
                 foreach (var e in g.battle.entities)
                     if (e != null && e.team == 0 && e.kind == "wall") { e.constructT = 0f; e.hp = e.maxHp; }
