@@ -1870,6 +1870,11 @@ public class BattleManager : MonoBehaviour
         // kind so the audit says "this kind cannot be textured" and not just "this material is bare".
         var perKind=new System.Collections.Generic.Dictionary<string,int[]>(); // [materials, bare, meshes, meshesWithUv]
         var bareNames=new System.Collections.Generic.Dictionary<string,string>();
+        // The summary line caps the name list at 200 characters, so a model with fourteen bare slots
+        // printed seven and looked complete (main, 2026-01-01 07:32 EET: he wants the full list, not
+        // a sample). One line per bare slot, once per model and material, so the inventory is complete
+        // and still short: [TKTEXSLOT] model=archery mat=iron mesh=ArcheryIron.
+        var bareSlots=new System.Collections.Generic.HashSet<string>();
         foreach(var e in entities){
             if(e==null||e.model==null) continue;
             string tag=e.kind+(e.isUnit?(" team="+e.team):(" civ="+e.civ+" team="+e.team));
@@ -1897,6 +1902,9 @@ public class BattleManager : MonoBehaviour
                     if(m.mainTexture==null){
                         bare++;
                         string key=e.kind;
+                        if(bareSlots.Add(key+"|"+mname))
+                            Debug.Log("[TKTEXSLOT] model="+key+" mat="+mname+" mesh="+(me!=null?me.name:"-")+
+                                      " uv="+(me!=null&&me.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord0)));
                         string prev; if(!bareNames.TryGetValue(key,out prev)||prev.Length<200)
                             bareNames[key]=(prev==null?"":prev)+" "+m.name;
                     }
