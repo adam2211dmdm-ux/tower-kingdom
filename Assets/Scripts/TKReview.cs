@@ -27,6 +27,7 @@ public class TKReview : MonoBehaviour
     }
 
     GameBootstrap g;
+    float lastGrossMineP, lastGrossPassiveP, lastGrossMineC, lastGrossPassiveC, lastGrossT, lastWalletP;
 
     IEnumerator Start()
     {
@@ -75,6 +76,7 @@ public class TKReview : MonoBehaviour
         Debug.Log("[TKRV] econ plan setCost=" + setCost + " (" + setDetail + ") oneBattalion=" + batCost
             + " fiveBattalions=" + fiveBats + " buildingsPlusFive=" + (setCost + fiveBats));
 
+        lastWalletP = g.battle.elixirP;
         float[] marks = { 120f, 300f, 480f };
         int mi = 0;
         float t = 0f;
@@ -85,6 +87,32 @@ public class TKReview : MonoBehaviour
             t += Time.deltaTime;
             if (t - lastSample < 10f) continue;
             lastSample = t;
+            // Income printed in the same frame as the wallet, never deduced from the wallet: the mine
+            // rate in force, how many mines each side has and at what level, the passive, and the
+            // gross elixir actually added since the last sample. A wallet delta cannot tell income
+            // that never arrived from income that arrived and was spent (main, 2026-01-01 20:48 EET).
+            int mines0 = 0, mines1 = 0, lvlSum0 = 0, lvlSum1 = 0;
+            foreach (var e in g.battle.entities)
+            {
+                if (e == null || e.kind != "elixirmine" || !e.Alive || e.constructT > 0) continue;
+                if (e.team == 0) { mines0++; lvlSum0 += Mathf.Clamp(e.buildingLevel, 1, 3); }
+                else { mines1++; lvlSum1 += Mathf.Clamp(e.buildingLevel, 1, 3); }
+            }
+            float gmP = g.battle.grossMineP - lastGrossMineP, gpP = g.battle.grossPassiveP - lastGrossPassiveP;
+            float gmC = g.battle.grossMineC - lastGrossMineC, gpC = g.battle.grossPassiveC - lastGrossPassiveC;
+            float span = t - lastGrossT;
+            lastGrossMineP = g.battle.grossMineP; lastGrossPassiveP = g.battle.grossPassiveP;
+            lastGrossMineC = g.battle.grossMineC; lastGrossPassiveC = g.battle.grossPassiveC;
+            lastGrossT = t;
+            Debug.Log("[TKRV] income t=" + t.ToString("F0")
+                + " mineRate=1:" + BattleManager.MineRate(1) + "/2:" + BattleManager.MineRate(2)
+                + "/3:" + BattleManager.MineRate(3) + " passive=" + BattleManager.PassiveElixirRate
+                + " minesP=" + mines0 + " levelsSumP=" + lvlSum0 + " minesC=" + mines1 + " levelsSumC=" + lvlSum1
+                + " grossPerSecP=" + (span > 0.01f ? ((gmP + gpP) / span).ToString("F2") : "-")
+                + " minePerSecP=" + (span > 0.01f ? (gmP / span).ToString("F2") : "-")
+                + " passivePerSecP=" + (span > 0.01f ? (gpP / span).ToString("F2") : "-")
+                + " spendPerSecP=" + (span > 0.01f ? (((gmP + gpP) - (g.battle.elixirP - lastWalletP)) / span).ToString("F2") : "-"));
+            lastWalletP = g.battle.elixirP;
             Debug.Log("[TKRV] econ t=" + t.ToString("F0")
                 + " elixirP=" + Mathf.RoundToInt(g.battle.elixirP) + " elixirC=" + Mathf.RoundToInt(g.battle.elixirC)
                 + " woodP=" + g.battle.wood[0] + " ironP=" + g.battle.iron[0]

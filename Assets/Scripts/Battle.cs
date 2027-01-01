@@ -866,6 +866,11 @@ public class BattleManager : MonoBehaviour
     // crafting resources: wood (lumberjacks) + iron (miners) -> equipment tiers
     public int[] wood={0,0}, iron={0,0}, bowTier={0,0}, armorTier={0,0};
     public float[] water={0f,0f}; public float[] cookBank={0f,0f}; public int[] fish={0,0}; public float[] meals={120f,120f};
+    // Gross elixir actually added, split by source (main, 2026-01-01 20:48 EET). The review read a
+    // wallet delta of 3.25 elixir a second where the approved table says 2.0 passive plus 4/7/11 a
+    // mine, and a delta cannot say whether the difference is income that never arrived or income
+    // that arrived and was spent. These counters are the income itself.
+    public float grossMineP, grossMineC, grossPassiveP, grossPassiveC;
     public int[] armorLvl={0,0}, weaponLvl={0,0}, shieldLvl={0,0}, bowLvl={0,0}; public float WaterCap(int team){ float cap=0; foreach(var e in entities) if(e.team==team&&e.kind=="waterworks"&&e.Alive&&e.constructT<=0) cap+=500f*e.buildingLevel; return cap; }
     public float[] mana={50f,50f};
     // Adam: food and water bite. supplyDmg/supplySpd scale a starving army,
@@ -2280,8 +2285,8 @@ public class BattleManager : MonoBehaviour
             bool full=cur>=cap-0.01f;
             if(!full){
                 float gain=dt*MineRate(lvl);
-                if(e.team==0) elixirP=Mathf.Min(cap,elixirP+gain);
-                else elixirC=Mathf.Min(cap,elixirC+gain);
+                if(e.team==0){ elixirP=Mathf.Min(cap,elixirP+gain); grossMineP+=gain; }
+                else { elixirC=Mathf.Min(cap,elixirC+gain); grossMineC+=gain; }
             }
             SyncMineMiners(e,lvl,full);
         }
@@ -2950,8 +2955,8 @@ public class BattleManager : MonoBehaviour
         // mine income and under the same gold cap. He named the number when he set the 1500
         // start, so it is an instruction and not a balance guess. Mana above is deliberately
         // untouched and unrelated: do not couple the two rates.
-        if(elixirP<GoldCap(0)) elixirP=Mathf.Min(GoldCap(0),elixirP+dt*PassiveElixirRate);
-        if(elixirC<GoldCap(1)) elixirC=Mathf.Min(GoldCap(1),elixirC+dt*PassiveElixirRate);
+        if(elixirP<GoldCap(0)){ elixirP=Mathf.Min(GoldCap(0),elixirP+dt*PassiveElixirRate); grossPassiveP+=dt*PassiveElixirRate; }
+        if(elixirC<GoldCap(1)){ elixirC=Mathf.Min(GoldCap(1),elixirC+dt*PassiveElixirRate); grossPassiveC+=dt*PassiveElixirRate; }
         foreach(var w in wells){
             int near0=0,near1=0;
             foreach(var e in entities){
