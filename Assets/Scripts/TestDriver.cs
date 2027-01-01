@@ -678,6 +678,32 @@ public class TestDriver : MonoBehaviour
     // standing in it cannot be named, so this lists what the camera has in frustum between itself and
     // the subject: transform name, root, mesh, world size, lossy scale, material and texture. A prop
     // imported at the wrong scale shows up here as a number, not a guess about the framing.
+    // The imported mesh against the drawn renderer (main, 2026-01-01 05:24 EET). If the mesh's own
+    // bounds come back 0.34 m, the importer scaled the mesh and the transform was never the story;
+    // if the mesh measures 33.9 m while the renderer measures 0.34, something above it is scaling.
+    // One line, and it separates the two answers.
+    string ImportLine(GameObject go)
+    {
+        if(go==null) return " import=none";
+        Bounds rb=default(Bounds); bool rh=false;
+        Bounds mb=default(Bounds); bool mh=false;
+        foreach(var r in go.GetComponentsInChildren<Renderer>(true)){
+            if(r==null) continue;
+            if(!rh){ rb=r.bounds; rh=true; } else rb.Encapsulate(r.bounds);
+            Mesh m=null;
+            var mf=r.GetComponent<MeshFilter>(); if(mf!=null) m=mf.sharedMesh;
+            var smr=r as SkinnedMeshRenderer; if(smr!=null) m=smr.sharedMesh;
+            if(m==null) continue;
+            var b=m.bounds;
+            Vector3 sc=r.transform.lossyScale;
+            b.size=Vector3.Scale(b.size,sc);
+            b.center=Vector3.Scale(b.center,sc)+r.transform.position;
+            if(!mh){ mb=b; mh=true; } else mb.Encapsulate(b);
+        }
+        return " rendererBounds="+(rh?rb.size.x.ToString("F2")+"x"+rb.size.y.ToString("F2")+"x"+rb.size.z.ToString("F2"):"none")+
+               " meshBounds="+(mh?mb.size.x.ToString("F2")+"x"+mb.size.y.ToString("F2")+"x"+mb.size.z.ToString("F2"):"none");
+    }
+
     void InViewLog(Vector3 subject)
     {
         var cam=game.Cam;
@@ -1439,12 +1465,19 @@ public class TestDriver : MonoBehaviour
                       // base instead of the castle. The instrument and the picture now measure the same thing.
                       " camAt="+(game.Cam!=null?game.Cam.transform.position.x.ToString("F1")+","+game.Cam.transform.position.y.ToString("F1")+","+game.Cam.transform.position.z.ToString("F1"):"-")+
                       " camToLook="+(game.Cam!=null?Vector3.Distance(game.Cam.transform.position,look).ToString("F1"):"-")+
+                      ImportLine(king.model)+
                       " modelScale="+(king.model!=null?king.model.transform.lossyScale.x.ToString("F4"):"-")+
                       " parentScale="+(king.model!=null&&king.model.transform.parent!=null?king.model.transform.parent.lossyScale.x.ToString("F4"):"-")+
                       " framed="+FramedLine(king,king.Pos));
             InViewLog(look);
             Capture("44-castle-"+(t==0?"blue":"red"));
             game.camOverride=cOvWas;
+        }
+        // one control building, so the castle's numbers have something ordinary beside them
+        foreach(var e in game.battle.entities){
+            if(e==null||e.isUnit||e.model==null||e.kind=="king") continue;
+            Debug.Log("[TKIMPORT] control kind="+e.kind+" model="+Models.SourceOf(e.model)+ImportLine(e.model));
+            break;
         }
         // dragon: one per team, out of the roosts CreaturePortraits already brought to level 2
         for(int t=0;t<2;t++){
