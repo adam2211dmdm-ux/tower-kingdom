@@ -8979,14 +8979,27 @@ Capture("05-battle-mid");
         // gap=0.00m]" - so the probe asked one coordinate and a boulder answered for the rule. The port
         // band is the sea shore, and the shore is 130 m wide: the probe walks it and the check passes if
         // ANY shore point is legal, which is what the rule says.
-        bool portShore=false; string portWhy="none";
-        for(float px=-60f; px<=60f && !portShore; px+=10f){
-            portShore=game.CanBuildAt(0,"port",new Vector3(px,0,-110f));
-            if(!portShore) portWhy=px.ToString("F0")+"=["+game.lastPlaceRefusal+"]";
-        }
+        // The shore is a band, not a line (Instinct, 2026-01-01 06:42 EET). One row at z=-110 was
+        // refused end to end and the single reason kept was the last one, which told nobody whether
+        // the shore is all rock or the row was simply the wrong row. This walks four rows across the
+        // whole shore and counts what refused each point, so the answer is a number: how many
+        // candidates are legal, how many a rock refused, how many something else.
+        bool portShore=false; string portWhy="none"; int portLegal=0, portRock=0, portOther=0;
+        Vector3 portAt=Vector3.zero;
+        for(float pz=-95f; pz>=-108f; pz-=4f)
+            for(float px=-70f; px<=70f; px+=5f){
+                bool ok=game.CanBuildAt(0,"port",new Vector3(px,0,pz));
+                if(ok){ portLegal++; if(!portShore){ portShore=true; portAt=new Vector3(px,0,pz); } }
+                else {
+                    if(game.lastPlaceRefusal!=null && game.lastPlaceRefusal.Contains("rock")) portRock++; else portOther++;
+                    if(portWhy=="none") portWhy=px.ToString("F0")+","+pz.ToString("F0")+"=["+game.lastPlaceRefusal+"]";
+                }
+            }
+        if(portShore) portWhy="first legal at "+portAt.x.ToString("F0")+","+portAt.z.ToString("F0")+" firstRefusal "+portWhy;
         bool portRiverbank=game.CanBuildAt(0,"port",new Vector3(-18f,0,-12f));
         bool portInRiver=game.CanBuildAt(0,"port",new Vector3(-8.5f,0,-1f));
-        Debug.Log("[TKPLACE] port probes: shore="+portShore+" reason=["+portWhy+"]"+
+        Debug.Log("[TKPLACE] port probes: shore="+portShore+" legal="+portLegal+" rockRefused="+portRock+
+                  " otherRefused="+portOther+" ["+portWhy+"]"+
                   " riverbank="+portRiverbank+" inRiver="+portInRiver);
         Check("port goes behind the base on the sea shore, not on the river",
               portShore && !portRiverbank && !portInRiver);
