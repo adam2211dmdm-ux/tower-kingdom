@@ -399,6 +399,16 @@ jobs:
           # A model that ships LOD files beside it must carry a LODGroup (main, 2026-01-01 01:45 EET).
           # farm_crop shipped _LOD1/_LOD2 and drew LOD0 for ever while the frame table said
           # withLODGroup=0; the audit now names it and this gate fails on it.
+          # A pack that arrives at the wrong size is named at install (main, 2026-01-01 05:22 EET).
+          # The blue castle was 100x small for runs and nothing failed: it was quietly corrected, or
+          # not corrected at all. The bridge still fixes the size; this line stops the delivery from
+          # being accepted silently.
+          sizef=$(grep -h 'TKINSTALL\] WRONG-SIZE' proof/proof-*.log 2>/dev/null | wc -l)
+          if [ "$sizef" -ne 0 ]; then
+            echo "::error::$sizef installed models are not the size their kind expects - see TKINSTALL lines"
+            grep -h 'TKINSTALL\] WRONG-SIZE' proof/proof-*.log 2>/dev/null | head -5
+            exit 1
+          fi
           lodf=$(grep -h 'TKLODGATE\] FAIL' proof/proof-*.log 2>/dev/null | wc -l)
           if [ "$lodf" -ne 0 ]; then
             echo "::error::$lodf models ship LOD files and have no LODGroup - see TKLODGATE lines"

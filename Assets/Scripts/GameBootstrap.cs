@@ -3073,6 +3073,15 @@ public class GameBootstrap : MonoBehaviour
                     if(ratio>1.15f || ratio<0.87f){
                         model.transform.localScale=Vector3.one*measuredScale;
                         sizeFix=ratio;
+                        // A delivery that is not the size its kind expects is named at the door, and the
+                        // proof gate fails on the line (main, 2026-01-01 05:22 EET: an install-time check
+                        // is worth more than any explanation of the 100x). The bridge still corrects the
+                        // size, so the game is right either way; the line is what stops the next one from
+                        // being corrected silently and shipped.
+                        Debug.Log("[TKINSTALL] WRONG-SIZE kind="+kind+" civ="+bciv+" model="+modelName+
+                                  " raw="+raw.ToString("F3")+" target="+target.ToString("F3")+
+                                  " ratio="+ratio.ToString("F3")+" spawnedAt="+modelScale.ToString("F4")+
+                                  " correctedTo="+measuredScale.ToString("F4"));
                         Debug.Log("[TKSCALE] kind="+kind+" civ="+bciv+" constant="+constant.ToString("F3")+
                                   " measured="+raw.ToString("F3")+" scale "+modelScale.ToString("F3")+" -> "+
                                   measuredScale.ToString("F3")+" decided=measured-bridge rect=bridge x"+ratio.ToString("F3")+fp+coreNote);
