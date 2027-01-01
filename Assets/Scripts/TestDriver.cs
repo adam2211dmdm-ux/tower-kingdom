@@ -380,6 +380,18 @@ public class TestDriver : MonoBehaviour
                       " pan="+game.CamPanPos.x.ToString("F1")+","+game.CamPanPos.z.ToString("F1")+
                       " zoom="+game.CamZoomForTest.ToString("F2")+" groundUnder="+under+" ahead="+ahead+
                       " screen="+game.CurrentScreen);
+            // The camera the picture was taken with against the camera the code asked for
+            // (main, 2026-01-01 05:18 EET). Two shots in run 53077438335 logged the right distance
+            // and were taken from 120 m away, and a frame whose log and camera disagree is not
+            // evidence. Every capture now prints both, and a capture under an override that is more
+            // than half a metre from where it was put fails itself.
+            if(game.camOverride){
+                float off=Vector3.Distance(cp,game.camOverridePos);
+                Debug.Log("[TKCAP] "+name+" camAt="+cp.x.ToString("F1")+","+cp.y.ToString("F1")+","+cp.z.ToString("F1")+
+                          " wanted="+game.camOverridePos.x.ToString("F1")+","+game.camOverridePos.y.ToString("F1")+","+game.camOverridePos.z.ToString("F1")+
+                          " off="+off.ToString("F2")+" verdict="+(off<=0.5f?"OK":"CAMERA MISMATCH"));
+                if(off>0.5f) Check("capture "+name+" was taken from the camera it asked for (off="+off.ToString("F2")+"m)", false);
+            }
         }
     }
     // The BODY of a spawned model: the union of its renderers, with the LOD copies and the particle
