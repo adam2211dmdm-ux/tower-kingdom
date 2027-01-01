@@ -8856,7 +8856,11 @@ Capture("05-battle-mid");
         yield return new WaitForSeconds(1.2f);
         Capture("05b-dragon");
         var ship=game.battle.SpawnShip(0);
-        Check("war ship spawned", ship!=null);
+        // Say why the ship was refused (Instinct, 2026-01-01 06:31 EET). SpawnShip has exactly one
+        // way to answer null - SupplyCommitted+1 > SupplyCap - and the line said only that the ship
+        // was missing, so the walk's death was blamed on the port for two runs. The gate is printed
+        // with the answer so the next refusal names itself.
+        Check("war ship spawned (supply="+game.battle.SupplyCommitted(0)+"/"+game.battle.SupplyCap(0)+")", ship!=null);
         Check("sea surrounds island", GameObject.Find("Sea")!=null);
         bool inRiver=false, fluidOk=false;
         foreach(var e in game.battle.entities){
