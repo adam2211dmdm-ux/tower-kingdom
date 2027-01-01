@@ -79,7 +79,7 @@ public class TKReview : MonoBehaviour
         int mi = 0;
         float t = 0f;
         float lastSample = 0f;
-        while (t < 480f && !g.battle.over)
+        while (t < 490f && !g.battle.over)
         {
             yield return null;
             t += Time.deltaTime;
@@ -209,6 +209,13 @@ public class TKReview : MonoBehaviour
             }
             float mean = 0f; foreach (var d in perCycle) mean += d;
             if (perCycle.Count > 0) mean /= perCycle.Count;
+            if (travelled < 1f)
+            {
+                Debug.Log("[TKRV] move pass=" + pass + " travelled=" + travelled.ToString("F2") +
+                    "m in " + watch.ToString("F1") + "s - the unit did not walk (already at the goal or " +
+                    "blocked), so this pass says nothing about stride");
+                continue;
+            }
             Debug.Log("[TKRV] move pass=" + pass + " speedSetting=" + u.speed.ToString("F2")
                 + " travelled=" + travelled.ToString("F2") + "m in " + watch.ToString("F1") + "s"
                 + " cycles=" + cycles
@@ -255,7 +262,7 @@ public class TKReview : MonoBehaviour
         int hits = 0, stateChanges = 0;
         var gaps = new List<int>();
         float movingWhileAttacking = 0f;
-        for (int i = 0; i < 900; i++)
+        for (int i = 0; i < 240; i++)
         {
             yield return null;
             framesSinceStateChange++;
@@ -273,7 +280,7 @@ public class TKReview : MonoBehaviour
             + " framesFromStateChangeToDamage median=" + (gaps.Count > 0 ? gaps[gaps.Count / 2].ToString() : "-")
             + " min=" + (gaps.Count > 0 ? gaps[0].ToString() : "-")
             + " max=" + (gaps.Count > 0 ? gaps[gaps.Count - 1].ToString() : "-")
-            + " framesMovingDuringAttack=" + Mathf.RoundToInt(movingWhileAttacking) + "/900"
+            + " framesMovingDuringAttack=" + Mathf.RoundToInt(movingWhileAttacking) + "/240"
             + " fps=" + (1f / Mathf.Max(0.0001f, Time.smoothDeltaTime)).ToString("F0"));
         g.battle.ForceKill(a); g.battle.ForceKill(b);
     }
