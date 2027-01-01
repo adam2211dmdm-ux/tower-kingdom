@@ -904,6 +904,10 @@ public static class Models
             {"gold","Models/shared_sheets/gold"},
             {"Standard","Models/shared_sheets/standard"},
             {"Foam","Models/shared_sheets/foam"},
+            // The saddle blanket, generated here (main, 2026-01-01 14:05 EET): the last bare slot in
+            // the game and nobody's to draw. Its mesh has no UV channel, so it binds and cannot show
+            // until the horse is re-exported - the audit counts it bound, the screen will not show it.
+            {"Mat_Team_cloth","Models/shared_sheets/mat_team_cloth"},
             // Muse's round three (Kesho via main, 2026-01-01 13:08 EET): the seven names the
             // dark rider got in the rename. They bind before TintTeam and only on that model.
             {"dark_armor","Models/shared_sheets/dark_armor"},
