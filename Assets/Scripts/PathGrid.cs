@@ -19,7 +19,14 @@ using System.Collections.Generic;
 public class PathGrid
 {
     public const float Cell = 0.8f;          // metres per cell
-    public const float Inflation = 0.4f;     // half a body, so geometry cannot overlap a unit
+    // The inflation is the clearance the grid keeps around every obstacle, and it must be at least
+    // the body it is keeping clear of. It was 0.4 and a body's radius is 0.5, so a legal path could
+    // pass 0.4 m from a footprint and the unit's own body overlapped it by 10 cm. Run 53140423527
+    // measured exactly that: minDistToFootprint=0.40 against unitRadius=0.50, on a footprint of
+    // 4.92 x 4.44. A grid that under-inflates cannot be fixed by routing: every route it returns is
+    // legal by its own rules and still clips. The cost is that a gap narrower than one body's
+    // diameter is now impassable, which is what "a body does not fit" means.
+    public const float Inflation = 0.5f;     // one body's radius, so geometry cannot overlap a unit
     public const int NodeCap = 3000;         // expanded nodes per query, hard ceiling
 
     public readonly int W, H;
@@ -37,7 +44,7 @@ public class PathGrid
     // corridor cells to the owning team only. team -1 = nobody (fail closed).
     struct GateRect { public Vector3 centre; public float halfX, halfZ; public int team; }
     readonly List<GateRect> gates = new List<GateRect>();
-    public const float GateCorridorHalf = 1.22f; // 1.62 clear half - Inflation
+    public const float GateCorridorHalf = 1.12f; // 1.62 clear half - Inflation
 
     public PathGrid(float halfX, float halfZ)
     {
