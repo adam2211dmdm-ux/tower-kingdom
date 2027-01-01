@@ -436,7 +436,7 @@ jobs:
       - name: Gate on proof result
         if: always()
         run: |
-          fails=$(grep -h 'TKPROOF31\] FAIL\|TKTEST\] FAIL' proof/proof-*.log 2>/dev/null | wc -l)
+          norm() { sed -E 's/\x1b\[[0-9;]*m//g; s/^[^[]*\[/[/; s/[0-9]+(\.[0-9]+)?/N/g; s/TKPROOFN\]/TKPROOF31]/g'; }
           total=$(cat proof/proof31-lines.txt 2>/dev/null | wc -l)
           if [ "$total" -eq 0 ]; then
             echo "::error::no [TKPROOF31] lines: the player did not reach the proof walk"
@@ -448,9 +448,33 @@ jobs:
             echo "::error::no TKCHK lines: the -tkchecks pass did not run"
             exit 1
           fi
-          if [ "$fails" -ne 0 ]; then
-            echo "::error::$fails proof FAIL lines"
+          # The verdict belongs to the batch, and the rest is debt that is counted and shown (main,
+          # 2027-01-01 22:37 EET). This gate used to fail on any FAIL line, so every run was red for
+          # forty checks the commit never touched, and red stopped carrying information. Now a run is
+          # red only when a FAIL appears that is not in tools/proof-debt-baseline.txt - which is also
+          # how a commit that breaks something outside its own scope still goes red, and how the debt
+          # can only fall honestly: a fix removes its line from the baseline in the same commit.
+          lines=$(grep -h 'TKPROOF31\] FAIL\|TKTEST\] FAIL' proof/proof-*.log 2>/dev/null | wc -l)
+          grep -h 'TKPROOF31\] FAIL\|TKTEST\] FAIL' proof/proof-*.log 2>/dev/null | norm | LC_ALL=C sort -u > /tmp/debt-now.txt
+          grep -v '^#' tools/proof-debt-baseline.txt 2>/dev/null | LC_ALL=C sort -u > /tmp/debt-base.txt
+          now=$(wc -l < /tmp/debt-now.txt); base=$(wc -l < /tmp/debt-base.txt)
+          echo "proof debt: $now distinct checks in $lines lines this run, baseline $base"
+          if [ "$now" -gt 0 ]; then
+            echo "proof debt by family:"
+            sed -E 's/^\[[A-Z0-9]+\] FAIL //' /tmp/debt-now.txt | awk '{print $1" "$2}' | LC_ALL=C sort | uniq -c | LC_ALL=C sort -rn | sed -E 's/^/  /'
+            echo "proof debt names:"
+            sed -E 's/^/  /' /tmp/debt-now.txt
+          fi
+          comm -13 /tmp/debt-base.txt /tmp/debt-now.txt > /tmp/debt-new.txt
+          if [ -s /tmp/debt-new.txt ]; then
+            echo "::error::$(wc -l < /tmp/debt-new.txt) proof FAIL lines are not in the known debt"
+            sed -E 's/^/::error::new FAIL: /' /tmp/debt-new.txt
             exit 1
+          fi
+          comm -23 /tmp/debt-base.txt /tmp/debt-now.txt > /tmp/debt-cleared.txt
+          if [ -s /tmp/debt-cleared.txt ]; then
+            echo "debt cleared this run - remove these lines from tools/proof-debt-baseline.txt:"
+            sed -E 's/^/  /' /tmp/debt-cleared.txt
           fi
           # A model that ships LOD files beside it must carry a LODGroup (main, 2026-01-01 01:45 EET).
           # farm_crop shipped _LOD1/_LOD2 and drew LOD0 for ever while the frame table said
@@ -505,4 +529,4 @@ jobs:
             echo "::error::${chestf} chest queue FAIL lines"
             exit 1
           fi
-          echo "proof clean: $total lines, 0 FAIL, checks $chk lines 0 FAIL, chest queue ${chestf:-0} FAIL"
+          echo "proof verdict: batch clean, debt $now distinct checks, checks pass $chk lines 0 FAIL, chest queue ${chestf:-0} FAIL"

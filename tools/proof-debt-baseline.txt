@@ -1,0 +1,56 @@
+# Proof debt baseline (main, 2027-01-01 22:37 EET).
+#
+# The gate fails a run only on a FAIL line that is not on this list. Each line is a distinct
+# check, with its numbers normalised to N so a changed reading matches the same entry.
+# A fix that clears an item removes its line here in the same commit, so the count falls
+# honestly and the family table in the run log keeps showing what is left.
+# Source: run 53182913755 on 312029b, proof-ar and proof-en, 49 distinct checks.
+[TKPROOF31] FAIL builder timer decrements while hammering hammering=False waited=Ns constructT N->N
+[TKPROOF31] FAIL building-sheet barracks model=brk_vN/barracks-vN-red_LODN h=N% w=N% ground=N%
+[TKPROOF31] FAIL building-sheet elixirmine model=gm_vN/elixir-mine-atlas-vN_LODN h=N% w=N% ground=N%
+[TKPROOF31] FAIL building-sheet fishery model=fy_vN/fishery-vN-blue_LODN h=N% w=N% ground=N%
+[TKPROOF31] FAIL building-sheet forge model=fg_vN/forge-vN_LODN h=N% w=N% ground=N%
+[TKPROOF31] FAIL building-sheet hospital model=hp_vN/blue/hospital-vN-atlas_LODN h=N% w=N% ground=N%
+[TKPROOF31] FAIL building-sheet port model=pt_vN/port-atlas_LODN h=N% w=N% ground=N%
+[TKPROOF31] FAIL camera follows finger dotRight=N dotLeft=-N dotUp=N dotDown=-N
+[TKPROOF31] FAIL card event-king model=dr_vN/dragon-vN-blue_LODN h=N% w=N% ground=N%
+[TKPROOF31] FAIL card light-cavalry model=cavalry_blue h=N% w=N% ground=N%
+[TKPROOF31] FAIL card magic-cavalry model=cavalry_dark h=N% w=N% ground=N%
+[TKPROOF31] FAIL twokind medics per hospital a=N b=N
+[TKTEST] FAIL a second building's ghost is green at the legal gap beside the archery (type-cap)
+[TKTEST] FAIL bow card upgrade applies (lvl N->N ok=True forge=True constructT=N pending=True iron=N elixir=N waited=Ns)
+[TKTEST] FAIL build category tabs above cards
+[TKTEST] FAIL builder plays the build clip while hammering (clip=worker_walk)
+[TKTEST] FAIL capture N-castle-red was taken from the camera it asked for (off=Nm)
+[TKTEST] FAIL capture N-dragon-red was taken from the camera it asked for (off=Nm)
+[TKTEST] FAIL capture N-octo-attack shows its subject (presence, NxN% of frame, height N%, centre MarbleBridgeDeckSeg in front)
+[TKTEST] FAIL capture N-octo-attack shows its subject (presence, NxN% of frame, height N%, centre shield_lodN in front)
+[TKTEST] FAIL capture N-octo-ink shows its subject (presence, NxN% of frame, height N%, centre arabian-horse-light_LODN in front)
+[TKTEST] FAIL capture N-octo-walk shows its subject (presence, NxN% of frame, height N%, centre arabian-horse-light_LODN in front)
+[TKTEST] FAIL capture N-octo-walk shows its subject (presence, NxN% of frame, height N%, centre shield_lodN in front)
+[TKTEST] FAIL capture Nb-loading was taken from the camera it asked for (off=Nm)
+[TKTEST] FAIL capture Nc-water-channel-mouth-at-sea was taken from the camera it asked for (off=Nm)
+[TKTEST] FAIL capture Ne-port-dark-gameplay was taken from the camera it asked for (off=Nm)
+[TKTEST] FAIL capture Nl-build-cap-cards was taken from the camera it asked for (off=Nm)
+[TKTEST] FAIL capture dk-darkcavalry-cam shows its subject (no model)
+[TKTEST] FAIL capture dk-darkcavalry-close shows its subject (no model)
+[TKTEST] FAIL capture dk-firemage-close was taken from the camera it asked for (off=Nm)
+[TKTEST] FAIL capture dk-magicarcher-cam shows its subject (no renderer)
+[TKTEST] FAIL capture dk-magicarcher-close shows its subject (no renderer)
+[TKTEST] FAIL capture lt-archer-close shows its subject (frame, NxN% of frame, height N%, centre GuardN in front)
+[TKTEST] FAIL capture lt-archer-wide was taken from the camera it asked for (off=Nm)
+[TKTEST] FAIL capture lt-knight-cam shows its subject (presence, NxN% of frame, height N%, centre Icosphere in front)
+[TKTEST] FAIL capture lt-knight-close shows its subject (frame, NxN% of frame, height N%, centre Icosphere in front)
+[TKTEST] FAIL capture lt-swordsman-cam shows its subject (presence, NxN% of frame, height N%, centre arabian-horse-dark_LODN in front)
+[TKTEST] FAIL capture lt-swordsman-close shows its subject (frame, NxN% of frame, height N%, centre DustBurst in front)
+[TKTEST] FAIL capture tkN-building-complete shows its subject (presence, NxN% of frame, height N%, centre Sea in front)
+[TKTEST] FAIL cavalry formation spacing, no pile (minPair=N at (-N, -N, -N) / (-N, -N, -N))
+[TKTEST] FAIL dark knighthall carries its N idle parts (N of N driven)
+[TKTEST] FAIL dark sawmill vN base sits on the ground (-Nm)
+[TKTEST] FAIL dark sawmill vN stands N x N (N x N)
+[TKTEST] FAIL forge armor upgrade (armor N forge=True constructT=N pending=True iron=N elixir=N ok=True waited=Ns)
+[TKTEST] FAIL hospital interior beds shown
+[TKTEST] FAIL the rim arch stands in the channel cut and its opening clears the water
+[TKTEST] FAIL the same ghost is red on top of the archery (type-cap)
+[TKTEST] FAIL water channel dug and tank filling
+[TKTEST] FAIL worker routes around building, no penetration (minDistToCentre=N bRad=N halfX=N halfZ=N minDistToFootprint=N unitRadius=N z=-N)

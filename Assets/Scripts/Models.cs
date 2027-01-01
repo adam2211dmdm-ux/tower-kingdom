@@ -980,10 +980,28 @@ public static class Models
             }
             if(ch) r.sharedMaterials=mats;
         }
-        if(bound>0) Debug.Log("[TKTEX] shared sheets bound to "+bound+" material slot(s)");
+        // No log here: this runs on every spawn, and the caller prints the same count once per model
+        // (main, 2027-01-01 22:37 EET). It returns the number so the summary line can carry it.
         return bound;
     }
 
+    // One detail line per distinct model, not per spawn (main, 2027-01-01 22:37 EET). The proof run
+    // wrote 122,000 texture lines, each with a stack trace, for a 227 MB log: every spawn of every
+    // deer, tree and unit re-bound and re-printed the same facts. The first spawn of a model prints
+    // the whole detail; later spawns print nothing, and a model that gains a texture problem still
+    // announces itself because its first line changes. The count is kept so a reader can tell a
+    // model that spawned once from one that spawned a thousand times.
+    static readonly Dictionary<string,int> texSpawnCount=new Dictionary<string,int>();
+    static bool TexLogDetail(string modelName)
+    {
+        int n;
+        texSpawnCount.TryGetValue(modelName,out n);
+        texSpawnCount[modelName]=++n;
+        if(n==1) return true;
+        if(n%250==0)
+            Debug.Log("[TKTEX] "+modelName+" spawn #"+n+" - the detail was printed on its first spawn");
+        return false;
+    }
     public static int TemporaryTextureBinding(GameObject go,string modelName)
     {
         if(go==null||string.IsNullOrEmpty(modelName)) return 0;
@@ -1000,19 +1018,20 @@ public static class Models
         // flat and says so instead of being quietly repainted.
         var rends=go.GetComponentsInChildren<MeshRenderer>(true);
         if(rends.Length==0) return 0;
+        bool detail=TexLogDetail(modelName);
         var missing=new List<string>();
         foreach(var r in rends){
             if(r==null) continue;
             foreach(var m in r.sharedMaterials)
                 if(m!=null&&m.mainTexture==null&&!missing.Contains(m.name)) missing.Add(m.name);
         }
-        Debug.Log("[TKTEX] "+modelName+" placed: "+rends.Length+" renderers, "+
+        if(detail) Debug.Log("[TKTEX] "+modelName+" placed: "+rends.Length+" renderers, "+
                   (missing.Count==0?"every material already carries a texture":
                    "materials with NO texture: "+string.Join(", ",missing.ToArray())));
         int bound=0;
         // Shared sheets first: a material whose sheet lives in a sibling pack is bound here, and the
         // per-folder pass below then leaves it alone because it already carries a texture.
-        bound+=BindSharedSheets(rends);
+        int sharedBound=BindSharedSheets(rends); bound+=sharedBound;
         foreach(var r in rends){
             if(r==null) continue;
             var mats=r.sharedMaterials; bool ch=false;
@@ -1053,7 +1072,7 @@ public static class Models
                     tmpTexMats[key]=nm;
                 }
                 mats[i]=nm; ch=true; bound++;
-                Debug.Log("[TKTEX] "+folder+": "+m.name+" -> "+tex.name+
+                if(detail) Debug.Log("[TKTEX] "+folder+": "+m.name+" -> "+tex.name+
                           " shader="+nm.shader.name+" queue="+nm.renderQueue+
                           " alphaBlend="+nm.IsKeywordEnabled("_ALPHABLEND_ON"));
             }
@@ -1078,8 +1097,8 @@ public static class Models
             if(Resources.Load<Texture2D>("Models/"+folder+"/"+t.name)==t
                ||Resources.Load<Texture2D>("Models/"+folder+"/textures/"+t.name)==t) ownFolder++;
         }
-        Debug.Log("[TKTEX] "+modelName+": "+missing.Count+" materials had no texture, "+bound+
-                  " bound, package ships "+sheetSet.Length+" inOwnFolder="+ownFolder+
+        if(detail) Debug.Log("[TKTEX] "+modelName+": "+missing.Count+" materials had no texture, "+bound+
+                  " bound ("+sharedBound+" from shared sheets), package ships "+sheetSet.Length+" inOwnFolder="+ownFolder+
                   " ["+sheetNames+(sheetSet.Length>12?",...":"")+"]"+
                   " textures (TEMPORARY - Muse fixes the export)");
         // A smoke or plume material must be TRANSPARENT. This runs even when the FBX already
@@ -1117,7 +1136,7 @@ public static class Models
                 tr.SetInt("_Cull",(int)UnityEngine.Rendering.CullMode.Off);
                 r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
                 mats[i]=tr; ch=true; faded++;
-                Debug.Log("[TKTEX] "+folder+": "+m.name+" made transparent (queue 3000, alpha blend) texture="+
+                if(detail) Debug.Log("[TKTEX] "+folder+": "+m.name+" made transparent (queue 3000, alpha blend) texture="+
                           (tr.mainTexture!=null?tr.mainTexture.name:"NONE"));
             }
             if(ch) r.sharedMaterials=mats;
@@ -1151,7 +1170,7 @@ public static class Models
             if(chN) r.sharedMaterials=mats;
         }
         if(normals>0){ bound+=normals;
-            Debug.Log("[TKTEX] "+modelName+": "+normals+" normal map(s) bound"); }
+            if(detail) Debug.Log("[TKTEX] "+modelName+": "+normals+" normal map(s) bound"); }
         // Every material still bare after both passes names the exact string it looked up, so the next
         // miss is a line in the log and not a run of deduction (main, 2026-01-01 09:57 EET). The raw
         // name is what Unity holds, the looked-up name is what the binder searched for.
@@ -1161,7 +1180,7 @@ public static class Models
             foreach(var m in r.sharedMaterials){
                 if(m==null||m.mainTexture!=null) continue;
                 if(!misses.Add(m.name)) continue;
-                Debug.Log("[TKTEXMISS] "+modelName+" mat='"+m.name+"' lookedUp='"+BaseMatName(m.name)+
+                if(detail) Debug.Log("[TKTEXMISS] "+modelName+" mat='"+m.name+"' lookedUp='"+BaseMatName(m.name)+
                           "' folder="+folder+" inShared="+SharedSheet.ContainsKey(BaseMatName(m.name)));
             }
         }
