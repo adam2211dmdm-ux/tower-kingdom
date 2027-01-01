@@ -1400,6 +1400,11 @@ public class TestDriver : MonoBehaviour
                       " model="+(king.model!=null?king.model.name:"-")+
                       " bounds="+(have?bb.size.x.ToString("F1")+"x"+bb.size.y.ToString("F1")+"x"+bb.size.z.ToString("F1"):"none")+
                       " camDist="+cDist.ToString("F1")+" look="+look.x.ToString("F1")+","+look.y.ToString("F1")+","+look.z.ToString("F1")+
+                      // The scale the model is actually drawn at, and its parent's, so a castle that arrives
+                      // 100x small names its own transform instead of sending the next run back to the files
+                      // (main, 2026-01-01 02:53 EET: the blue and dark FBX are the same size on disk).
+                      " modelScale="+(king.model!=null?king.model.transform.lossyScale.x.ToString("F4"):"-")+
+                      " parentScale="+(king.model!=null&&king.model.transform.parent!=null?king.model.transform.parent.lossyScale.x.ToString("F4"):"-")+
                       " framed="+FramedLine(king,king.Pos));
             InViewLog(look);
             Capture("44-castle-"+(t==0?"blue":"red"));
