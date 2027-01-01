@@ -390,7 +390,13 @@ public class TKFrameProbe : MonoBehaviour
     static float LodDistance(LODGroup lg,float h,Camera cam)
     {
         if(h<=0.0001f) return 0f;
-        if(cam.orthographic) return lg.size/(2f*h)*cam.orthographicSize*2f;
-        return lg.size/(2f*h*Mathf.Tan(cam.fieldOfView*Mathf.Deg2Rad*0.5f));
+        // LODGroup.size is LOCAL space and Unity multiplies it by the group's world scale when it
+        // picks a level. This line printed the local size alone, so a model that is scaled up read
+        // its transitions as if it were tiny: the wall printed 0/1/2 m while standing 3.4 m tall
+        // (Instinct, 2026-01-01 10:31 EET).
+        var sc=lg.transform.lossyScale;
+        float worldSize=lg.size*Mathf.Max(Mathf.Abs(sc.y),Mathf.Max(Mathf.Abs(sc.x),Mathf.Abs(sc.z)));
+        if(cam.orthographic) return worldSize/(2f*h)*cam.orthographicSize*2f;
+        return worldSize/(2f*h*Mathf.Tan(cam.fieldOfView*Mathf.Deg2Rad*0.5f));
     }
 }

@@ -3019,14 +3019,6 @@ public class GameBootstrap : MonoBehaviour
                     float wanted=scale*measuredScale;
                     if(measuredScale>1.15f||measuredScale<0.87f){
                         model.transform.localScale=Vector3.one*wanted;
-                        var lgK=model.GetComponent<LODGroup>();
-                        if(lgK!=null){
-                            float sizeBefore=lgK.size;
-                            lgK.size=sizeBefore*measuredScale;
-                            Debug.Log("[TKLODSIZE] kind=king civ="+kciv+" groupSize "+
-                                      sizeBefore.ToString("F2")+" -> "+lgK.size.ToString("F2")+
-                                      " x"+measuredScale.ToString("F3"));
-                        }
                         // sizeFix stays 1 for the castle on purpose: its footprint half (15 m) and its
                         // place radius are the ones the dark castle already stands on at this size, and
                         // multiplying them by 101 would reserve a kilometre of land for one building.
@@ -3140,20 +3132,10 @@ public class GameBootstrap : MonoBehaviour
                     if(ratio>1.15f || ratio<0.87f){
                         model.transform.localScale=Vector3.one*measuredScale;
                         sizeFix=ratio;
-                        // The LODGroup was built from the model at its spawned size, so a correction
-                        // made here leaves the group's own size on the old number and every copy drops
-                        // to LOD2 a couple of metres from the camera - the wall read size=0.1 with
-                        // transitions at 0/1/2 m after its bridge correction in run 53097975439
-                        // (main, 2026-01-01 09:44 EET). The group is scaled with the model, and the
-                        // line prints both numbers so the next frame line proves it.
-                        var lgFix=model.GetComponent<LODGroup>();
-                        if(lgFix!=null){
-                            float sizeBefore=lgFix.size;
-                            lgFix.size=sizeBefore*ratio;
-                            Debug.Log("[TKLODSIZE] kind="+kind+" civ="+bciv+" groupSize "+
-                                      sizeBefore.ToString("F2")+" -> "+lgFix.size.ToString("F2")+
-                                      " x"+ratio.ToString("F3"));
-                        }
+                        // LODGroup.size is LOCAL space and Unity multiplies it by the group's world
+                        // scale when it picks a level, so scaling the model here already moves the
+                        // transitions; touching the group's size as well would count the correction
+                        // twice (Instinct, 2026-01-01 10:31 EET, correcting my own 09:55 change).
                         // A delivery that is not the size its kind expects is named at the door, and the
                         // proof gate fails on the line (main, 2026-01-01 05:22 EET: an install-time check
                         // is worth more than any explanation of the 100x). The bridge still corrects the
@@ -8199,8 +8181,7 @@ public class GameBootstrap : MonoBehaviour
     // same 20x band, because that median is then a real reference. When they do not - the dark
     // cavalry is one horse in the run, so its own median would be 307.21 and would bless the
     // defect - the reference falls back to the median across every unit in the run.
-    static readonly System.Collections.Generic.HashSet<GameObject> s_unitBridgeDone=
-        new System.Collections.Generic.HashSet<GameObject>();
+    static bool s_unitBridgeRan;
     public static float UnitModelSize(GameObject go)
     {
         if(go==null) return 0f;
@@ -8221,47 +8202,67 @@ public class GameBootstrap : MonoBehaviour
     }
     public static void UnitSizeBridge(BattleManager bm)
     {
+        // One pass, ever (Instinct, 2026-01-01 10:31 EET). The first version ran every 30 frames over
+        // a scene it was also changing, so the median moved between passes - 0.02 m on one line and
+        // 1.62 m on the next in run 53109793622 - and it shrank a 1.63 m builder to 2 cm. A reference
+        // that the correction itself moves is not a reference.
+        if(s_unitBridgeRan) return;
         if(bm==null||bm.entities==null) return;
+        // One vote per KIND, so a crowd of one kind cannot drag the median. Only team-owned units:
+        // the deer and golden deer are decor entities that carry team -1, and one of them measures
+        // 0.02 m, which is enough to poison a per-instance median on its own.
         var byKind=new System.Collections.Generic.Dictionary<string,System.Collections.Generic.List<Entity>>();
-        var allSizes=new System.Collections.Generic.List<float>();
         foreach(var e in bm.entities){
-            if(e==null||e.model==null||!e.isUnit) continue;
-            float sz=UnitModelSize(e.model);
-            if(sz<=0.0001f) continue;
-            allSizes.Add(sz);
+            if(e==null||e.model==null||!e.isUnit||e.team<0) continue;
             string k=e.kind==null?"?":e.kind;
             System.Collections.Generic.List<Entity> l;
             if(!byKind.TryGetValue(k,out l)){ l=new System.Collections.Generic.List<Entity>(); byKind[k]=l; }
             l.Add(e);
         }
-        if(allSizes.Count<2) return;
-        float global=MedianOf(allSizes);
+        if(byKind.Count<3) return;
+        var kindMedians=new System.Collections.Generic.List<float>();
+        var kindOf=new System.Collections.Generic.Dictionary<string,float>();
+        var votes=new System.Text.StringBuilder();
         foreach(var kv in byKind){
-            var list=kv.Value;
             var sizes=new System.Collections.Generic.List<float>();
-            foreach(var e in list){
-                float sz=UnitModelSize(e.model);
-                if(sz>0.0001f) sizes.Add(sz);
-            }
-            float reference=global;
-            string why="global";
-            if(sizes.Count>=2){
-                float mn=sizes[0], mx=sizes[0];
-                foreach(float v in sizes){ if(v<mn) mn=v; if(v>mx) mx=v; }
-                if(mx/mn<=20f){ reference=MedianOf(sizes); why="kind"; }
-            }
-            if(reference<=0.0001f) continue;
-            foreach(var e in list){
+            foreach(var e in kv.Value){ float sz=UnitModelSize(e.model); if(sz>0.0001f) sizes.Add(sz); }
+            if(sizes.Count==0) continue;
+            float md=MedianOf(sizes);
+            kindOf[kv.Key]=md;
+            // A kind of one or two has no median worth trusting: a kind of one is exactly how the
+            // deer put a 0.02 m "reference" into the last pass (main, 2026-01-01 10:31 EET). Three
+            // or more instances and it votes; fewer and the line says it did not.
+            if(sizes.Count>=3){ kindMedians.Add(md); votes.Append(" "+kv.Key+"="+md.ToString("F2")+"m("+sizes.Count+")"); }
+            else votes.Append(" "+kv.Key+"="+md.ToString("F2")+"m("+sizes.Count+",noVote)");
+        }
+        if(kindMedians.Count<3){
+            s_unitBridgeRan=true;
+            Debug.Log("[TKUNITBRIDGE] only "+kindMedians.Count+" kind(s) have three or more units - nothing corrected this run; medians:"+votes);
+            return;
+        }
+        float reference=MedianOf(kindMedians);
+        s_unitBridgeRan=true;
+        // The reference has to be a plausible unit size before anything is corrected with it. If it
+        // is not, the pass says so and touches nothing rather than acting on a number it cannot
+        // stand behind (main, 2026-01-01 08:57 EET: correct only what is outside a sane band).
+        if(reference<0.5f||reference>50f){
+            Debug.Log("[TKUNITBRIDGE] reference="+reference.ToString("F2")+"m from "+kindMedians.Count+
+                      " kind(s) is not a plausible unit size - nothing corrected this run");
+            return;
+        }
+        Debug.Log("[TKUNITBRIDGE] reference="+reference.ToString("F2")+"m from "+kindMedians.Count+
+                  " kind median(s), band=20x, one pass, medians:"+votes);
+        foreach(var kv in byKind){
+            foreach(var e in kv.Value){
                 float sz=UnitModelSize(e.model);
                 if(sz<=0.0001f) continue;
                 float factor=reference/sz;
                 if(factor<=20f&&factor>=0.05f) continue;
-                if(s_unitBridgeDone.Contains(e.model)) continue;
                 e.model.transform.localScale*=factor;
-                s_unitBridgeDone.Add(e.model);
                 Debug.Log("[TKUNITBRIDGE] kind="+kv.Key+" model="+Models.SourceOf(e.model)+
                           " team="+e.team+" measured="+sz.ToString("F2")+"m ref="+reference.ToString("F2")+"m"+
-                          " refFrom="+why+" factor="+factor.ToString("F4")+" band=20x");
+                          " kindMedian="+kindOf[kv.Key].ToString("F2")+"m factor="+factor.ToString("F4")+
+                          " band=20x");
             }
         }
     }
