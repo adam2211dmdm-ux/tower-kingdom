@@ -302,6 +302,10 @@ jobs:
           # Gate 1 (main, 2026-01-01 14:19 EET): the rewards checks in their own pass. They sat at the
           # end of the walk, whose process the map-shot coroutine ends, so they never printed once.
           run_pass "rewards" 600 "[TKRW] RESULT" -tkRewards -lang en
+          # Gate 2 (main, 2026-01-01 13:31 EET order): the wall has to be a wall. The harness was in
+          # the tree from 0b2ba4a but no pass ran it, so it could never print. A CPU battalion has to
+          # fail to reach the inside while the wall stands, then get through once it is breached.
+          run_pass "wallbreak" 600 "[TKWALLBREAK] RESULT" -tkWallBreak -lang en
           # main, 2026-01-01 14:08 EET: every building kind, both kingdoms, one line each - parts
           # carried, parts the idle moves, and the names of the ones that stand still with the reason.
           run_pass "idle" 900 "[TKIDLE] RESULT" -tkIdleTable -lang en
