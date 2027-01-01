@@ -8195,6 +8195,14 @@ public class GameBootstrap : MonoBehaviour
         new System.Collections.Generic.HashSet<string>();
     static string s_unitBridgeLastShape="";
     static float s_unitBridgeStart=-1f; static bool s_unitBridgeGaveUp;
+    // The one measurement of how big a unit model is, used by the size bridge and by every capture
+    // that frames a body. A SkinnedMeshRenderer's .bounds is computed from its bones, and the dark
+    // horse's rig reports a 295 m box for a 2.08 m body - so the bridge multiplied that instance by
+    // 0.0071 and shrank a correctly sized horse to a speck, while the capture backed its camera off
+    // to 720 m and photographed an empty field (run 53196183044: darkcavalry 295.67 m against
+    // cavalry 2.73 m from the same 20,824-vertex geometry; the rider seat already measures
+    // localBounds for this exact reason, main 2027-01-01 23:17 EET). The authored mesh box, scaled
+    // by the renderer's own transform, is what a body's size is.
     public static float UnitModelSize(GameObject go)
     {
         if(go==null) return 0f;
@@ -8202,7 +8210,14 @@ public class GameBootstrap : MonoBehaviour
         bool has=false; Bounds b=new Bounds(go.transform.position,Vector3.zero);
         foreach(var r in rs){
             if(r==null||!r.enabled) continue;
-            if(!has){ b=r.bounds; has=true; } else b.Encapsulate(r.bounds);
+            Bounds rb=r.bounds;
+            var smr=r as SkinnedMeshRenderer;
+            if(smr!=null&&smr.sharedMesh!=null){
+                var lb=smr.localBounds; Vector3 ls=smr.transform.lossyScale;
+                rb=new Bounds(smr.transform.TransformPoint(lb.center),
+                              new Vector3(Mathf.Abs(lb.size.x*ls.x),Mathf.Abs(lb.size.y*ls.y),Mathf.Abs(lb.size.z*ls.z)));
+            }
+            if(!has){ b=rb; has=true; } else b.Encapsulate(rb);
         }
         if(!has) return 0f;
         return Mathf.Max(b.size.x,Mathf.Max(b.size.y,b.size.z));

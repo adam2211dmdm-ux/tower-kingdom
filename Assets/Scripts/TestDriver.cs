@@ -1095,16 +1095,12 @@ public class TestDriver : MonoBehaviour
     // Every frame carries the Capture() TKSHOT line plus a line naming the model and its measured
     // size, and a check that the model is the one this creature is supposed to wear - a fallback
     // or an unloaded model fails loudly instead of looking like a bad picture.
+    // One measurement, not two: the capture frames a body by the same number the size bridge corrects
+    // it by, so a camera and a correction can never disagree about how big a unit is.
     float CreatureSize(GameObject go)
     {
-        if(go==null) return 1.5f;
-        var rs=go.GetComponentsInChildren<Renderer>(true);
-        bool has=false; Bounds b=new Bounds(go.transform.position,Vector3.zero);
-        for(int i=0;i<rs.Length;i++){
-            if(rs[i]==null||!rs[i].enabled) continue;
-            if(!has){ b=rs[i].bounds; has=true; } else b.Encapsulate(rs[i].bounds);
-        }
-        return has?Mathf.Max(b.size.x,Mathf.Max(b.size.y,b.size.z)):1.5f;
+        float s=GameBootstrap.UnitModelSize(go);
+        return s>0.0001f?s:1.5f;
     }
 
     IEnumerator CreatureShot(string name, Entity e, Entity roost, string[] expect)
