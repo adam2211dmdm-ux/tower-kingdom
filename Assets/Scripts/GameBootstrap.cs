@@ -8187,8 +8187,12 @@ public class GameBootstrap : MonoBehaviour
     // same 20x band, because that median is then a real reference. When they do not - the dark
     // cavalry is one horse in the run, so its own median would be 307.21 and would bless the
     // defect - the reference falls back to the median across every unit in the run.
-    static readonly System.Collections.Generic.HashSet<GameObject> s_unitBridgeFixed=
-        new System.Collections.Generic.HashSet<GameObject>();
+    // main, 2026-01-01 13:01 EET: keyed on the SOURCE model, not on the instance. Run 53122253166
+    // corrected the dark horse three times in one pass (295.83 m, 295.67 m, 300.93 m) because every
+    // new spawn was a new GameObject and needed its own correction; the factor is also handed to
+    // Models.SourceScale so the next instance arrives at the right size in the first place.
+    static readonly System.Collections.Generic.HashSet<string> s_unitBridgeFixed=
+        new System.Collections.Generic.HashSet<string>();
     static string s_unitBridgeLastShape="";
     static float s_unitBridgeStart=-1f; static bool s_unitBridgeGaveUp;
     public static float UnitModelSize(GameObject go)
@@ -8237,7 +8241,14 @@ public class GameBootstrap : MonoBehaviour
         var votes=new System.Text.StringBuilder();
         foreach(var kv in byKind){
             var sizes=new System.Collections.Generic.List<float>();
-            foreach(var e in kv.Value){ float sz=UnitModelSize(e.model); if(sz>0.0001f) sizes.Add(sz); }
+            foreach(var e in kv.Value){
+                // A model already corrected never feeds the reference: measuring it again is how the
+                // reference drifted from 1.86 m to 2.10 m across that run (builder 1.61->2.14 m,
+                // cook 1.93->2.81 m) while it was supposed to be a constant.
+                string src0=Models.SourceOf(e.model);
+                if(!string.IsNullOrEmpty(src0)&&s_unitBridgeFixed.Contains(src0)) continue;
+                float sz=UnitModelSize(e.model); if(sz>0.0001f) sizes.Add(sz);
+            }
             if(sizes.Count==0) continue;
             float md=MedianOf(sizes);
             kindOf[kv.Key]=md;
@@ -8284,10 +8295,13 @@ public class GameBootstrap : MonoBehaviour
                 if(sz<=0.0001f) continue;
                 float factor=reference/sz;
                 if(factor<=20f&&factor>=0.05f) continue;
-                if(s_unitBridgeFixed.Contains(e.model)) continue;   // corrected once, never again
+                string src=Models.SourceOf(e.model); if(string.IsNullOrEmpty(src)) src=e.model.name;
+                if(s_unitBridgeFixed.Contains(src)) continue;   // corrected once, never again
                 e.model.transform.localScale*=factor;
-                s_unitBridgeFixed.Add(e.model);
-                Debug.Log("[TKUNITBRIDGE] kind="+kv.Key+" model="+Models.SourceOf(e.model)+
+                s_unitBridgeFixed.Add(src);
+                float prior; Models.SourceScale.TryGetValue(src,out prior);
+                Models.SourceScale[src]=(prior<=0f?1f:prior)*factor;
+                Debug.Log("[TKUNITBRIDGE] kind="+kv.Key+" model="+src+
                           " team="+e.team+" measured="+sz.ToString("F2")+"m ref="+reference.ToString("F2")+"m"+
                           " kindMedian="+kindOf[kv.Key].ToString("F2")+"m factor="+factor.ToString("F4")+
                           " band=20x");

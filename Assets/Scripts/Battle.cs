@@ -1785,7 +1785,12 @@ public class BattleManager : MonoBehaviour
         // time. Nothing here changes behaviour.
         if(Time.time>e.buildRouteT){
             e.buildRouteT=Time.time+1f;
-            Vector3 wpNow=usable?e.buildPath[Mathf.Min(e.buildPathIx,e.buildPath.Count-1)]:spot;
+            // main, 2026-01-01 13:01 EET: the NullReferenceException that killed the proof walk.
+            // `usable` is computed before the stuck block below, and that block can set e.buildPath
+            // to null; this line then indexed the null it had already been told was usable. The
+            // walk died mid-pass, so the match-end and rewards checks after it never ran at all.
+            Vector3 wpNow=(usable&&e.buildPath!=null&&e.buildPath.Count>0)
+                ?e.buildPath[Mathf.Min(e.buildPathIx,e.buildPath.Count-1)]:spot;
             float moved=(e.buildRoutePos==Vector3.zero)?0f:Vector3.Distance(e.Pos,e.buildRoutePos);
             e.buildRoutePos=e.Pos;
             float spd=(e.team==0||e.team==1)?supplySpd[e.team]:1f;
@@ -3103,6 +3108,9 @@ public class BattleManager : MonoBehaviour
                 float side=rng.NextDouble()<0.5?-1:1;
                 var gd=SpawnDeer(new Vector3(side*24f,0,14f));
                 gd.hp=gd.maxHp=120; gd.kind="goldendeer";
+                // main, 2026-01-01 13:01 EET: the golden deer is this same deer relabelled, so it read
+                // like every other deer. Its own tinted material copies make the event read as gold.
+                Models.GoldenDeerTint(gd.model);
                 game.ShowBanner(Loc.T("bn.golden_deer",GoldenDeerMult));
                 Burst(gd.Pos+Vector3.up*1.5f,UiFactory.Gold,40);
             }

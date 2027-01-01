@@ -411,6 +411,64 @@ public static class Models
         }
     }
     static bool s_wallSheetLogged;
+    // main, 2026-01-01 13:01 EET: a unit that arrived at the wrong size was corrected instance by
+    // instance, so every new spawn arrived wrong again and needed its own correction. The factor is
+    // now remembered per SOURCE model and applied at spawn, which is what makes the fix stick.
+    public static readonly System.Collections.Generic.Dictionary<string,float> SourceScale=
+        new System.Collections.Generic.Dictionary<string,float>();
+    // The dark rider's own material names (main, 2026-01-01 13:01 EET). Only the faction-coloured
+    // ones are renamed: Black, Skin, ivory, lips, leather_l, hair_brown and gold are the same skin,
+    // eyes, leather and gold on both sides and stay shared on purpose, so one sheet serves both.
+    static readonly string[,] DarkRiderRenames={
+        {"armor_blue","dark_armor"}, {"cloth_blue_d","dark_cloth_d"}, {"cloth_blue_l","dark_cloth_l"},
+        {"gem_blue","dark_gem"}, {"eye_blue","dark_eye"}, {"steel","dark_steel"},
+        {"Mat_Team_cloth","dark_team_cloth"} };
+    static void DarkRiderMaterials(GameObject go){
+        if(go==null) return;
+        foreach(var r in go.GetComponentsInChildren<Renderer>(true)){
+            if(r==null) continue;
+            var mats=r.sharedMaterials; bool ch=false;
+            for(int i=0;i<mats.Length;i++){
+                if(mats[i]==null) continue;
+                string n=mats[i].name; int inst=n.IndexOf(" (Instance)");
+                if(inst>0) n=n.Substring(0,inst);
+                for(int k=0;k<DarkRiderRenames.GetLength(0);k++){
+                    if(n!=DarkRiderRenames[k,0]) continue;
+                    var m2=new Material(mats[i]); m2.name=DarkRiderRenames[k,1];
+                    mats[i]=m2; ch=true; break;
+                }
+            }
+            if(ch) r.sharedMaterials=mats;
+        }
+    }
+    // main, 2026-01-01 13:01 EET: the golden deer is the deer relabelled (Battle.cs spawns a deer and
+    // sets kind=goldendeer), so it reads exactly like every other deer. Its own material copies,
+    // multiplied toward gold, make the event read with no model work and without renaming the deer's
+    // materials: the deer and the golden deer must not repaint each other.
+    public static void GoldenDeerTint(GameObject go){
+        if(go==null) return;
+        foreach(var r in go.GetComponentsInChildren<Renderer>(true)){
+            if(r==null) continue;
+            var mats=r.sharedMaterials; bool ch=false;
+            for(int i=0;i<mats.Length;i++){
+                if(mats[i]==null) continue;
+                var m2=new Material(mats[i]);
+                if(m2.HasProperty("_Color")){
+                    Color c=m2.GetColor("_Color");
+                    m2.SetColor("_Color",new Color(
+                        Mathf.Clamp01(c.r*0.55f+0.45f),
+                        Mathf.Clamp01(c.g*0.55f+0.33f),
+                        Mathf.Clamp01(c.b*0.35f+0.02f),c.a));
+                }
+                if(m2.HasProperty("_EmissionColor")){
+                    m2.EnableKeyword("_EMISSION");
+                    m2.SetColor("_EmissionColor",new Color(0.30f,0.21f,0.03f));
+                }
+                mats[i]=m2; ch=true;
+            }
+            if(ch) r.sharedMaterials=mats;
+        }
+    }
     public static GameObject Spawn(string name, Transform parent, Vector3 pos, float rotY, float scale)
     {
         var prefab = Load(name);
@@ -443,6 +501,12 @@ public static class Models
         else
             go.transform.localRotation = Quaternion.Euler(0,rotY,0);
         go.transform.localScale = Vector3.one*scale;
+        float srcScale;
+        if(SourceScale.TryGetValue(name,out srcScale)&&srcScale>0f&&srcScale!=1f) go.transform.localScale*=srcScale;
+        // main, 2026-01-01 13:01 EET: the dark rider carried the light rider's material names, so one
+        // sheet named armor_blue was worn by both and the dark cavalry came out blue. Its own copies,
+        // renamed BEFORE the bind pass below so a dark_* sheet binds to them by name.
+        if(name!=null&&name.Contains("arabian-horse-dark")) DarkRiderMaterials(go);
         TemporaryTextureBinding(go,name);
         if(name=="stone_wall") BindLightWallSheets(go);   // bare model name: the folder binding above never runs for it
         if(name.StartsWith("Characters/")) BindCharacterTextures(go,name);
