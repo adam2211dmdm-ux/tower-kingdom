@@ -751,11 +751,18 @@ public static class Models
         {"Body_MAT1",             "Erika_Archer_Clothes_diffuse"},// Erika_Archer_raw
         {"phong1",                "Erika_Archer_Clothes_diffuse"},// Erika_Archer_raw
         {"Arrow_MAT",             "Arrow_DIFF"},                  // Erika_Archer_raw, its own arrow sheet
+        // 2026-01-01 (main, 14:31 EET): the two sheets below were drawn and installed after this
+        // table was written, and both were still answered by a stale row - EyeSpec_MAT1 as "no sheet
+        // anywhere in Characters/Textures" and blinn7 as "not a body". Neither was a lookup path
+        // failing: the rows themselves were out of date. Run 53131182562 named them:
+        // "[TKTEXC] NO SHEET for Characters/Erika_Archer_raw/EyeSpec_MAT1" and the axe on all four
+        // workers bare with blinn7.png sitting in Characters/Textures the whole time.
+        {"EyeSpec_MAT1",          "EyeSpec_MAT1"},                // Erika_Archer_raw eyes
+        {"blinn7",                "blinn7"},                      // the axe mesh the workers carry
     };
     // A material the runtime reports that has no sheet anywhere in Characters/Textures. These get
     // their own answer in the log ("NO SHEET") so a missing sheet is never read as a missing row.
     static readonly string[] BodyNoSheetNames={
-        "EyeSpec_MAT1",                                              // Erika_Archer_raw eyes
         "Mat_Steel","Mat_SteelDark","Mat_VoidFace","Mat_EmberEyes",  // spy, both teams
         "Mat_BlackEye","Mat_BoneTrim","Mat_CageGlow","Mat_CageThing","Mat_CorkDark",
         "Mat_DarkVial0","Mat_IronDark","Mat_TeamRed",                // doctor dark
@@ -786,7 +793,7 @@ public static class Models
     // eyelashes, earrings and the rig's own normal sheet. Listed so "no row" and "not a body" are
     // two different answers in the log instead of one.
     static readonly string[] NotABody={
-        "blinn7","malebrutea_eyes","malebrutea_eyelashes","malebrutea_earrings",
+        "malebrutea_eyes","malebrutea_eyelashes","malebrutea_earrings",
         "malebrutea_meshes","malebrutea_moustaches","malebrutea_bottoms","malebrutea_stdnm",
     };
     static readonly HashSet<string> bodyRowsWarned=new HashSet<string>();

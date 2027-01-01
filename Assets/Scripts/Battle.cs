@@ -8705,6 +8705,30 @@ public static class BuildingArt
             Cyl(t,"Standpipe",new Vector3(c.x+r*1.25f,top*0.75f,c.z),new Vector3(0.16f,top*0.75f,0.16f),band,Vector3.zero);
             Box(t,"Spout",new Vector3(c.x+r*1.25f,top*1.35f,c.z),new Vector3(0.7f,0.12f,0.12f),tank);
         }
+        // main, 2026-01-01 14:31 EET: the waterworks' Standard slot was the one bare slot that was
+        // never a lookup failure. These parts are built here, by this code, after Models.Spawn has
+        // already run its binder - so no binder ever walked them and the sheet sat unused while the
+        // map key and the file both existed. It is bound where the part is made, which is the only
+        // place that can see it. A new material per part, never a mutation of the shared colour
+        // material Mat(c) hands out, so no other primitive in the game changes.
+        BindStandardSheet(t);
+    }
+    static void BindStandardSheet(Transform t)
+    {
+        var tex=Resources.Load<Texture2D>("Models/shared_sheets/standard");
+        if(tex==null){ Debug.Log("[TKTEX] waterworks: standard sheet not found at Models/shared_sheets/standard"); return; }
+        int n=0;
+        foreach(var r in t.GetComponentsInChildren<MeshRenderer>(true)){
+            if(r==null) continue;
+            var m=r.sharedMaterial;
+            if(m==null||m.mainTexture!=null||m.name!="Standard") continue;
+            var nm=new Material(m);
+            nm.mainTexture=tex;
+            nm.mainTextureScale=new Vector2(2f,2f);
+            nm.color=m.color;                    // the tank and band colours stay the tint
+            r.sharedMaterial=nm; n++;
+        }
+        Debug.Log("[TKTEX] waterworks: standard sheet bound to "+n+" code-built part(s)");
     }
     // L2 a second floor with a gold band, L3 corner towers and gold trim.
     static void Store(Transform t,Vector3 s,Vector3 c,int lvl)
