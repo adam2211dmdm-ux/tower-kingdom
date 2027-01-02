@@ -85,6 +85,14 @@ public class TKBootTrace : MonoBehaviour
         rt.anchoredPosition = Vector2.zero;
         rt.sizeDelta = new Vector2(0f, 430f);
         panel.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.88f);
+        // A diagnostic must be transparent to touch, whatever else is true about it (main,
+        // 2027-01-02 14:44 EET). This canvas has no GraphicRaycaster, so the EventSystem never
+        // considers its graphics at all - but the panel also says so itself, so that nobody has
+        // to reason about raycasters to know this overlay cannot eat a tap.
+        panel.GetComponent<Image>().raycastTarget = false;
+        var cg = panel.AddComponent<CanvasGroup>();
+        cg.blocksRaycasts = false;
+        cg.interactable = false;
 
         var textGo = new GameObject("TraceText", typeof(RectTransform), typeof(Text));
         textGo.transform.SetParent(panel.transform, false);
