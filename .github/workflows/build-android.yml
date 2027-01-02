@@ -129,11 +129,28 @@ jobs:
           if [ -z "$APK" ]; then echo "::error::no APK to verify"; exit 1; fi
           echo "apk=$APK"
           ls -l "$APK"
-          APKSIGNER=$(ls -d "${ANDROID_HOME:-/opt/android-sdk}"/build-tools/*/apksigner 2>/dev/null | tail -1)
-          if [ -z "$APKSIGNER" ]; then APKSIGNER=$(find / -maxdepth 6 -name apksigner -type f 2>/dev/null | head -1); fi
+          # The GameCI image keeps the Android SDK inside the Unity install, not in ANDROID_HOME:
+          # /opt/unity/Editor/Data/PlaybackEngines/AndroidPlayer/SDK/build-tools/36.0.0 (its own
+          # sdkmanager --list printed that path at 10:47:45Z on run 53284382465). The first version
+          # of this step searched ${ANDROID_HOME:-/opt/android-sdk} and then `find / -maxdepth 6`,
+          # and that path is nine levels deep, so both missed and the step failed the run after a
+          # good build. Search the paths the image actually uses, deepest first.
+          APKSIGNER=""
+          for SDKROOT in /opt/unity/Editor/Data/PlaybackEngines/AndroidPlayer/SDK \
+                         "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" \
+                         /opt/android-sdk /usr/local/lib/android/sdk; do
+            [ -d "$SDKROOT/build-tools" ] || continue
+            CAND=$(ls -d "$SDKROOT"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
+            if [ -n "$CAND" ] && [ -x "$CAND" ]; then APKSIGNER="$CAND"; break; fi
+          done
+          if [ -z "$APKSIGNER" ]; then
+            APKSIGNER=$(find /opt /usr/local -maxdepth 10 -name apksigner -type f 2>/dev/null | sort -V | tail -1)
+          fi
           if [ -z "$APKSIGNER" ]; then echo "::error::no apksigner on the runner - cannot prove the APK is signed"; exit 1; fi
           echo "apksigner=$APKSIGNER"
           "$APKSIGNER" verify -v --print-certs "$APK"
+          # the line the report quotes: which key signed it, so an artifact can be matched to a build
+          "$APKSIGNER" verify --print-certs "$APK" | grep -i 'SHA-256 digest' || true
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
