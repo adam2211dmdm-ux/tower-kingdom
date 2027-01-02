@@ -363,15 +363,23 @@ public class GameBootstrap : MonoBehaviour
         }
         QualitySettings.shadowCascades=qualityTier==0?1:qualityTier==1?2:4; // 188989: finer cascades, less blocky shadow edges
         if(cam!=null) cam.farClipPlane=qualityTier==0?90f:qualityTier==1?110f:132f; // x1.25 with 150x225 map // LOD-ish far cull
-        // No Screen.SetResolution on a phone. It asks Android for a new surface, and this runs in
-        // Awake before the first frame is presented, so the window was left showing nothing until
-        // some later window event forced a recreate - which is why the black screen came to life on
-        // a back press (Kesho via main, 2027-01-02 12:24 EET: "اشتغلت لما دوست رجوع"). The render
-        // scale belongs in the quality tier's own settings, not in a surface change at boot.
+        // NO Screen.SetResolution ON MOBILE. Do not put one back as an optimisation.
+        //
+        // What it cost while it was here: SetResolution(w*0.6, h*0.6, true) ran in Awake, before
+        // the first frame was presented, so the size the engine reported stopped being the size of
+        // the window. In 3.2.1 that produced three symptoms from one call - a black first frame
+        // that only appeared after a back press, a phone running hot with nothing on screen (full
+        // frames drawn into a surface nobody sees), and taps landing where the canvas was not
+        // (Kesho via main, 2027-01-02 12:24 EET: "اشتغلت لما دوست رجوع").
+        //
+        // A render scale is not a harmless number: here it was a window change, and a window change
+        // during Awake is what broke presentation. It belongs in the quality tier's own settings, or
+        // in a buffer resize applied after the first presented frame - never as a resolution change
+        // to the window (main, 2027-01-02 12:31 EET).
         if(Application.isMobilePlatform){
             float scale=qualityTier==0?0.60f:qualityTier==1?0.76f:0.90f;
             Debug.Log("[TKSCREEN] mobile render scale " + scale.ToString("F2") +
-                      " (no SetResolution: it recreates the surface at boot)");
+                      " NOT APPLIED: SetResolution recreates the surface at boot (see the note above)");
         }
     }
     void AdaptQuality(){
