@@ -317,6 +317,10 @@ jobs:
           # not five checks inside the standard walk. A ship's cannon on a hostile ship, the
           # enemy's answer, a sunk ship's supply, the port, and one frame of the fight.
           run_pass "naval" 600 "[TKNAVAL] RESULT" -tkNaval -lang en
+          # Main's delivery gate (2027-01-02 14:47 EET): boot to home, the home screen takes a real
+          # pointer event on a bottom tab and on Campaign, and two minutes on home without going
+          # black - the last frame's mean brightness is the number, not a judgement.
+          run_pass "homegate" 500 "[TKHOME] RESULT" -tkHome -lang en
           # main, 2026-01-01 14:08 EET: every building kind, both kingdoms, one line each - parts
           # carried, parts the idle moves, and the names of the ones that stand still with the reason.
           run_pass "idle" 900 "[TKIDLE] RESULT" -tkIdleTable -lang en
@@ -526,6 +530,20 @@ jobs:
           NAVAL_GATES=0
           navr=$(grep -h 'TKNAVAL\] RESULT' proof/naval.log 2>/dev/null | tail -1)
           navf=$(echo "$navr" | sed -E 's/.*fails=([0-9]+).*/\1/')
+          # The home gate decides delivery, so it is checked here and it is not optional: a missing
+          # RESULT line means the pass did not finish, and pass=False means the build does not go to
+          # Kesho at all (main, 2027-01-02 14:47 EET).
+          hg=$(grep -h 'TKHOME\] RESULT' proof/homegate.log 2>/dev/null | tail -1)
+          if [ -z "$hg" ]; then
+            echo "::error::no [TKHOME] RESULT line: the home gate pass did not finish"
+            exit 1
+          fi
+          if ! echo "$hg" | grep -q 'pass=True'; then
+            echo "::error::the home gate FAILED: $hg"
+            exit 1
+          fi
+          echo "home gate: $hg"
+
           if [ -z "$navr" ]; then
             if [ "$NAVAL_GATES" -eq 1 ]; then
               echo "::error::no TKNAVAL RESULT line: the naval pass did not finish"

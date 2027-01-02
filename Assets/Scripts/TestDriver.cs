@@ -34,12 +34,20 @@ public class TestDriver : MonoBehaviour
         bool chestGrant = false, chestOpen = false, chestAfter = false;
         bool fxOnly = false;   // -tkFxOnly: the six impact effects and nothing else (main, 2026-12-31 07:34 EET)
         bool factionTest = false; // -tkFaction: the real 5 v 5 at a measured gap (main, 2026-12-31 07:51 EET)
-        foreach (var a in args) { if (a == "-tkTest") active = true; if (a == "-tkMapShot") mapShot = true; if (a == "-tkFastShot") { mapShot = true; fastShot = true; } if (a == "-tkUnitProof") unitProof = true; if (a == "-tkGfxProof") gfxProof = true; if (a == "-tkBehaviourProof") behaviourProof = true; if (a == "-tkWoundedProof") woundedProof = true; if (a == "-tkchecks") checks = true; if (a == "-tkLeak") leak = true; if (a == "-tkChestGrant") chestGrant = true; if (a == "-tkChestOpen") chestOpen = true; if (a == "-tkChestAfter") chestAfter = true; if (a == "-tkFxOnly") fxOnly = true; if (a == "-tkFaction") factionTest = true; }
+        bool homeGate = false;    // -tkHome: main's delivery gate - boot to home, home takes touch, two minutes alive
+        foreach (var a in args) { if (a == "-tkTest") active = true; if (a == "-tkMapShot") mapShot = true; if (a == "-tkFastShot") { mapShot = true; fastShot = true; } if (a == "-tkUnitProof") unitProof = true; if (a == "-tkGfxProof") gfxProof = true; if (a == "-tkBehaviourProof") behaviourProof = true; if (a == "-tkWoundedProof") woundedProof = true; if (a == "-tkchecks") checks = true; if (a == "-tkLeak") leak = true; if (a == "-tkChestGrant") chestGrant = true; if (a == "-tkChestOpen") chestOpen = true; if (a == "-tkChestAfter") chestAfter = true; if (a == "-tkFxOnly") fxOnly = true; if (a == "-tkFaction") factionTest = true; if (a == "-tkHome") homeGate = true; }
         // The chest queue across launches (main, 2026-12-30 12:02 EET). Three tiny launches, no login
         // and no match: PlayerPrefs is the thing under test, and it only survives if the process ends.
         // -tkFxOnly: Kesho wants the six impact pictures now, not after the fifty-minute walk. One
         // launch, one match, six hits, six captures, quit - nothing else runs (main, 2026-12-31
         // 07:34 EET).
+        // The delivery gate (main, 2027-01-02 14:47 EET): a build does not go to Kesho until this
+        // pass proves boot to home, touch on home, and two minutes alive with a luminance number.
+        if (homeGate) {
+            outDir = ShotDir();
+            StartCoroutine(RunHomeGate());
+            return;
+        }
         if (fxOnly) {
             outDir = ShotDir();
             StartCoroutine(RunFxOnly());
@@ -11010,4 +11018,125 @@ Capture("05-battle-mid");
 #endif
         }
     }
+
+    // ================= main's home gate, 2027-01-02 =================
+    // Three checks and a number, because a black photo cannot say whether the game was alive:
+    //   1. the boot reaches the home screen
+    //   2. the home screen takes touch - a real pointer event through the EventSystem at the
+    //      widget's own screen point, not a call to the handler
+    //   3. it stays on home for two minutes and the final frame is still lit
+    // Every line is [TKHOME] so the gate can be read out of the log without a human looking.
+    IEnumerator RunHomeGate()
+    {
+        yield return new WaitForSeconds(1.5f);
+        // reach home deterministically: login, then the faction pick if the save has none
+        if (game.CurrentScreenForTest != "home")
+        {
+            game.DoLogin();
+            for (float t = 0f; t < 25f && game.CurrentScreenForTest != "home"; t += 0.25f)
+            {
+                if (game.CurrentScreenForTest == "civ") game.SelectCiv(0);
+                yield return new WaitForSeconds(0.25f);
+            }
+        }
+        bool atHome = game.CurrentScreenForTest == "home";
+        Debug.Log("[TKHOME] 1 boot reached home=" + atHome + " screen=" + game.CurrentScreenForTest);
+        yield return null;
+        Capture("home-01-boot");
+        float lumaBoot = Luma();
+        Debug.Log("[TKHOME] 1 frame luminance at home=" + lumaBoot.ToString("F1") + " (mean 0-255 over the drawn frame)");
+
+        // 2a. a bottom tab, through the raycast
+        string beforeTab = game.CurrentScreenForTest;
+        bool tabDelivered = TapWidget("NavItem_units");
+        yield return new WaitForSeconds(0.8f);
+        string afterTab = game.CurrentScreenForTest;
+        Capture("home-02-tab");
+        Debug.Log("[TKHOME] 2a tab tap delivered=" + tabDelivered + " screen " + beforeTab + " -> " + afterTab +
+                  " changed=" + (beforeTab != afterTab));
+
+        // 2b. Campaign, through the raycast
+        game.ShowScreen("home");
+        yield return new WaitForSeconds(0.5f);
+        string beforeCamp = game.CurrentScreenForTest;
+        bool campDelivered = TapWidget("CampaignButton");
+        yield return new WaitForSeconds(1.0f);
+        string afterCamp = game.CurrentScreenForTest;
+        Capture("home-03-campaign");
+        Debug.Log("[TKHOME] 2b campaign tap delivered=" + campDelivered + " screen " + beforeCamp + " -> " + afterCamp +
+                  " changed=" + (beforeCamp != afterCamp));
+
+        // 3. two minutes on home, captured at both ends
+        game.ShowScreen("home");
+        yield return new WaitForSeconds(2f);
+        Capture("home-04-hold-start");
+        float lumaStart = Luma();
+        float t0 = Time.realtimeSinceStartup;
+        yield return new WaitForSeconds(116f);
+        Capture("home-05-hold-end");
+        float lumaEnd = Luma();
+        int held = Mathf.RoundToInt(Time.realtimeSinceStartup - t0) + 2;
+        Debug.Log("[TKHOME] 3 held=" + held + "s luminance " + lumaStart.ToString("F1") + " -> " + lumaEnd.ToString("F1") +
+                  " stillDrawing=" + (lumaEnd > 8f) + " screen=" + game.CurrentScreenForTest);
+
+        bool pass = atHome && (beforeTab != afterTab) && (beforeCamp != afterCamp) && lumaEnd > 8f;
+        Debug.Log("[TKHOME] RESULT pass=" + pass + " boot=" + atHome + " tabChanged=" + (beforeTab != afterTab) +
+                  " campaignChanged=" + (beforeCamp != afterCamp) + " finalLuma=" + lumaEnd.ToString("F1"));
+        Debug.Log("[TKHOME] DONE");
+        Application.Quit();
+    }
+
+    // A real pointer event: the raycast decides which widget takes the tap, and the handler is
+    // whatever that widget resolved to. Calling Button.onClick would prove nothing about touch.
+    bool TapWidget(string name)
+    {
+        var go = GameObject.Find(name);
+        if (go == null) { Debug.Log("[TKHOME] tap " + name + " MISSING: no such widget on screen"); return false; }
+        var rt = go.GetComponent<RectTransform>();
+        if (rt == null) { Debug.Log("[TKHOME] tap " + name + " has no RectTransform"); return false; }
+        Vector2 sp = RectTransformUtility.WorldToScreenPoint(null, rt.TransformPoint(rt.rect.center));
+        var ped = new PointerEventData(EventSystem.current) { position = sp };
+        var hits = new List<RaycastResult>();
+        EventSystem.current.RaycastAll(ped, hits);
+        string top = hits.Count > 0 ? hits[0].gameObject.name : "none";
+        bool onWidget = false;
+        if (hits.Count > 0)
+        {
+            var h = hits[0].gameObject;
+            onWidget = h == go || h.transform.IsChildOf(go.transform) || go.transform.IsChildOf(h.transform);
+        }
+        Debug.Log("[TKHOME] tap " + name + " at " + Mathf.RoundToInt(sp.x) + "," + Mathf.RoundToInt(sp.y) +
+                  " of " + Screen.width + "x" + Screen.height + " topHit=" + top + " onWidget=" + onWidget);
+        if (hits.Count == 0) return false;
+        var handler = ExecuteEvents.GetEventHandler<IPointerClickHandler>(hits[0].gameObject);
+        if (handler == null) { Debug.Log("[TKHOME] tap " + name + " hit " + top + " but nothing there handles a click"); return false; }
+        ExecuteEvents.Execute(handler, ped, ExecuteEvents.pointerClickHandler);
+        return true;
+    }
+
+    // Mean brightness of the drawn frame, 0-255. This is what turns "not black" into a number.
+    float Luma()
+    {
+        var cam = game.Cam;
+        if (cam == null) return 0f;
+        var rt = new RenderTexture(256, 116, 16);
+        var prevAspect = cam.aspect;
+        cam.aspect = 256f / 116f;
+        cam.targetTexture = rt;
+        cam.Render();
+        RenderTexture.active = rt;
+        var tex = new Texture2D(256, 116, TextureFormat.RGB24, false);
+        tex.ReadPixels(new Rect(0, 0, 256, 116), 0, 0);
+        tex.Apply();
+        RenderTexture.active = null;
+        cam.targetTexture = null;
+        cam.aspect = prevAspect;
+        var px = tex.GetPixels();
+        float sum = 0f;
+        for (int i = 0; i < px.Length; i++) sum += (px[i].r + px[i].g + px[i].b) / 3f;
+        float mean = px.Length > 0 ? sum / px.Length * 255f : 0f;
+        Destroy(tex); Destroy(rt);
+        return mean;
+    }
+
 }
