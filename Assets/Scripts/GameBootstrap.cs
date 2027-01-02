@@ -406,10 +406,12 @@ public class GameBootstrap : MonoBehaviour
         Safe("overlay", BuildErrorOverlay);
         TKBootTrace.Step("error overlay");
         Safe("prefs", ()=>{
-            // Landscape is the project default now (set in CiBuild), so this only corrects a device
-            // that started the other way round, and on a phone it makes no fullscreen call: forcing
-            // fullscreen at boot is the second way to make Android recreate the surface before the
-            // first frame is presented (Kesho via main, 2027-01-02 12:24 EET).
+            // The manifest already locks landscape (android:screenOrientation=0x0 in the 3.2.1
+            // APK, read with aapt), so this only corrects a device that started the other way
+            // round. On a phone it makes no fullscreen call either: startInFullscreen is already
+            // set in the manifest, and a window-mode change at Awake is another way to ask Android
+            // to recreate the surface before the first frame is presented (Kesho via main,
+            // 2027-01-02 12:24 EET: "اشتغلت لما دوست رجوع").
             if (Screen.orientation != ScreenOrientation.LandscapeLeft &&
                 Screen.orientation != ScreenOrientation.LandscapeRight)
                 Screen.orientation = ScreenOrientation.LandscapeLeft;
