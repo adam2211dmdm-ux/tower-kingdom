@@ -20,6 +20,8 @@ public static class Models
     {
         public const string EnvPath="Cubemaps/TK-Env";
         static bool done;
+        public static bool Done { get { return done; } }
+        public static void ResetForRecreate() { done = false; }
         public static void Init()
         {
             if(done) return; done=true;

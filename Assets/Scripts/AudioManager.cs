@@ -107,6 +107,16 @@ public static class AudioManager
         Init(null);
     }
 
+    // Read-only, so a diagnostic can print it from outside without the member leaving this class
+    // (main, 2027-01-02 14:50 EET).
+    public static bool Ready { get { return ready; } }
+
+    // An activity recreate keeps the process and the statics alive while the objects they guard
+    // are destroyed. `ready` staying true meant the second launch had no audio host at all and the
+    // game never came back. Reset on every Awake; it costs one object creation (main, 2027-01-02
+    // 14:50 EET).
+    public static void ResetForRecreate() { ready = false; root = null; }
+
     public static void Init(GameObject host)
     {
         if (ready) return;

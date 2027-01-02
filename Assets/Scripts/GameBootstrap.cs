@@ -382,6 +382,19 @@ public class GameBootstrap : MonoBehaviour
                       " NOT APPLIED: SetResolution recreates the surface at boot (see the note above)");
         }
     }
+    // There is no pause or focus handling anywhere in the game (main, 2027-01-02 14:50 EET), so
+    // nothing recorded when Android paused or resumed us. These two lines are the whole record,
+    // and they are what will show whether a recreate precedes the black.
+    void OnApplicationPause(bool paused)
+    {
+        Debug.Log("[TKLIFE] pause=" + paused + " screen=" + currentScreen + " frame=" + Time.frameCount +
+                  " audio=" + AudioManager.Ready + " reflections=" + Models.Reflections.Done);
+    }
+    void OnApplicationFocus(bool focused)
+    {
+        Debug.Log("[TKLIFE] focus=" + focused + " screen=" + currentScreen + " frame=" + Time.frameCount);
+    }
+
     void AdaptQuality(){
         // a tier the player picked in the settings screen is not silently overridden by the
         // automatic adaptation: his choice is the one that holds until he changes it
@@ -400,6 +413,15 @@ public class GameBootstrap : MonoBehaviour
         // screen with no sound and no error bar, and the only way to learn where it stopped is to
         // draw the stages as they happen (main, 2027-01-02 12:23 EET).
         TKBootTrace.Step("awake");
+        // A static that survives an activity recreate while the object it guards does not is a
+        // lie, and it is the best explanation we have for "closes and reopens to black": the
+        // process is alive, `ready` is still true, and the audio host it refers to was destroyed
+        // with the old root. Detect the recreate here, reset, and say so in one line (main,
+        // 2027-01-02 14:50 EET).
+        bool recreated = AudioManager.Ready || Models.Reflections.Done;
+        Debug.Log("[TKLIFE] awake recreate=" + recreated + " audio=" + AudioManager.Ready +
+                  " reflections=" + Models.Reflections.Done + " frame=" + Time.frameCount);
+        if (recreated) { AudioManager.ResetForRecreate(); Models.Reflections.ResetForRecreate(); }
         Instance = this;
         // -lang ar|en decides the build's language before anything reads Loc. It wins over the
         // saved pref and over the device, so the same APK can be shown in either language by
