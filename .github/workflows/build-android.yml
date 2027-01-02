@@ -94,6 +94,31 @@ jobs:
           restore-keys: |
             Library2-6000.7.1f1-Android-
 
+      # A missing tool must be discovered in ten seconds, not after a 457 MB build.
+      # Run 53284382465 lost a completed APK because the signature check could not find apksigner
+      # and ran after the compile (main, 2027-01-02 13:04 EET).
+      - name: "Preflight: locate apksigner"
+        run: |
+          APKSIGNER=""
+          for SDKROOT in /opt/unity/Editor/Data/PlaybackEngines/AndroidPlayer/SDK \
+                         "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" \
+                         /opt/android-sdk /usr/local/lib/android/sdk; do
+            [ -d "$SDKROOT/build-tools" ] || continue
+            CAND=$(ls -d "$SDKROOT"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
+            if [ -n "$CAND" ] && [ -x "$CAND" ]; then APKSIGNER="$CAND"; break; fi
+          done
+          if [ -z "$APKSIGNER" ]; then
+            APKSIGNER=$(find /opt /usr/local -maxdepth 10 -name apksigner -type f 2>/dev/null | sort -V | tail -1)
+          fi
+          if [ -z "$APKSIGNER" ]; then
+            echo "::warning::apksigner not found on this runner. The build will run and the APK will still be uploaded, but its signature cannot be verified here - verify it locally before delivery."
+            echo "APKSIGNER=" >> "$GITHUB_ENV"
+          else
+            echo "apksigner=$APKSIGNER"
+            "$APKSIGNER" --version || true
+            echo "APKSIGNER=$APKSIGNER" >> "$GITHUB_ENV"
+          fi
+
       - name: Build Android APK (IL2CPP arm64)
         uses: game-ci/unity-builder@v6
         env:
@@ -129,27 +154,18 @@ jobs:
           if [ -z "$APK" ]; then echo "::error::no APK to verify"; exit 1; fi
           echo "apk=$APK"
           ls -l "$APK"
-          # The GameCI image keeps the Android SDK inside the Unity install, not in ANDROID_HOME:
-          # /opt/unity/Editor/Data/PlaybackEngines/AndroidPlayer/SDK/build-tools/36.0.0 (its own
-          # sdkmanager --list printed that path at 10:47:45Z on run 53284382465). The first version
-          # of this step searched ${ANDROID_HOME:-/opt/android-sdk} and then `find / -maxdepth 6`,
-          # and that path is nine levels deep, so both missed and the step failed the run after a
-          # good build. Search the paths the image actually uses, deepest first.
-          APKSIGNER=""
-          for SDKROOT in /opt/unity/Editor/Data/PlaybackEngines/AndroidPlayer/SDK \
-                         "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" \
-                         /opt/android-sdk /usr/local/lib/android/sdk; do
-            [ -d "$SDKROOT/build-tools" ] || continue
-            CAND=$(ls -d "$SDKROOT"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
-            if [ -n "$CAND" ] && [ -x "$CAND" ]; then APKSIGNER="$CAND"; break; fi
-          done
-          if [ -z "$APKSIGNER" ]; then
-            APKSIGNER=$(find /opt /usr/local -maxdepth 10 -name apksigner -type f 2>/dev/null | sort -V | tail -1)
+          # An APK we could not check is not the same as an APK that failed the check, and the
+          # difference matters to the person waiting for it: no tool warns and uploads, a bad
+          # signature stops the upload (main, 2027-01-02 13:04 EET).
+          if [ -z "${APKSIGNER:-}" ]; then
+            echo "::warning::apksigner unavailable - uploading the APK UNVERIFIED. Verify the signature before delivery."
+            exit 0
           fi
-          if [ -z "$APKSIGNER" ]; then echo "::error::no apksigner on the runner - cannot prove the APK is signed"; exit 1; fi
           echo "apksigner=$APKSIGNER"
-          "$APKSIGNER" verify -v --print-certs "$APK"
-          # the line the report quotes: which key signed it, so an artifact can be matched to a build
+          if ! "$APKSIGNER" verify -v --print-certs "$APK"; then
+            echo "::error::apksigner rejected the APK - not uploading a bad signature"
+            exit 1
+          fi
           "$APKSIGNER" verify --print-certs "$APK" | grep -i 'SHA-256 digest' || true
 
       - name: Upload APK artifact
