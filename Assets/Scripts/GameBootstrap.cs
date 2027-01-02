@@ -363,11 +363,15 @@ public class GameBootstrap : MonoBehaviour
         }
         QualitySettings.shadowCascades=qualityTier==0?1:qualityTier==1?2:4; // 188989: finer cascades, less blocky shadow edges
         if(cam!=null) cam.farClipPlane=qualityTier==0?90f:qualityTier==1?110f:132f; // x1.25 with 150x225 map // LOD-ish far cull
+        // No Screen.SetResolution on a phone. It asks Android for a new surface, and this runs in
+        // Awake before the first frame is presented, so the window was left showing nothing until
+        // some later window event forced a recreate - which is why the black screen came to life on
+        // a back press (Kesho via main, 2027-01-02 12:24 EET: "اشتغلت لما دوست رجوع"). The render
+        // scale belongs in the quality tier's own settings, not in a surface change at boot.
         if(Application.isMobilePlatform){
             float scale=qualityTier==0?0.60f:qualityTier==1?0.76f:0.90f;
-            var res=Screen.currentResolution;
-            Screen.SetResolution(Mathf.RoundToInt(res.width*scale),
-                Mathf.RoundToInt(res.height*scale),true);
+            Debug.Log("[TKSCREEN] mobile render scale " + scale.ToString("F2") +
+                      " (no SetResolution: it recreates the surface at boot)");
         }
     }
     void AdaptQuality(){
@@ -402,9 +406,19 @@ public class GameBootstrap : MonoBehaviour
         Safe("overlay", BuildErrorOverlay);
         TKBootTrace.Step("error overlay");
         Safe("prefs", ()=>{
-            Screen.orientation = ScreenOrientation.LandscapeLeft;
-            Screen.fullScreen = true;
-            Screen.fullScreenMode = FullScreenMode.FullScreenWindow;
+            // Landscape is the project default now (set in CiBuild), so this only corrects a device
+            // that started the other way round, and on a phone it makes no fullscreen call: forcing
+            // fullscreen at boot is the second way to make Android recreate the surface before the
+            // first frame is presented (Kesho via main, 2027-01-02 12:24 EET).
+            if (Screen.orientation != ScreenOrientation.LandscapeLeft &&
+                Screen.orientation != ScreenOrientation.LandscapeRight)
+                Screen.orientation = ScreenOrientation.LandscapeLeft;
+            if (!Application.isMobilePlatform)
+            {
+                Screen.fullScreen = true;
+                Screen.fullScreenMode = FullScreenMode.FullScreenWindow;
+            }
+            TKBootTrace.Step("screen set (" + Screen.orientation + ")");
             // v3.9: clamped, because this value is now allowed to lock the screen. A number that
             // is not a faction would otherwise lock the player onto an arena that cannot use it.
             playerCiv = Mathf.Clamp(PlayerPrefs.GetInt("civ",0),0,1);

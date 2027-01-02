@@ -71,6 +71,23 @@ public static class CiBuild
         PlayerSettings.SetGraphicsAPIs(BuildTarget.Android,
             new[] { UnityEngine.Rendering.GraphicsDeviceType.OpenGLES3 });
         Debug.Log("[TKCI] Android graphics API: OpenGLES3 only");
+        // Landscape from the project, not from a runtime call: the app used to start in autorotation
+        // and switch itself in Awake, which recreates the Android surface before the first frame is
+        // presented (Kesho via main, 2027-01-02 12:24 EET).
+        // Same six lines Assets/Editor/BuildScript.cs already sets (BuildScript.cs:514-521). The CI
+        // build never ran them, so the shipped APK started in the ProjectSettings autorotation and
+        // the game corrected itself in Awake - an orientation plus fullscreen plus SetResolution
+        // change before the first frame was presented, which is what left the screen black until a
+        // window event recreated the surface (Kesho via main, 2027-01-02 12:24 EET).
+        PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
+        PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
+        PlayerSettings.Android.renderOutsideSafeArea = true;
+        PlayerSettings.Android.startInFullscreen = true;
+        PlayerSettings.allowedAutorotateToPortrait = false;
+        PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+        PlayerSettings.allowedAutorotateToLandscapeLeft = true;
+        PlayerSettings.allowedAutorotateToLandscapeRight = false;
+        Debug.Log("[TKCI] Android orientation: LandscapeLeft, landscape-only autorotate, start in fullscreen");
         EditorUserBuildSettings.exportAsGoogleAndroidProject = false;
         EditorUserBuildSettings.buildAppBundle = false;
 
