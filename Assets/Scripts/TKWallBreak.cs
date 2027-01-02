@@ -122,17 +122,28 @@ public class TKWallBreak : MonoBehaviour
                 // cleaner with nothing inside the ring to confuse it.
                 const float S = 10.025f;      // one wall piece
                 const float Perp = 5.8125f;   // the tool's L-corner offset: depth half + length half
+                // The ring shrinks before the search gives up: 5 pieces a side is 40.1 m of wall per
+                // side, and run 53268936636 showed that no 40 m ring has a legal home in this band -
+                // 72 of 117 centres were rejected and the search then fell back to the king's own
+                // position, which built 12 of 20 pieces around the base and produced a false green
+                // on the sealing probe because the castle blocked the rays (main, 2027-01-02 11:30
+                // EET: a false green is worse than the red it replaced). The fallback is gone. The
+                // search tries 5, then 4, then 3 pieces a side, and if none of the three has a legal
+                // home anywhere in the band it fails with the numbers instead of building a ring.
                 int perLeg = 5;               // 40.1 m of wall per side
-                // the flattest, emptiest ground on the field, at least 30 m from every building and
-                // away from the river band and the map edge
                 Vector3 rc = centre; float rcBest = -1f;
-                string lastReject = ""; int rejected = 0;
+                string lastReject = ""; int rejected = 0, tried = 0;
+                bool ringFound = false;
+                int[] ringSizes = { 5, 4, 3 };
+                foreach (int pl in ringSizes)
+                {
                 for (int ix = -4; ix <= 4; ix++)
                     for (int iz = -6; iz <= 6; iz++)
                     {
                         Vector3 c = new Vector3(ix * 9f, 0f, iz * 9f);
                         if (Mathf.Abs(c.x) > 42f || Mathf.Abs(c.z) > 68f) continue;
                         if (Mathf.Abs(c.z) < BattleManager.RiverHalf + 12f) continue;
+                        tried++;
                         float d = 999f;
                         foreach (var e in g.battle.entities)
                         {
@@ -147,7 +158,7 @@ public class TKWallBreak : MonoBehaviour
                         // 2027-01-02 09:52 EET). The corners are only the cheapest four of the
                         // twenty spots the player's own rule is asked about.
                         float cx0 = Mathf.Round((c.x - 2f * S) / S) * S, cz0 = Mathf.Round(c.z - 2f * S);
-                        float ca = cx0 + (perLeg - 1) * S, cb = cz0 + Perp + (perLeg - 1) * S;
+                        float ca = cx0 + (pl - 1) * S, cb = cz0 + Perp + (pl - 1) * S;
                         Vector3[] candAt = {
                             new Vector3(cx0, 0f, cz0),
                             new Vector3(ca, 0f, cz0 + Perp),
@@ -160,21 +171,41 @@ public class TKWallBreak : MonoBehaviour
                         };
                         string badWhy = "";
                         for (int li = 0; li < 4 && badWhy.Length == 0; li++)
-                            for (int pi = 0; pi < perLeg; pi++)
+                            for (int pi = 0; pi < pl; pi++)
                             {
                                 Vector3 pp = candAt[li] + candDir[li] * (pi * S);
                                 string why = g.PlacementRefusal(0, "wall", pp, candDir[li].x != 0f ? 0f : 90f);
                                 if (why.Length > 0) { badWhy = "leg" + li + " piece" + pi + " " + why; break; }
                             }
-                        if (badWhy.Length > 0) { lastReject = badWhy; rejected++; continue; }
-                        if (d > rcBest) { rcBest = d; rc = c; }
+                        if (badWhy.Length > 0) { lastReject = "piecesPerSide" + pl + " " + badWhy; rejected++; continue; }
+                        if (d > rcBest) { rcBest = d; rc = c; perLeg = pl; ringFound = true; }
                     }
+                if (ringFound) break;
+                }
                 // How the centre was chosen, said out loud: a ring with no legal spot anywhere is a
                 // finding about the map, not a harness accident (main, 2027-01-02 09:54 EET).
-                Debug.Log("[TKWALLBREAK] ring search candidates=117 rejectedByRules=" + rejected
+                Debug.Log("[TKWALLBREAK] ring search tried=" + tried + " rejectedByRules=" + rejected
                     + (lastReject.Length > 0 ? " lastRefusal=" + lastReject : "")
+                    + " found=" + ringFound + " piecesPerSide=" + perLeg
                     + " chosen=" + rc.x.ToString("F1") + "," + rc.z.ToString("F1")
                     + " nearestBuilding=" + rcBest.ToString("F1") + "m");
+                if (!ringFound)
+                {
+                    // No 5, 4 or 3-piece ring has a legal home in the searched band. That is a
+                    // statement about the map, and it is the answer the check now gives instead of
+                    // building a ring around the king and calling the castle a sealed wall.
+                    float side5 = 4f * (5 - 1) * S, side4 = 4f * (4 - 1) * S, side3 = 4f * (3 - 1) * S;
+                    Debug.Log("[TKWALLBREAK] NO LEGAL RING tried=" + tried + " rejected=" + rejected
+                        + " sidesTried=5,4,3 piecesPerSide sideMetres=" + side5.ToString("F1") + "/"
+                        + side4.ToString("F1") + "/" + side3.ToString("F1")
+                        + " band=x+-42m z+-68m riverClear=" + (BattleManager.RiverHalf + 12f).ToString("F1") + "m"
+                        + " lastRefusal=" + lastReject);
+                    Check("a legal ring exists on this map", false,
+                        "tried=" + tried + " rejected=" + rejected + " sidesMetres=" + side5.ToString("F1") +
+                        "/" + side4.ToString("F1") + "/" + side3.ToString("F1") + " lastRefusal=" + lastReject);
+                    Debug.Log("[TKWALLBREAK] RESULT fails=" + fails);
+                    yield break;
+                }
                 float xW = Mathf.Round((rc.x - 2f * S) / S) * S;   // on the drag's piece grid
                 float zS = Mathf.Round(rc.z - 2f * S);             // on the drag's 1 m grid
                 rc = new Vector3(xW + 2f * S, 0f, zS + 2f * S);     // the ring's own centre

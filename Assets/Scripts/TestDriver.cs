@@ -384,20 +384,39 @@ public class TestDriver : MonoBehaviour
     // the spot it got is logged so a check that depends on it can read it back.
     Entity PlaceLegal(int team, string kind, Vector3 want)
     {
+        int tried = 0;
         for (float rr = 0f; rr <= 80f; rr += 4f)
             for (int a = 0; a < 24; a++)
             {
                 float th = a * 15f * Mathf.Deg2Rad;
                 Vector3 c = want + new Vector3(Mathf.Sin(th) * rr, 0f, Mathf.Cos(th) * rr);
-                if (Mathf.Abs(c.x) > 68f || Mathf.Abs(c.z) > 104f) continue;
-                if (!game.CanBuildAt(team, kind, c)) continue;
+                if (Mathf.Abs(c.x) > 68f || Mathf.Abs(c.z) > 104f)
+                {
+                    tried++;
+                    Debug.Log("[TKPLACELEGAL] " + kind + " tried=" + c.x.ToString("F1") + "," + c.z.ToString("F1") +
+                              " reason=off the map");
+                    continue;
+                }
+                // Every spot the search refuses is printed, not summarised (main, 2027-01-02 11:30
+                // EET): a kind that cannot stand anywhere legal is a finding about the map, and the
+                // reasons are the finding. Four kinds - archery, forge, knighthall, port - were
+                // refused by this search in run 53268936636 with a single line and no reason.
+                string why = game.PlacementRefusal(team, kind, c);
+                if (why.Length > 0)
+                {
+                    tried++;
+                    Debug.Log("[TKPLACELEGAL] " + kind + " tried=" + c.x.ToString("F1") + "," + c.z.ToString("F1") +
+                              " reason=" + why);
+                    continue;
+                }
                 var e = game.PlaceBuilding(team, kind, c);
                 if (e == null) continue;
                 Debug.Log("[TKPLACELEGAL] " + kind + " wanted=" + want.x.ToString("F0") + "," + want.z.ToString("F0") +
                           " placed=" + c.x.ToString("F1") + "," + c.z.ToString("F1") + " moved=" + rr.ToString("F0") + "m");
                 return e;
             }
-        Debug.Log("[TKPLACELEGAL] " + kind + " found nowhere within 80 m of " + want.x.ToString("F0") + "," + want.z.ToString("F0"));
+        Debug.Log("[TKPLACELEGAL] " + kind + " found nowhere within 80 m of " + want.x.ToString("F0") + "," + want.z.ToString("F0") +
+                  " spotsTried=" + tried);
         return null;
     }
     void Capture(string name)
