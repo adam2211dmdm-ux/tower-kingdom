@@ -474,6 +474,14 @@ public class GameBootstrap : MonoBehaviour
         Safe("ui", BuildUi);
         TKBootTrace.Step("ui built");
         // an upgrade that finished while the app was closed lands before the first screen draws
+        // the two numbers that decide whether touch can be offset: the space the UI is laid out in
+        // and the space the finger arrives in. They are printed once per boot, on every build, so
+        // the Linux proof log carries them as well as the phone (main, 2027-01-02 14:43 EET).
+        Safe("canvassize", ()=>{
+            var crt=canvas!=null?canvas.GetComponent<RectTransform>():null;
+            Debug.Log("[TKSCREEN] canvas=" + (crt!=null?Mathf.RoundToInt(crt.rect.width)+"x"+Mathf.RoundToInt(crt.rect.height):"none")
+                      + " screen=" + Screen.width + "x" + Screen.height + " dpi=" + Mathf.RoundToInt(Screen.dpi));
+        });
         Safe("upg", ()=>ResolveUpgrade());
         Safe("refresh", RefreshCivUi);
         Safe("show", ()=>ShowScreen("login"));
