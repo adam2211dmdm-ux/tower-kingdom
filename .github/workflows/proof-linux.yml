@@ -313,6 +313,10 @@ jobs:
           # the tree from 0b2ba4a but no pass ran it, so it could never print. A CPU battalion has to
           # fail to reach the inside while the wall stands, then get through once it is breached.
           run_pass "wallbreak" 600 "[TKWALLBREAK] RESULT" -tkWallBreak -lang en
+          # The naval pass of its own (main, 2027-01-02 09:54 EET): "naval end to end" is a gate,
+          # not five checks inside the standard walk. A ship's cannon on a hostile ship, the
+          # enemy's answer, a sunk ship's supply, the port, and one frame of the fight.
+          run_pass "naval" 600 "[TKNAVAL] RESULT" -tkNaval -lang en
           # main, 2026-01-01 14:08 EET: every building kind, both kingdoms, one line each - parts
           # carried, parts the idle moves, and the names of the ones that stand still with the reason.
           run_pass "idle" 900 "[TKIDLE] RESULT" -tkIdleTable -lang en
@@ -510,6 +514,32 @@ jobs:
           if [ "$chkf" -ne 0 ]; then
             echo "::error::$chkf behaviour/state CHECK failures"
             exit 1
+          fi
+          # Naval reports on its first run and gates from its second (main, 2027-01-02 09:56 EET).
+          # A brand-new pass that has never passed once would turn every run red on arrival, which
+          # is the red that carries no information we spent last night removing. So on the first run
+          # its failures are printed as warnings with their names, counted and visible, and they do
+          # not decide the verdict. NAVAL_GATES flips to 1 in the commit after a run has read
+          # [TKNAVAL] RESULT fails=0; if the first run failed instead, that commit also puts the
+          # failing names into the debt set so they stay counted until they clear. From then on a
+          # naval failure is red by name, the same rule the reinforcement proof follows.
+          NAVAL_GATES=0
+          navr=$(grep -h 'TKNAVAL\] RESULT' proof/naval.log 2>/dev/null | tail -1)
+          navf=$(echo "$navr" | sed -E 's/.*fails=([0-9]+).*/\1/')
+          if [ -z "$navr" ]; then
+            if [ "$NAVAL_GATES" -eq 1 ]; then
+              echo "::error::no TKNAVAL RESULT line: the naval pass did not finish"
+              exit 1
+            fi
+            echo "naval: no RESULT line this run (reported, not gated - first run)"
+          else
+            navfail=$(grep -h 'TKNAVAL\] FAIL' proof/naval.log 2>/dev/null | wc -l)
+            echo "naval: $navr, $navfail FAIL lines, gating=$NAVAL_GATES"
+            grep -h 'TKNAVAL\] FAIL' proof/naval.log 2>/dev/null | sed -E 's/^/::warning::naval FAIL: /' | head -20
+            if [ "${navf:-1}" -ne 0 ] && [ "$NAVAL_GATES" -eq 1 ]; then
+              echo "::error::$navfail naval proof FAIL lines"
+              exit 1
+            fi
           fi
           # A gate that passes on five of six is a suggestion, and the one it drops is the one
           # nobody looked at (run 16 dropped CHECK6 because the wait ran out before it printed).
