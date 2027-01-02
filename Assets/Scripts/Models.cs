@@ -113,7 +113,12 @@ public static class Models
         switch(kind){
             case "forge": case "farm": case "knighthall": case "cookhouse": case "port":
             case "waterworks": case "elixirmine": case "elixirstore": case "sawmill":
-            case "fishery": case "gate":
+            case "fishery": case "gate": case "hospital":
+                // hospital added 2027-01-02 12:11 EET from its own frame in run 53268936636: it was
+                // the one kind still at yaw 0 and the photograph shows a plain stone gable, no door
+                // and no entrance, with the vent on the far slope. It is a Muse atlas package like
+                // the rest of this list, so its front is on +z and it was the omission, not the model
+                // (main, 2027-01-02 12:11 EET: one building, one line of data).
                 return 180f;
             default: return 0f;
         }
@@ -157,9 +162,52 @@ public static class Models
             }
         }
         if (go == null) Debug.LogError("MODEL MISSING: "+name);
+        // No model in a shipped build may draw with Unity's error shader. Magenta reads as broken
+        // software before it reads as anything else, and the elixirstore's three bush props and a
+        // part inside the farm mill drew magenta in run 53268936636 because their material slots
+        // resolved to nothing (main, 2027-01-02 12:11 EET: magenta outranks any facing problem).
+        // Every part that had to be fixed is named, and the fallback keeps the frame reading as a
+        // prop rather than as a bug.
+        if (go != null) FixErrorMaterials(go, name);
         resolved[name]=used;
         cache[name] = go;
         return go;
+    }
+
+    static Material s_errorFallback;
+    // A renderer whose material slot resolved to nothing draws with Unity's magenta error shader,
+    // which no player reads as anything but a broken game. Each one is named with its part and slot
+    // and what it had, then given one shared flat fallback so the frame stays readable.
+    static int FixErrorMaterials(GameObject go, string modelName)
+    {
+        int fixedCount = 0;
+        foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+        {
+            if (r == null) continue;
+            var mats = r.sharedMaterials;
+            if (mats == null || mats.Length == 0) continue;
+            bool ch = false;
+            for (int i = 0; i < mats.Length; i++)
+            {
+                var m = mats[i];
+                string had = null;
+                if (m == null) had = "null material";
+                else if (m.shader == null) had = "material with no shader";
+                else if (m.shader.name != null && m.shader.name.Contains("InternalErrorShader")) had = "error shader";
+                if (had == null) continue;
+                if (s_errorFallback == null)
+                {
+                    s_errorFallback = SafeMaterial("Standard");
+                    s_errorFallback.color = new Color(0.42f, 0.45f, 0.38f, 1f);
+                }
+                mats[i] = s_errorFallback;
+                ch = true; fixedCount++;
+                Debug.Log("[TKMAGENTA] " + modelName + " part=" + r.name + " slot=" + i + " had=" + had);
+            }
+            if (ch) r.sharedMaterials = mats;
+        }
+        if (fixedCount > 0) Debug.Log("[TKMAGENTA] " + modelName + " fixedSlots=" + fixedCount);
+        return fixedCount;
     }
     // ===== what is actually inside an imported body (main, 2026-12-30 10:48 EET) =====
     // The two Tpose files load with zero renderers while their neighbours load fine, and a guess
