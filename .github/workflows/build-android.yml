@@ -71,13 +71,18 @@ jobs:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
         run: |
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > TowerKingdom/tower_kingdom.keystore
-            printf '%s' "$ANDROID_KEYSTORE_PASS" > TowerKingdom/.ci-keystore-pass
-            echo "Keystore decoded (release signing)."
-          else
-            echo "::warning::ANDROID_KEYSTORE_BASE64 secret not set - build will use debug signing and will NOT install over the signed v3.0."
+          # A build that cannot sign is not a build: it produced an APK that verified on the
+          # desktop and would not install on the phone, twice (main, 2027-01-02 12:20 EET). The
+          # keystore is in the repo secrets now, so a missing secret is a regression and this step
+          # stops the run instead of warning about it.
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASS" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASS are not set - refusing to build an APK that cannot install"
+            exit 1
           fi
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > TowerKingdom/tower_kingdom.keystore
+          printf '%s' "$ANDROID_KEYSTORE_PASS" > TowerKingdom/.ci-keystore-pass
+          ls -l TowerKingdom/tower_kingdom.keystore
+          echo "Keystore decoded (release signing)."
 
       - name: Cache Unity Library
         uses: actions/cache@v4
@@ -114,6 +119,21 @@ jobs:
         run: |
           find TowerKingdom/build -type f -exec ls -lh {} \; || echo "no build output"
           df -h /
+
+      # The file that is verified has to be the file that is uploaded, by construction rather than
+      # by checking afterwards (main, 2027-01-02 12:20 EET). The APK leaves this job already signed
+      # by the Gradle build, and this step refuses to upload one that does not verify.
+      - name: Verify the APK signature before upload
+        run: |
+          APK=$(find TowerKingdom/build -name '*.apk' | head -1)
+          if [ -z "$APK" ]; then echo "::error::no APK to verify"; exit 1; fi
+          echo "apk=$APK"
+          ls -l "$APK"
+          APKSIGNER=$(ls -d "${ANDROID_HOME:-/opt/android-sdk}"/build-tools/*/apksigner 2>/dev/null | tail -1)
+          if [ -z "$APKSIGNER" ]; then APKSIGNER=$(find / -maxdepth 6 -name apksigner -type f 2>/dev/null | head -1); fi
+          if [ -z "$APKSIGNER" ]; then echo "::error::no apksigner on the runner - cannot prove the APK is signed"; exit 1; fi
+          echo "apksigner=$APKSIGNER"
+          "$APKSIGNER" verify -v --print-certs "$APK"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
