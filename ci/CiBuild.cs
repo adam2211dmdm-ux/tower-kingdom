@@ -64,6 +64,13 @@ public static class CiBuild
         PlayerSettings.Android.bundleVersionCode = versionCode;
         PlayerSettings.SetScriptingBackend(BuildTargetGroup.Android, ScriptingImplementation.IL2CPP);
         PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+        // GLES3 as the only graphics API, set explicitly rather than inherited: the build log said
+        // the target was gles3 already, and an explicit list removes a variable from the black
+        // screen investigation (main, 2027-01-02 12:23 EET).
+        PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
+        PlayerSettings.SetGraphicsAPIs(BuildTarget.Android,
+            new[] { UnityEngine.Rendering.GraphicsDeviceType.OpenGLES3 });
+        Debug.Log("[TKCI] Android graphics API: OpenGLES3 only");
         EditorUserBuildSettings.exportAsGoogleAndroidProject = false;
         EditorUserBuildSettings.buildAppBundle = false;
 

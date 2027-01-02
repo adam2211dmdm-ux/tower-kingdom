@@ -307,6 +307,7 @@ public class GameBootstrap : MonoBehaviour
             errorOverlayText.transform.parent.gameObject.SetActive(true);
             errorOverlayText.text=Loc.T("err.prefix",msg);
         }
+        TKBootTrace.Problem(msg);
         Debug.LogError("[TK] "+msg);
     }
     void Safe(string phase, System.Action fn)
@@ -383,6 +384,10 @@ public class GameBootstrap : MonoBehaviour
     }
     void Awake()
     {
+        // First statement in the game, before anything that can fail: the phone showed a black
+        // screen with no sound and no error bar, and the only way to learn where it stopped is to
+        // draw the stages as they happen (main, 2027-01-02 12:23 EET).
+        TKBootTrace.Step("awake");
         Instance = this;
         // -lang ar|en decides the build's language before anything reads Loc. It wins over the
         // saved pref and over the device, so the same APK can be shown in either language by
@@ -395,6 +400,7 @@ public class GameBootstrap : MonoBehaviour
             if(type==LogType.Exception) LogCrash(cond+" | "+stack);
         };
         Safe("overlay", BuildErrorOverlay);
+        TKBootTrace.Step("error overlay");
         Safe("prefs", ()=>{
             Screen.orientation = ScreenOrientation.LandscapeLeft;
             Screen.fullScreen = true;
@@ -437,15 +443,19 @@ public class GameBootstrap : MonoBehaviour
             SoundFx.Init(gameObject);
         });
         Safe("scene", SetupScene);
+        TKBootTrace.Step("scene+camera");
         Safe("reflection", Models.Reflections.Init);
         if(battle!=null) battle.playerCiv = playerCiv;
         // UI FIRST: menu must appear even if arena building fails on device
         Safe("ui", BuildUi);
+        TKBootTrace.Step("ui built");
         // an upgrade that finished while the app was closed lands before the first screen draws
         Safe("upg", ()=>ResolveUpgrade());
         Safe("refresh", RefreshCivUi);
         Safe("show", ()=>ShowScreen("login"));
+        TKBootTrace.Step("login shown");
         Safe("arena", ()=>BuildArena(null));
+        TKBootTrace.Step("arena built");
         Safe("show2", ()=>ShowScreen("login"));
         gameObject.AddComponent<TKFrameProbe>();   // [TKPFRAME] read-only frame audit, 12 s into a match
         gameObject.AddComponent<TestDriver>();
@@ -471,7 +481,11 @@ public class GameBootstrap : MonoBehaviour
         cam.transform.position = camHomePos;
         cam.transform.LookAt(new Vector3(0,0,0));
         camGo.AddComponent<AudioListener>();
-        camGo.AddComponent<PostFx>();
+        // Post is bypassed in the diagnostic build: a blit that produces nothing is the one thing
+        // between a working frame and a black screen (main, 2027-01-02 12:23 EET).
+        if (TKBootTrace.DiagnosticBoot) TKBootTrace.Step("post bypassed (diagnostic build)");
+        else camGo.AddComponent<PostFx>();
+        TKBootTrace.Step("camera created");
         // Adam: ApplyDeviceOptimization runs in Awake before this camera exists, so the
         // far clip plane it sets was a no-op on the first frame of every session and the
         // player got the default 120 until quality adapted mid-game. Apply the tier again
