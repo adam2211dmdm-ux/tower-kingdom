@@ -5232,7 +5232,13 @@ public class TestDriver : MonoBehaviour
                 // one at a time on open ground in front of the base: the building is removed
                 // after its capture, so no two of them can stand in each other's shot
                 Vector3 at=new Vector3(yawC.x-26f,0f,yawC.z+26f);
-                var b=k=="gate"?game.PlaceBuilding(0,"wall",at,0f,true):game.PlaceBuilding(0,k,at);
+                // The wanted point is only the first guess. Run 53218451242 placed 4 of 13 kinds for
+                // this sheet and refused the other 9 at that one spot once the creation path enforced
+                // the rules, so the facing question had frames for 4 kinds and nothing for the rest
+                // (Instinct, 2027-01-02 09:50 EET). Each kind now stands at the first position the
+                // rules accept, and [TKPLACELEGAL] prints the spot it got, so a frame that shows a
+                // building's back is a facing defect rather than a subject that was never built.
+                var b=k=="gate"?game.PlaceBuilding(0,"wall",at,0f,true):PlaceLegal(0,k,at);
                 if(b==null){ Debug.Log("[TKYAW] "+k+" could not be placed for the sheet"); continue; }
                 yield return null;
                 if(b.buildSite!=null){ b.buildSite.Close(); b.buildSite=null; }
