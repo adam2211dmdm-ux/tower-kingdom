@@ -4873,7 +4873,8 @@ public class GameBootstrap : MonoBehaviour
         // text, and an extra overlay made the screen darker than the render (main, 2027-01-02
         // 14:38 EET). Other screens keep their veil.
         UiFactory.ArtBg(root.transform,0f);
-        UiFactory.TitleLogo(root.transform,new Vector2(.5f,1),new Vector2(0,-122),1.05f);
+        // approved logo art, placed at the drawing's own pixels on the 2048x932 canvas
+        UiFactory.LogoArt(root.transform,"logo_login",824f,31f,399f,128f);
         UiFactory.Label(root.transform,Loc.T("login.hint"),30,Color.white,new Vector2(.5f,1),new Vector2(0,-232),new Vector2(1000,56));
         var card=UiFactory.PanelImg(root.transform,"LoginCard",new Vector2(.5f,.5f),new Vector2(0,-96),new Vector2(680,452),UiFactory.Panel);
         UiFactory.Label(card.transform,Loc.T("login.name_label"),30,UiFactory.Gold,new Vector2(.5f,1),new Vector2(0,-58),new Vector2(520,56));
@@ -4929,8 +4930,12 @@ public class GameBootstrap : MonoBehaviour
         var artTex=Resources.Load<Texture2D>("Textures/loading_art");
         if(artTex!=null) artImg.sprite=Sprite.Create(artTex,new Rect(0,0,artTex.width,artTex.height),new Vector2(.5f,.5f),100f);
         artImg.raycastTarget=false;
-        UiFactory.TitleLogo(root.transform,new Vector2(.5f,1),new Vector2(0,-118),1.12f);
-        UiFactory.Label(root.transform,Loc.T("load.tagline"),30,Color.white,new Vector2(.5f,1),new Vector2(0,-238),new Vector2(1200,56));
+        // approved logo art, placed at the drawing's own pixels on the 2048x932 canvas
+        UiFactory.LogoArt(root.transform,"logo_loading",731f,48f,585f,185f);
+        // the tagline sits just above the bar, not up against the logo: the logo art now runs to
+        // y=233 and the approved render puts this line low, in the dark band under the battle
+        // (main, 2027-01-02 14:40 EET)
+        UiFactory.Label(root.transform,Loc.T("load.tagline"),30,Color.white,new Vector2(.5f,1),new Vector2(0,-690),new Vector2(1200,56));
         // Light on the LEFT, dark on the RIGHT, at the bar's own centre line (approved render,
         // main 2027-01-02 14:37 EET). The code had them the other way round, and the faction
         // screen already draws light first - the two screens now agree.

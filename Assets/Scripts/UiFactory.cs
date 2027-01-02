@@ -336,6 +336,20 @@ public static class UiFactory
               new Color(0.94f,0.90f,0.82f),new Vector2(.5f,1),new Vector2(0,-168*scale),
               new Vector2(840*scale,30*scale));
     }
+    // The approved logo art, placed by the drawing's own pixel coordinates on the 2048x932 canvas
+    // (main, 2027-01-02 14:40 EET). The glow is baked into the two background files at exactly this
+    // spot, so the position is part of the design: it is not re-anchored, and it is never scaled to
+    // fit an anchor - the whole canvas scales instead, the same way the backgrounds are drawn.
+    public static Image LogoArt(Transform parent,string tex,float x,float y,float w,float h)
+    {
+        var rt=Rect(parent,"LogoArt",new Vector2(0,1),new Vector2(x+w*0.5f,-(y+h*0.5f)),new Vector2(w,h));
+        var img=rt.gameObject.AddComponent<Image>();
+        var t=Resources.Load<Texture2D>("Textures/"+tex);
+        if(t!=null){ img.sprite=Sprite.Create(t,new Rect(0,0,t.width,t.height),new Vector2(.5f,.5f),100f); img.color=Color.white; }
+        else { img.color=new Color(1f,0f,1f,1f); Debug.LogError("UI SPRITE MISSING: Textures/"+tex); }
+        img.raycastTarget=false;
+        return img;
+    }
     static string BtnTex(Color bg)
     {
         if(bg.r>0.8f&&bg.g>0.6f&&bg.b<0.35f) return "ui_btn_gold";
