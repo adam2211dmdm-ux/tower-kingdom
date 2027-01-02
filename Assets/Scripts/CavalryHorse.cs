@@ -129,12 +129,19 @@ public class CavalryHorse : MonoBehaviour
     // is the ratio between what the mesh says it is (its authored box) and what the bones make it.
     // Applied once per instance, printed with both numbers, and skipped when the two already agree
     // within a factor of two, so a package that is right is never touched.
+    // The horse body's authored height in metres, read out of both hr_v2 packages.
+    public const float HorseBodyAuthoredMetres = 2.08f;
     void FixBodyScale()
     {
-        if (lodBody == null || lodBody.sharedMesh == null) return;
-        float authored = lodBody.localBounds.size.y;
+        if (lodBody == null) return;
         float drawn = lodBody.bounds.size.y;
-        if (authored <= 0.01f || drawn <= 0.01f) return;
+        if (drawn <= 0.01f) return;
+        // Measured against the kind's reference, not against the mesh's own local box: the light
+        // package's localBounds reads 0.02 m because its mesh space is already the armature's, so
+        // dividing by it shrank a correct 1.98 m horse to 2 cm on run 53218451242. The authored body
+        // is 2.08 m of world height in both packages - that is the constant, read out of the FBX
+        // (y 0.00..2.08, 20,824 vertices, 35,748 triangles, identical in hr_v2/light and hr_v2/dark).
+        float authored = HorseBodyAuthoredMetres;
         float f = authored / drawn;
         if (f > 0.5f && f < 2f) return;
         transform.localScale = transform.localScale * f;
