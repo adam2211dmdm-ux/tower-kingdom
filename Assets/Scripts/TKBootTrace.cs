@@ -146,6 +146,16 @@ public class TKBootTrace : MonoBehaviour
     }
     static float s_lastStepAt;
 
+    static void EnsureProbeCanvasOnly()
+    {
+        if (s_probeCanvas != null) return;
+        s_probeCanvas = new GameObject("TKTapProbeCanvas", typeof(Canvas));
+        DontDestroyOnLoad(s_probeCanvas);
+        var c = s_probeCanvas.GetComponent<Canvas>();
+        c.renderMode = RenderMode.ScreenSpaceOverlay;
+        c.sortingOrder = 32000;
+    }
+
     static void EnsureProbe()
     {
         if (s_probeCanvas != null) return;
@@ -172,6 +182,33 @@ public class TKBootTrace : MonoBehaviour
         s_probeText.color = Color.white;
         s_probeText.horizontalOverflow = HorizontalWrapMode.Overflow;
         HideProbe();
+    }
+
+    static Text s_beatText;
+    static Image s_beatDot;
+
+    // Always-on heartbeat (main, 2027-01-02 14:47 EET): a frame number, a seconds counter and a
+    // dot that steps along the top edge. A black screen with these still on it means the game is
+    // running and something is not being drawn; a black screen without them means the renderer or
+    // the process stopped, and those are two different faults.
+    static void EnsureBeat()
+    {
+        if (s_beatText != null || s_probeCanvas == null) return;
+        s_beatDot = Dot("BeatDot", new Color(1f, 0.85f, 0.2f, 1f));
+        var textGo = new GameObject("BeatText", typeof(RectTransform), typeof(Text));
+        textGo.transform.SetParent(s_probeCanvas.transform, false);
+        var rt = textGo.GetComponent<RectTransform>();
+        rt.anchorMin = new Vector2(1f, 1f); rt.anchorMax = new Vector2(1f, 1f);
+        rt.pivot = new Vector2(1f, 1f);
+        rt.anchoredPosition = new Vector2(-16f, -56f);
+        rt.sizeDelta = new Vector2(360f, 48f);
+        s_beatText = textGo.GetComponent<Text>();
+        s_beatText.font = BuiltinFont();
+        s_beatText.fontSize = 28;
+        s_beatText.alignment = TextAnchor.UpperRight;
+        s_beatText.color = new Color(1f, 0.95f, 0.6f, 1f);
+        s_beatText.horizontalOverflow = HorizontalWrapMode.Overflow;
+        s_beatDot.gameObject.SetActive(true);
     }
 
     static Image Dot(string name, Color col)
@@ -238,10 +275,21 @@ public class TKBootTrace : MonoBehaviour
     {
         try
         {
+            EnsureProbeCanvasOnly();
             // the boot panel covers the top of the screen; once boot has been quiet for six
             // seconds it collapses so the design can be seen, and the log keeps the steps
             if (s_panel != null && s_lastStepAt > 0f && Time.unscaledTime - s_lastStepAt > 6f)
             { s_panel.SetActive(false); s_lastStepAt = 0f; }
+
+            EnsureBeat();
+            if (s_beatText != null)
+            {
+                s_beatText.text = "f" + Time.frameCount + "  t" + Mathf.FloorToInt(Time.unscaledTime) + "s";
+                // the dot steps 8 px per frame across 40 steps and restarts: any two photographs
+                // show it in a different place, so a still frame cannot fake a live one
+                float x = 24f + (Time.frameCount % 40) * 8f;
+                s_beatDot.rectTransform.position = new Vector3(x, Screen.height - 24f, 0f);
+            }
 
             if (TapProbe)
             {
