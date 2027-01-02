@@ -8329,7 +8329,13 @@ public class GameBootstrap : MonoBehaviour
                     }
                     continue;
                 }
-                float factor=reference/sz;
+                // The reference is the model's own authored height from the checked-in table, never a
+                // median of what is standing on the field (main, 2027-01-02 02:12 EET: nothing derives
+                // a reference from what is currently on the field). A model with no row is not
+                // corrected and the table already said why.
+                float want=UnitHeights.HeightOf(Models.SourceOf(e.model));
+                if(want<=0f) continue;
+                float factor=want/sz;
                 if(factor<=20f&&factor>=0.05f) continue;
                 string src=Models.SourceOf(e.model); if(string.IsNullOrEmpty(src)) src=e.model.name;
                 if(s_unitBridgeFixed.Contains(src)) continue;   // corrected once, never again
@@ -8338,7 +8344,7 @@ public class GameBootstrap : MonoBehaviour
                 float prior; Models.SourceScale.TryGetValue(src,out prior);
                 Models.SourceScale[src]=(prior<=0f?1f:prior)*factor;
                 Debug.Log("[TKUNITBRIDGE] kind="+kv.Key+" model="+src+
-                          " team="+e.team+" measured="+sz.ToString("F2")+"m ref="+reference.ToString("F2")+"m"+
+                          " team="+e.team+" measured="+sz.ToString("F2")+"m want="+want.ToString("F2")+"m"+
                           " kindMedian="+kindOf[kv.Key].ToString("F2")+"m factor="+factor.ToString("F4")+
                           " band=20x");
             }

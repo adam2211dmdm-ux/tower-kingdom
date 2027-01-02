@@ -136,12 +136,14 @@ public class CavalryHorse : MonoBehaviour
         if (lodBody == null) return;
         float drawn = lodBody.bounds.size.y;
         if (drawn <= 0.01f) return;
-        // Measured against the kind's reference, not against the mesh's own local box: the light
+        // Measured against the checked-in table, not against the mesh's own local box: the light
         // package's localBounds reads 0.02 m because its mesh space is already the armature's, so
-        // dividing by it shrank a correct 1.98 m horse to 2 cm on run 53218451242. The authored body
-        // is 2.08 m of world height in both packages - that is the constant, read out of the FBX
-        // (y 0.00..2.08, 20,824 vertices, 35,748 triangles, identical in hr_v2/light and hr_v2/dark).
-        float authored = HorseBodyAuthoredMetres;
+        // dividing by it shrank a correct 1.98 m horse to 2 cm on run 53218451242. The reference is
+        // the authored height of THIS model, read out of its FBX once by tools/unit_heights.py
+        // (main, 2027-01-02 02:12 EET) - and the horse constant below is only the fallback for a
+        // model whose row is missing or unread.
+        float authored = UnitHeights.HeightOf(Models.SourceOf(gameObject));
+        if (authored <= 0f) authored = HorseBodyAuthoredMetres;
         float f = authored / drawn;
         if (f > 0.5f && f < 2f) return;
         transform.localScale = transform.localScale * f;

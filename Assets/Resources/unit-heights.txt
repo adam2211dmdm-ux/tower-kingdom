@@ -1,0 +1,41 @@
+# Authored unit heights, in metres, read out of each FBX by tools/unit_heights.py.
+# One row per model a unit can resolve to. Regenerate rather than edit by hand;
+# tools/prepush_checks.py fails when this table and the FBX files disagree.
+# model	metres
+Characters/Brute_raw	UNREAD
+Characters/Castle_Guard_01_raw	UNREAD
+Characters/Demon_raw	UNREAD
+Characters/Erika_Archer_raw	UNREAD
+Characters/Knight_D_Pelegrini_raw	UNREAD
+Characters/Nightshade_J_Friedrich	UNREAD
+Characters/Paladin_J_Nordstrom	UNREAD
+Characters/Paladin_J_Nordstrom_raw	UNREAD
+Characters/Pete_raw	UNREAD
+Characters/doctor/doctor_dark_LOD0	1.767
+Characters/doctor/doctor_light_LOD0	2.047
+Characters/spy/spy_light_LOD0	1.919
+Characters/spy_dark/spy_dark_LOD0	1.896
+wb_v1/Warrok_dark_beast	2.717
+light_swordsman	2.125
+light_archer	1.965
+dwarf_warsmith	1.850
+dark_mage	2.120
+goblin_archer	1.432
+orc_warrior	2.177
+hero_king	2.508
+orc_hero	2.984
+worker	1.928
+dark_worker	1.622
+octo_warrior	2.209
+spy	1.973
+medic_team	1.989
+medic_team_dark	1.989
+hr_v2/light/arabian-horse-light_LOD0	2.076
+hr_v2/dark/arabian-horse-dark_LOD0	2.076
+cp_v4/catapult-v4_LOD0	UNREAD
+ct_v2_blue/ct_v2	3.474
+ct_v2_red/ct_v2	3.474
+dr_v7/dragon-v7-blue_LOD0	4.567
+dr_v7/dragon-v7-red_LOD0	4.567
+dr_v4/dragon-v4-blue_LOD0	4.567
+dr_v4/dragon-v4-red_LOD0	4.567

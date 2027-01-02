@@ -372,6 +372,16 @@ def main():
             for ln, msg in long_mathf(p):
                 print(f'{p}:{ln}: {msg}')
                 bad += 1
+    # The unit-height table is generated from the FBX files and read by the bridge, the camera and
+    # the proof. A stale table is a wrong reference that looks authoritative, so it is checked here
+    # rather than discovered in a run (main, 2027-01-02 02:12 EET).
+    import subprocess as _sp
+    uh = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'unit_heights.py')
+    if os.path.exists(uh):
+        r = _sp.run([sys.executable, uh, '--check'], capture_output=True, text=True)
+        print(r.stdout.strip())
+        if r.returncode != 0:
+            bad += 1
     # the real compiler, when this box has one: it is the only check that catches a scope or
     # modifier mistake (CS0103/CS0106) before a run pays for it
     import subprocess
