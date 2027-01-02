@@ -126,6 +126,7 @@ public class TKWallBreak : MonoBehaviour
                 // the flattest, emptiest ground on the field, at least 30 m from every building and
                 // away from the river band and the map edge
                 Vector3 rc = centre; float rcBest = -1f;
+                string lastReject = ""; int rejected = 0;
                 for (int ix = -4; ix <= 4; ix++)
                     for (int iz = -6; iz <= 6; iz++)
                     {
@@ -138,18 +139,42 @@ public class TKWallBreak : MonoBehaviour
                             if (e == null || e.isUnit || !e.Alive) continue;
                             Vector3 q = e.Pos - c; q.y = 0f; d = Mathf.Min(d, q.magnitude);
                         }
-                        // The ring needs its own land, not just an empty centre: a centre on open
-                        // ground still put the west leg at x=-65, which is sea, and 12 of the 20
-                        // pieces were refused before the drag could place them (run 53207493065).
-                        // All four leg corners are judged by the same rules a player is judged by.
+                        // Every piece of every leg has to be legal, not just the four corners: run
+                        // 53218451242 picked a centre whose corners all passed and whose leg 0 was
+                        // then refused at piece 4, "too close to king (gap -1.96m, needs 1.7m)", so
+                        // the ring went up 17 of 20 with a 6.7 m opening at 300 degrees and the
+                        // sealed check read 13 soldiers inside through that hole (Instinct,
+                        // 2027-01-02 09:52 EET). The corners are only the cheapest four of the
+                        // twenty spots the player's own rule is asked about.
                         float cx0 = Mathf.Round((c.x - 2f * S) / S) * S, cz0 = Mathf.Round(c.z - 2f * S);
                         float ca = cx0 + (perLeg - 1) * S, cb = cz0 + Perp + (perLeg - 1) * S;
-                        if (!g.CanBuildAt(0, "wall", new Vector3(cx0, 0f, cz0), 0f) ||
-                            !g.CanBuildAt(0, "wall", new Vector3(ca, 0f, cz0 + Perp), 90f) ||
-                            !g.CanBuildAt(0, "wall", new Vector3(ca - Perp, 0f, cb), 0f) ||
-                            !g.CanBuildAt(0, "wall", new Vector3(ca - Perp, 0f, cb - Perp), 90f)) continue;
+                        Vector3[] candAt = {
+                            new Vector3(cx0, 0f, cz0),
+                            new Vector3(ca, 0f, cz0 + Perp),
+                            new Vector3(ca - Perp, 0f, cb),
+                            new Vector3(ca - Perp, 0f, cb - Perp)
+                        };
+                        Vector3[] candDir = {
+                            new Vector3(1f, 0f, 0f), new Vector3(0f, 0f, 1f),
+                            new Vector3(-1f, 0f, 0f), new Vector3(0f, 0f, -1f)
+                        };
+                        string badWhy = "";
+                        for (int li = 0; li < 4 && badWhy.Length == 0; li++)
+                            for (int pi = 0; pi < perLeg; pi++)
+                            {
+                                Vector3 pp = candAt[li] + candDir[li] * (pi * S);
+                                string why = g.PlacementRefusal(0, "wall", pp, candDir[li].x != 0f ? 0f : 90f);
+                                if (why.Length > 0) { badWhy = "leg" + li + " piece" + pi + " " + why; break; }
+                            }
+                        if (badWhy.Length > 0) { lastReject = badWhy; rejected++; continue; }
                         if (d > rcBest) { rcBest = d; rc = c; }
                     }
+                // How the centre was chosen, said out loud: a ring with no legal spot anywhere is a
+                // finding about the map, not a harness accident (main, 2027-01-02 09:54 EET).
+                Debug.Log("[TKWALLBREAK] ring search candidates=117 rejectedByRules=" + rejected
+                    + (lastReject.Length > 0 ? " lastRefusal=" + lastReject : "")
+                    + " chosen=" + rc.x.ToString("F1") + "," + rc.z.ToString("F1")
+                    + " nearestBuilding=" + rcBest.ToString("F1") + "m");
                 float xW = Mathf.Round((rc.x - 2f * S) / S) * S;   // on the drag's piece grid
                 float zS = Mathf.Round(rc.z - 2f * S);             // on the drag's 1 m grid
                 rc = new Vector3(xW + 2f * S, 0f, zS + 2f * S);     // the ring's own centre
@@ -290,18 +315,18 @@ public class TKWallBreak : MonoBehaviour
         {
             if (m == null || !m.Alive) continue;
             if (InRing(m.Pos, inMinX, inMaxX, inMinZ, inMaxZ)) insideCount++;
-            float d = Vector3.Distance(new Vector3(m.Pos.x, 0f, m.Pos.z), new Vector3(centre.x, 0f, centre.z));
+            float d = Vector3.Distance(new Vector3(m.Pos.x, 0f, m.Pos.z), new Vector3(ringCentre.x, 0f, ringCentre.z));
             if (deepest < 0f || d < deepest) deepest = d;
         }
         Debug.Log("[TKWALLBREAK] SEALED pathReachedInside=" + pathIn
             + " pathPoints=" + (probe == null ? -1 : probe.Count)
             + " unitsInside=" + insideCount + "/" + (bat != null ? bat.AliveCount : 0)
-            + " closest=" + deepest.ToString("F1") + "m ring=" + ringR.ToString("F1") + "m");
+            + " closestToRing=" + deepest.ToString("F1") + "m ring=" + ringR.ToString("F1") + "m");
         int sealedInside = insideCount;
         Check("a sealed ring refuses passage", unblockedRays == 0 && !pathIn && insideCount == 0,
             "unblockedRays=" + unblockedRays + "/360 widestOpening=" + widestMetres.ToString("F1") + "m at"
             + widestAt.ToString("F0") + "deg pathReachedInside=" + pathIn + " unitsInside=" + insideCount
-            + " closest=" + deepest.ToString("F1") + "m ring=" + ringR.ToString("F1") + "m");
+            + " closestToRing=" + deepest.ToString("F1") + "m ring=" + ringR.ToString("F1") + "m");
 
         // 2. a real attack takes the segment's hp down
         float hp0 = seg.hp;
