@@ -888,7 +888,7 @@ public class BattleManager : MonoBehaviour
     public float ElixirIncomeRate(int team){
         float cap=GoldCap(team), cur=team==0?elixirP:elixirC;
         if(cur>=cap-0.01f) return 0f;                 // at the cap nothing is being added
-        float r=PassiveElixirRate;
+        float r=PassiveElixirRate+(IsTenBase?0f:MatchTrickleElixirRate);
         foreach(var e in entities)
             if(e!=null&&e.kind=="elixirmine"&&e.Alive&&e.constructT<=0&&e.team==team)
                 r+=MineRate(Mathf.Clamp(e.buildingLevel,1,3));
@@ -2240,6 +2240,14 @@ public class BattleManager : MonoBehaviour
     // One source for the passive trickle both sides get (was a literal 1.2 in the regen loop). Kesho
     // approved 2.0 with the mine rates above.
     public const float PassiveElixirRate = 2.0f;
+    // The 1v1 base trickle the regen loop pays on top of the passive above. It stayed a literal
+    // 1.2 in that loop when the passive moved to the constant, so the match pays 3.2/s and the
+    // readout showed 2.0/s: run 53218451242 read [TKRV] hud integral hudSum=20.0 walletDelta=32.0
+    // over 10 s, DISAGREE on every interval (Instinct, 2027-01-02 09:48 EET). One constant now
+    // feeds the payment, the readout and the gross counter, so the number on screen is the number
+    // the wallet gets. Whether the extra 1.2 should keep being paid is Kesho's call, not this
+    // constant's: remove it here and the readout follows on its own.
+    public const float MatchTrickleElixirRate = 1.2f;
     // mine: 360 and 540 on purpose - at +2/s and +3/s that is 180s of payback
     // at every level (Adam: flat three minutes, income stays 2/4/7).
     // every building has three levels. Cost x1.8 and time x1.6 per level, on a
@@ -3923,8 +3931,12 @@ public class BattleManager : MonoBehaviour
             // scaling is a 1v1 difficulty lever and stays out of 5v5.
             for(int o=0;o<10;o++) if(!ownerEliminated[o]) AddGoldOwner(o,dt*1.2f);
         } else {
-        elixirP = Mathf.Min(GoldCap(0), elixirP + dt*1.2f);
-        elixirC = Mathf.Min(GoldCap(1), elixirC + dt*(1.2f+phase*1.1f+cpuLevel*0.35f)); // harder as match goes on
+        float trickleP0=elixirP;
+        elixirP = Mathf.Min(GoldCap(0), elixirP + dt*MatchTrickleElixirRate);
+        grossPassiveP += elixirP-trickleP0;
+        float trickleC0=elixirC;
+        elixirC = Mathf.Min(GoldCap(1), elixirC + dt*(MatchTrickleElixirRate+phase*1.1f+cpuLevel*0.35f)); // harder as match goes on
+        grossPassiveC += elixirC-trickleC0;
         }
         UpdateMines(dt); // gold mines: continuous income, capped by the gold store
         UpdatePhases(dt);
