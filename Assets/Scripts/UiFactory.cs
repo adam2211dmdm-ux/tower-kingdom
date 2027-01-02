@@ -301,11 +301,11 @@ public static class UiFactory
         _tex[name]=sp; return sp;
     }
     // full-bleed cinematic key art background (+ optional dark veil for readability)
-    public static Image ArtBg(Transform parent,float veil=0f)
+    public static Image ArtBg(Transform parent,float veil=0f,string tex="keyart")
     {
         var rt=Rect(parent,"KeyArt",Vector2.zero,Vector2.one,Vector2.zero,Vector2.zero);
         var img=rt.gameObject.AddComponent<Image>();
-        var t=Resources.Load<Texture2D>("Textures/keyart");
+        var t=Resources.Load<Texture2D>("Textures/"+tex);
         if(t!=null) img.sprite=Sprite.Create(t,new Rect(0,0,t.width,t.height),new Vector2(.5f,.5f),100f);
         img.raycastTarget=false;
         if(veil>0f) FullPanel(parent,"Veil",new Color(0.02f,0.04f,0.12f,veil)).raycastTarget=false;
@@ -314,22 +314,27 @@ public static class UiFactory
     // ornate gold-framed title logo block
     public static void TitleLogo(Transform parent,Vector2 anchor,Vector2 pos,float scale=1f)
     {
-        var plate=PanelImg(parent,"TitlePlate",anchor,pos,new Vector2(640*scale,150*scale),Panel);
-        plate.sprite=TexSprite("ui_panel_dark"); plate.color=Color.white;
-        // Instinct 189405 point 1: Arabic title + Latin line under
-        // it; English is TOWER KINGDOM alone (no Arabic line - it
-        // would be decoration, not information).
+        // Approved 2027-01-02 (main, 14:37 EET): the dark plate behind the title is gone - Kesho
+        // called it the worst part of the old logo. What is left is the Arabic title in gold, a
+        // thin rule with a diamond at its centre under it, and TOWER KINGDOM small and
+        // letter-spaced below the rule. Order and proportions are the approved render's.
+        var block=Rect(parent,"TitleBlock",anchor,pos,new Vector2(860*scale,206*scale));
         if(Loc.Rtl){
-            Label(plate.transform,Loc.T("game.title"),Mathf.RoundToInt(60*scale),Gold,new Vector2(.5f,.5f),new Vector2(0,28*scale),new Vector2(620*scale,84*scale));
-            Label(plate.transform,"T O W E R   K I N G D O M",Mathf.RoundToInt(21*scale),new Color(0.82f,0.89f,1f),new Vector2(.5f,.5f),new Vector2(0,-44*scale),new Vector2(620*scale,36*scale));
-        } else {
-            // 64*scale was shorter than the 40*scale face needs, so SetText's refit shrank the
-            // English title to 35 to fit its own box (proof: font=35 pref=459x67 box=651x67).
-            // The box now clears the line at full size; the plate is unchanged.
-            Label(plate.transform,"T O W E R   K I N G D O M",Mathf.RoundToInt(40*scale),Gold,new Vector2(.5f,.5f),Vector2.zero,new Vector2(620*scale,88*scale));
+            Label(block,Loc.T("game.title"),Mathf.RoundToInt(58*scale),Gold,
+                  new Vector2(.5f,1),new Vector2(0,-58*scale),new Vector2(840*scale,86*scale));
         }
-        var dia=PanelImg(plate.transform,"Dia",new Vector2(.5f,0),new Vector2(0,2),new Vector2(26*scale,26*scale),Gold);
+        // the rule: two hairlines either side of the diamond, so the diamond sits ON the line
+        float ruleW=210*scale;
+        PanelImg(block,"RuleL",new Vector2(.5f,1),new Vector2(-(ruleW*0.5f+18*scale),-132*scale),
+                 new Vector2(ruleW-36*scale,2*scale),Gold).raycastTarget=false;
+        PanelImg(block,"RuleR",new Vector2(.5f,1),new Vector2(ruleW*0.5f+18*scale,-132*scale),
+                 new Vector2(ruleW-36*scale,2*scale),Gold).raycastTarget=false;
+        var dia=PanelImg(block,"Dia",new Vector2(.5f,1),new Vector2(0,-132*scale),
+                         new Vector2(16*scale,16*scale),Gold);
         dia.sprite=CircleSprite(); dia.transform.localRotation=Quaternion.Euler(0,0,45);
+        Label(block,"T O W E R   K I N G D O M",Mathf.RoundToInt(19*scale),
+              new Color(0.94f,0.90f,0.82f),new Vector2(.5f,1),new Vector2(0,-168*scale),
+              new Vector2(840*scale,30*scale));
     }
     static string BtnTex(Color bg)
     {

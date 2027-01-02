@@ -4869,7 +4869,10 @@ public class GameBootstrap : MonoBehaviour
     GameObject BuildLogin()
     {
         var root=ScreenRoot("Login");
-        UiFactory.ArtBg(root.transform,0.42f);
+        // no veil: the approved keyart already carries its vignette and the dark band under the
+        // text, and an extra overlay made the screen darker than the render (main, 2027-01-02
+        // 14:38 EET). Other screens keep their veil.
+        UiFactory.ArtBg(root.transform,0f);
         UiFactory.TitleLogo(root.transform,new Vector2(.5f,1),new Vector2(0,-122),1.05f);
         UiFactory.Label(root.transform,Loc.T("login.hint"),30,Color.white,new Vector2(.5f,1),new Vector2(0,-232),new Vector2(1000,56));
         var card=UiFactory.PanelImg(root.transform,"LoginCard",new Vector2(.5f,.5f),new Vector2(0,-96),new Vector2(680,452),UiFactory.Panel);
@@ -4885,12 +4888,14 @@ public class GameBootstrap : MonoBehaviour
         var overlay=UiFactory.Label(inputGo,PlayerName,32,Color.white,new Vector2(.5f,.5f),Vector2.zero,new Vector2(500,68));
         nameInput.onValueChanged.AddListener(v=>UiFactory.SetText(overlay,v));
         nameInput.text=PlayerName; UiFactory.SetText(overlay,PlayerName);
-        var gbtn=UiFactory.MakeButton(card.transform,"",30,Color.white,UiFactory.Navy,
+        // Both buttons are the same gold, with dark ink on it, and no letter beside the label -
+        // the approved render has one word per button and nothing else (main, 2027-01-02 14:37
+        // EET). The red G badge and the blue guest button were the two things that made this card
+        // look like a different screen from the rest of the kit.
+        var gbtn=UiFactory.MakeButton(card.transform,Loc.T("login.google"),30,UiFactory.Gold,UiFactory.BtnOnGold,
             new Vector2(.5f,1),new Vector2(0,-256),new Vector2(520,88),()=>DoLogin());
         gbtn.gameObject.name="GoogleLoginButton";
-        UiFactory.Label(gbtn.transform,"G",40,new Color(0.85f,0.30f,0.22f),new Vector2(.5f,.5f),new Vector2(196,0),new Vector2(70,70));
-        UiFactory.Label(gbtn.transform,Loc.T("login.google"),30,UiFactory.Navy,new Vector2(.5f,.5f),new Vector2(-24,0),new Vector2(420,70));
-        var guest=UiFactory.MakeButton(card.transform,Loc.T("login.guest"),30,UiFactory.Blue,Color.white,
+        var guest=UiFactory.MakeButton(card.transform,Loc.T("login.guest"),30,UiFactory.Gold,UiFactory.BtnOnGold,
             new Vector2(.5f,1),new Vector2(0,-362),new Vector2(520,82),()=>DoLogin());
         guest.gameObject.name="GuestButton";
         UiFactory.Label(root.transform,Loc.T("login.saved_local"),24,new Color(0.86f,0.91f,1f),new Vector2(.5f,0),new Vector2(0,64),new Vector2(900,54));
@@ -4926,9 +4931,13 @@ public class GameBootstrap : MonoBehaviour
         artImg.raycastTarget=false;
         UiFactory.TitleLogo(root.transform,new Vector2(.5f,1),new Vector2(0,-118),1.12f);
         UiFactory.Label(root.transform,Loc.T("load.tagline"),30,Color.white,new Vector2(.5f,1),new Vector2(0,-238),new Vector2(1200,56));
-        UiFactory.Label(root.transform,Loc.T("load.dark"),38,new Color(1f,0.62f,0.72f),new Vector2(.5f,0),new Vector2(-790,182),new Vector2(300,64));
-        UiFactory.Label(root.transform,Loc.T("load.light"),38,new Color(1f,0.85f,0.45f),new Vector2(.5f,0),new Vector2(790,182),new Vector2(300,64));
-        loadTip=UiFactory.Label(root.transform,Loc.T("load.preparing"),28,new Color(0.92f,0.95f,1f),new Vector2(.5f,0),new Vector2(0,182),new Vector2(1100,52));
+        // Light on the LEFT, dark on the RIGHT, at the bar's own centre line (approved render,
+        // main 2027-01-02 14:37 EET). The code had them the other way round, and the faction
+        // screen already draws light first - the two screens now agree.
+        UiFactory.Label(root.transform,Loc.T("load.light"),38,new Color(1f,0.85f,0.45f),new Vector2(.5f,0),new Vector2(-790,112),new Vector2(300,64));
+        UiFactory.Label(root.transform,Loc.T("load.dark"),38,new Color(1f,0.62f,0.72f),new Vector2(.5f,0),new Vector2(790,112),new Vector2(300,64));
+        // the hint line sits BELOW the bar, not above it
+        loadTip=UiFactory.Label(root.transform,Loc.T("load.preparing"),28,new Color(0.92f,0.95f,1f),new Vector2(.5f,0),new Vector2(0,36),new Vector2(1100,52));
         // ornate gold loading bar
         var barBg=UiFactory.PanelImg(root.transform,"LoadBarBg",new Vector2(.5f,0),new Vector2(0,112),new Vector2(1180,74),UiFactory.Panel);
         barBg.sprite=UiFactory.TexSprite("ui_bar_frame",30); barBg.color=Color.white; barBg.raycastTarget=false;
@@ -4938,7 +4947,9 @@ public class GameBootstrap : MonoBehaviour
         loadBarFill=UiFactory.PanelImg(loadTrack.transform,"LoadBarFill",new Vector2(0,.5f),Vector2.zero,new Vector2(0,42),UiFactory.Gold);
         loadBarFill.rectTransform.pivot=new Vector2(0,.5f); // grows rightward from the left inset
         loadBarFill.sprite=UiFactory.TexSprite("ui_bar_fill",18); loadBarFill.color=Color.white; loadBarFill.raycastTarget=false;
-        loadPct=UiFactory.Label(barBg.transform,"0%",30,Color.white,new Vector2(.5f,.5f),Vector2.zero,new Vector2(200,50));
+        // the percentage lives INSIDE the frame on its right end, so it never sits on the gold
+        // fill boundary where it cannot be read (approved render, main 2027-01-02 14:37 EET)
+        loadPct=UiFactory.Label(barBg.transform,"0%",30,Color.white,new Vector2(1,.5f),new Vector2(-72,0),new Vector2(180,50),TextAnchor.MiddleRight,true);
         root.SetActive(false);
         return root;
     }
